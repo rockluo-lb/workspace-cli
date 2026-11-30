@@ -16,6 +16,8 @@ describe('workflow integration', () => {
 		const stateBaseDir = await useTempStateRoot();
 		const stateRoot = resolveWorkspaceStateDir(rootDir, stateBaseDir);
 		await initGitRepo(rootDir);
+		await fs.ensureDir(stateRoot);
+		await fs.writeJson(path.join(stateRoot, 'config.json'), { verify: { stepCommands: [], taskCommands: [] } });
 
 		const app = await createApp(rootDir);
 		const start = await app.orchestrator.startTask('CRMCN-1234');
@@ -42,13 +44,20 @@ describe('workflow integration', () => {
 			await app.orchestrator.reviewPlan('CRMCN-1234');
 		}
 
-		const code = await app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true });
-		expect(code.summary).toContain('step 1');
-		await app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true });
+		const preview = await app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true });
+		expect(preview.summary).toContain('step 1');
 		expect(run('git', ['status', '--short'], rootDir)).toBe('');
 
 		await fs.appendFile(path.join(rootDir, 'README.md'), 'Step 1 change\n', 'utf8');
 
+		await expect(app.orchestrator.commitStep('CRMCN-1234', 1)).rejects.toMatchObject({
+			code: 'STEP_NOT_CHECKED',
+		});
+		await app.orchestrator.reviewCode('CRMCN-1234', 1);
+		await expect(app.orchestrator.commitStep('CRMCN-1234', 1)).rejects.toMatchObject({
+			code: 'STEP_NOT_CHECKED',
+		});
+		await app.orchestrator.executeStep('CRMCN-1234', 1);
 		await expect(app.orchestrator.commitStep('CRMCN-1234', 2)).rejects.toMatchObject({
 			code: 'STEP_NOT_CHECKED',
 		});
@@ -66,6 +75,68 @@ describe('workflow integration', () => {
 		const resume = await app.orchestrator.resumeTask('CRMCN-1234');
 		expect(resume.pendingSteps).toContain(2);
 		expect(resume.nextAction).toContain('vibe code CRMCN-1234 --step 2');
+	});
+
+	it('validates check commands, guides out-of-scope commits, and verifies only branch files', async () => {
+		const rootDir = await createTempDir('vibe-workflow-guards-');
+		const stateBaseDir = await useTempStateRoot();
+		const stateRoot = resolveWorkspaceStateDir(rootDir, stateBaseDir);
+		const argsFile = path.join(stateRoot, 'verify-args.txt');
+		await fs.writeJson(path.join(rootDir, 'package.json'), { scripts: { lint: 'echo ok' } });
+		await initGitRepo(rootDir);
+		await fs.ensureDir(stateRoot);
+		await fs.writeJson(path.join(stateRoot, 'config.json'), {
+			verify: {
+				stepCommands: [],
+				taskCommands: [
+					`node -e "require('fs').writeFileSync(process.argv[1], process.argv.slice(2).join(','))" '${argsFile}' {files}`,
+				],
+			},
+		});
+		const app = await createApp(rootDir);
+		await app.orchestrator.startTask('CRMCN-66');
+
+		await expect(
+			app.orchestrator.generatePlan('CRMCN-66', {
+				draft: { steps: [{ title: 'A', expectedFiles: ['src/a/a.ts'], verifyCommands: ['pnpm nope'] }] },
+			})
+		).rejects.toMatchObject({ code: 'PLAN_INVALID' });
+
+		await app.orchestrator.generatePlan('CRMCN-66', {
+			draft: {
+				steps: [
+					{ title: 'A', expectedFiles: ['src/a/a.ts'], verifyCommands: ['pnpm lint'] },
+					{ title: 'B', expectedFiles: ['src/b/b.ts'] },
+				],
+			},
+		});
+		let review = await app.orchestrator.reviewPlan('CRMCN-66');
+		while (!review.review.approved) {
+			review = await app.orchestrator.reviewPlan('CRMCN-66');
+		}
+
+		await expect(app.orchestrator.addStepScope('CRMCN-66', 1, [], ['pnpm nope'])).rejects.toMatchObject({
+			code: 'PLAN_INVALID',
+		});
+		const rescoped = await app.orchestrator.addStepScope('CRMCN-66', 1, [], ['node -e "process.exit(0)"']);
+		expect(rescoped.verifyCommands).toEqual(['node -e "process.exit(0)"']);
+
+		await fs.outputFile(path.join(rootDir, 'src/a/a.ts'), 'export const a = 1;\n');
+		await fs.outputFile(path.join(rootDir, 'src/other/x.ts'), 'export const x = 1;\n');
+		await app.orchestrator.executeStep('CRMCN-66', 1);
+		const outOfScope = app.orchestrator.commitStep('CRMCN-66', 1);
+		await expect(outOfScope).rejects.toMatchObject({ code: 'DIFF_OUT_OF_SCOPE' });
+		await expect(outOfScope).rejects.toThrow("vibe scope CRMCN-66 --step 1 --file 'src/other/x.ts'");
+		expect(run('git', ['diff', '--cached', '--name-only'], rootDir)).toBe('');
+
+		await fs.remove(path.join(rootDir, 'src/other'));
+		await app.orchestrator.commitStep('CRMCN-66', 1);
+		await fs.outputFile(path.join(rootDir, 'src/b/b.ts'), 'export const b = 1;\n');
+		await app.orchestrator.executeStep('CRMCN-66', 2);
+		await app.orchestrator.commitStep('CRMCN-66', 2);
+
+		await app.orchestrator.verifyTask('CRMCN-66');
+		expect((await fs.readFile(argsFile, 'utf8')).split(',').sort()).toEqual(['src/a/a.ts', 'src/b/b.ts']);
 	});
 
 	it('creates the task branch from the current branch by default', async () => {

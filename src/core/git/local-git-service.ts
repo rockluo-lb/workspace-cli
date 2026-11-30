@@ -183,6 +183,14 @@ export class SimpleGitService implements LocalGitService {
 		return branch.current;
 	}
 
+	async listChangedFiles(range: string): Promise<string[]> {
+		const output = await this.git.raw(['diff', '--name-only', range]);
+		return output
+			.split('\n')
+			.map((line) => line.trim())
+			.filter((line) => line.length > 0 && !isOperationalFile(line));
+	}
+
 	async listCommitsSince(baseBranch: string): Promise<Array<{ sha: string; message: string }>> {
 		const local = await this.git.branchLocal();
 		const args = ['log', '--pretty=format:%H%x09%s'];

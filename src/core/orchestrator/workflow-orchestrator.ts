@@ -52,6 +52,8 @@ import {
 	renderHandoff,
 	saveLessons,
 } from '../memory/lessons.js';
+import { expandFilesPlaceholder, shellQuote } from '../execution/files-placeholder.js';
+import { findMissingScripts } from '../repo/package-scripts.js';
 import { loadProjectRules } from '../repo/project-rules.js';
 import { renderBrief } from '../templates/brief-template.js';
 import { renderContextMarkdown } from '../templates/context-template.js';
@@ -74,6 +76,15 @@ function mergeLinks(issue: JiraIssueContext, links: ExternalLink[], commentLinks
 	});
 	issue.links = merged;
 	return merged;
+}
+
+function branchDiffRange(progress: ProgressState, baseBranch: string): string {
+	const firstCommit = progress.commits[0]?.sha;
+	return firstCommit ? `${firstCommit}^..HEAD` : `${baseBranch}...HEAD`;
+}
+
+function otherStepFiles(plan: ExecutionPlan, stepId: number): string[] {
+	return plan.steps.filter((item) => item.id !== stepId).flatMap((item) => item.expectedFiles);
 }
 
 function nextStatusForExecution(result: ExecuteStepResult): PlanStep['status'] {
@@ -341,6 +352,20 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (!plan.decisions?.length && previousPlan?.decisions?.length) {
 			plan.decisions = previousPlan.decisions;
 		}
+		if (options?.draft) {
+			const missing: string[] = [];
+			for (const step of plan.steps) {
+				for (const command of await findMissingScripts(this.deps.rootDir, step.verifyCommands)) {
+					missing.push(`step ${step.id}: \`${command}\``);
+				}
+			}
+			if (missing.length > 0) {
+				throw new AppError(
+					'PLAN_INVALID',
+					`Plan file runs package scripts that do not exist in package.json:\n${missing.map((item) => `- ${item}`).join('\n')}`
+				);
+			}
+		}
 
 		await this.deps.taskStore.savePlan(jiraKey, plan);
 		const reportPath = await this.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', renderPlanMarkdown(plan));
@@ -488,6 +513,11 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			throw new AppError('VERIFY_FAILED', `Step ${stepId} verification failed: ${failing.lastError}`);
 		}
 
+		if (options?.dryRun) {
+			await this.deps.taskStore.appendLog(jiraKey, `step-${stepId}.log`, `Previewed step ${stepId} (dry-run)`);
+			return result;
+		}
+
 		const nextStatus = nextStatusForExecution(result);
 		assertStepTransition(step.status, nextStatus);
 		step.status = nextStatus;
@@ -502,11 +532,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		nextProgress.currentStep = stepId;
 		nextProgress.codeReviewIteration = 0;
 		await this.deps.taskStore.saveProgress(jiraKey, nextProgress);
-		await this.deps.taskStore.appendLog(
-			jiraKey,
-			`step-${stepId}.log`,
-			`Executed step ${stepId} (${options?.dryRun ? 'dry-run' : 'report'})`
-		);
+		await this.deps.taskStore.appendLog(jiraKey, `step-${stepId}.log`, `Executed step ${stepId}`);
 
 		return result;
 	}
@@ -537,7 +563,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 
 		const changedFiles = await this.deps.gitService.getDiffFiles();
 		const diffStats = await this.deps.gitService.getDiffStat();
-		const scopeResult = this.deps.diffGuard.validate(step, changedFiles);
+		const scopeResult = this.deps.diffGuard.validate(step, changedFiles, otherStepFiles(plan, stepId));
 		const iteration = (progress.codeReviewIteration ?? 0) + 1;
 		const review = this.deps.codeReviewer.review({
 			jiraKey,
@@ -556,13 +582,13 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			renderCodeReviewReport(review)
 		);
 
-		const reviewing =
-			progress.status === 'code_review' ? progress : updateTaskStatus(progress, 'code_review');
+		const coding = progress.status === 'plan_approved' ? updateTaskStatus(progress, 'coding') : progress;
+		const reviewing = coding.status === 'code_review' ? coding : updateTaskStatus(coding, 'code_review');
 		reviewing.currentStep = stepId;
 		reviewing.codeReviewIteration = iteration;
 		reviewing.lastRiskScore = review.riskScore;
 
-		if (review.passed) {
+		if (review.passed && step.status !== 'pending' && step.status !== 'failed') {
 			assertStepTransition(step.status, 'reviewed');
 			step.status = 'reviewed';
 			await this.deps.taskStore.savePlan(jiraKey, plan);
@@ -620,13 +646,17 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			throw new AppError('DIFF_OUT_OF_SCOPE', `No diff found for step ${stepId}.`);
 		}
 
-		// Auto-stage all changed files before scope validation
-		await this.deps.gitService.addFiles(changedFiles);
-
-		const guard = this.deps.diffGuard.validate(step, changedFiles);
+		const guard = this.deps.diffGuard.validate(step, changedFiles, otherStepFiles(plan, stepId));
 		if (!guard.ok) {
-			throw new AppError('DIFF_OUT_OF_SCOPE', guard.errors.join('; '));
+			const outOfScope = guard.outOfScope ?? [];
+			const hint =
+				outOfScope.length > 0
+					? `\nIf these files belong to step ${stepId}, run:\nvibe scope ${jiraKey} --step ${stepId} ${outOfScope.map((file) => `--file ${shellQuote(file)}`).join(' ')}`
+					: '';
+			throw new AppError('DIFF_OUT_OF_SCOPE', `${guard.errors.join('; ')}${hint}`);
 		}
+
+		await this.deps.gitService.addFiles(changedFiles);
 
 		const sha = await this.deps.gitService.commit(step.commitMessage);
 		assertStepTransition(step.status, 'committed');
@@ -667,7 +697,12 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		);
 		await this.deps.taskStore.saveProgress(jiraKey, verifying);
 
-		const results = await this.deps.verifyService.run(this.deps.config.verify.taskCommands);
+		const branchFiles = await this.deps.gitService.listChangedFiles(
+			branchDiffRange(progress, this.deps.config.baseBranch)
+		);
+		const results = await this.deps.verifyService.run(
+			await expandFilesPlaceholder(this.deps.rootDir, this.deps.config.verify.taskCommands, branchFiles)
+		);
 		const reportPath = await this.deps.taskStore.writeReport(
 			jiraKey,
 			'verify-report.md',
@@ -809,7 +844,12 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		};
 	}
 
-	async addStepScope(jiraKey: string, stepId: number, files: string[]): Promise<ScopeStepResult> {
+	async addStepScope(
+		jiraKey: string,
+		stepId: number,
+		files: string[],
+		verifyCommands: string[] = []
+	): Promise<ScopeStepResult> {
 		const plan = requireValue(
 			await this.deps.taskStore.loadPlan(jiraKey),
 			'PLAN_NOT_FOUND',
@@ -822,18 +862,42 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (step.status === 'committed') {
 			throw new AppError('STEP_ALREADY_COMMITTED', `Step ${stepId} is already committed.`);
 		}
+		if (files.length === 0 && verifyCommands.length === 0) {
+			throw new AppError('PLAN_INVALID', 'Pass at least one --file or --verify.');
+		}
+		const missing = await findMissingScripts(this.deps.rootDir, verifyCommands);
+		if (missing.length > 0) {
+			throw new AppError(
+				'PLAN_INVALID',
+				`These check commands run package scripts that do not exist in package.json:\n${missing.map((command) => `- \`${command}\``).join('\n')}`
+			);
+		}
 		const normalized = normalizeScopeFiles(files);
 		step.expectedFiles = [...new Set([...step.expectedFiles, ...normalized])].sort();
+		const previousVerify = step.verifyCommands;
+		if (verifyCommands.length > 0) {
+			step.verifyCommands = verifyCommands;
+		}
 		await this.deps.taskStore.savePlan(jiraKey, plan);
-		await this.deps.taskStore.appendLog(
-			jiraKey,
-			`step-${stepId}.log`,
-			`Added scope files for step ${stepId}: ${normalized.join(', ')}`
-		);
+		if (normalized.length > 0) {
+			await this.deps.taskStore.appendLog(
+				jiraKey,
+				`step-${stepId}.log`,
+				`Added scope files for step ${stepId}: ${normalized.join(', ')}`
+			);
+		}
+		if (verifyCommands.length > 0) {
+			await this.deps.taskStore.appendLog(
+				jiraKey,
+				`step-${stepId}.log`,
+				`Replaced check commands for step ${stepId}: [${previousVerify.join(' | ')}] -> [${verifyCommands.join(' | ')}]`
+			);
+		}
 		return {
 			jiraKey,
 			stepId,
 			expectedFiles: step.expectedFiles,
+			verifyCommands: step.verifyCommands,
 		};
 	}
 
@@ -1015,8 +1079,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 
 		const files = step ? step.expectedFiles : plan.steps.flatMap((item) => item.expectedFiles);
 		const rules = await loadProjectRules(this.deps.rootDir, files);
-		const firstCommit = progress.commits[0]?.sha;
-		const diffRange = firstCommit ? `${firstCommit}^..HEAD` : `${this.deps.config.baseBranch}...HEAD`;
+		const diffRange = branchDiffRange(progress, this.deps.config.baseBranch);
 		const name = step ? `step-${step.id}-${options.role}-brief.md` : `${options.role}-brief.md`;
 		const contextPath = path.join(this.deps.stateRoot, 'tasks', jiraKey, 'reports', 'context.md');
 		const handoffLog = (await this.deps.taskStore.readLog(jiraKey, 'handoff.md')) ?? '';

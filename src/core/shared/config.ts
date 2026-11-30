@@ -5,7 +5,7 @@ import { resolveWorkspaceStateDir } from './state-paths.js';
 import type { VibeConfig } from './types.js';
 
 const VERIFY_SCRIPT_PRIORITY = ['lint:ts', 'lint:js:check', 'lint:css:check', 'typecheck', 'specs:check', 'test', 'build'];
-const ESLINT_RUNNERS = { npm: 'npx eslint', yarn: 'yarn eslint', pnpm: 'pnpm exec eslint' } as const;
+const BIN_RUNNERS = { npm: 'npx', yarn: 'yarn', pnpm: 'pnpm exec' } as const;
 
 export async function inferProjectDefaults(rootDir: string): Promise<{
 	verify?: VibeConfig['verify'];
@@ -26,13 +26,25 @@ export async function inferProjectDefaults(rootDir: string): Promise<{
 				: (await fs.pathExists(path.join(rootDir, 'yarn.lock')))
 					? 'yarn'
 					: 'pnpm';
-			const hasEslint = Boolean(packageJson.devDependencies?.eslint ?? packageJson.dependencies?.eslint);
+			const hasDependency = (name: string) =>
+				Boolean(packageJson.devDependencies?.[name] ?? packageJson.dependencies?.[name]);
+			const runner = BIN_RUNNERS[packageManager];
+			const hasEslint = hasDependency('eslint');
+			const hasVitest = hasDependency('vitest');
 			const stepNames = selected.filter((name) => name.startsWith('lint') || name === 'typecheck');
 			verify = {
 				stepCommands: hasEslint
-					? [`${ESLINT_RUNNERS[packageManager]} {files}`]
+					? [`${runner} eslint {files}`]
 					: (stepNames.length > 0 ? stepNames : selected.slice(0, 1)).map((name) => `${packageManager} ${name}`),
-				taskCommands: selected.map((name) => `${packageManager} ${name}`),
+				taskCommands: selected.flatMap((name) => {
+					if (hasEslint && name === 'lint:js:check') {
+						return [`${runner} eslint {files}`];
+					}
+					if (hasVitest && name === 'test') {
+						return [`${runner} vitest related --run {files}`];
+					}
+					return [`${packageManager} ${name}`];
+				}),
 			};
 		}
 	}

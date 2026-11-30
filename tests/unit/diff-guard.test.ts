@@ -18,6 +18,31 @@ describe('diff guard', () => {
 		expect(guard.validate(step, ['src/other/file.ts']).ok).toBe(false);
 	});
 
+	it('warns on files from another step, lists files outside the plan, and only counts code files', () => {
+		const guard = new DefaultDiffGuard();
+		const step = {
+			id: 2,
+			title: 'Form',
+			description: 'Form',
+			expectedFiles: ['src/feature/form/form.tsx'],
+			verifyCommands: [],
+			commitMessage: 'feat(CRMCN-1): form',
+			status: 'verified' as const,
+		};
+		const taskFiles = ['src/feature/types.ts'];
+
+		const crossStep = guard.validate(step, ['src/feature/form/form.tsx', 'src/feature/types.ts'], taskFiles);
+		expect(crossStep.ok).toBe(true);
+		expect(crossStep.warnings.some((warning) => warning.includes("another step's scope"))).toBe(true);
+
+		const outside = guard.validate(step, ['src/other/a.ts'], taskFiles);
+		expect(outside.ok).toBe(false);
+		expect(outside.outOfScope).toEqual(['src/other/a.ts']);
+
+		const manyTests = Array.from({ length: 10 }, (_, index) => `src/feature/form/case-${index}.test.tsx`);
+		expect(guard.validate(step, ['src/feature/form/form.tsx', ...manyTests], taskFiles).ok).toBe(true);
+	});
+
 	it('allows files in the same directory as expected files (directory-level scope)', () => {
 		const guard = new DefaultDiffGuard();
 		const step = {

@@ -51,7 +51,7 @@ vibe work is done by one lead agent and several sub-agents. Preparation sub-agen
 The agent that receives the user's first message is the lead for the whole task. It owns the conversation with the user and the task state:
 
 - runs `vibe start`, `vibe brief`, `vibe commit`, `vibe fix`, `vibe pr`, `vibe resume`, `vibe scope`, and `vibe abort`
-- decides when to dispatch sub-agents, picks each sub-agent's model and reasoning effort (at most High) by task complexity, and writes their prompts
+- decides when to dispatch sub-agents, picks each sub-agent's model and reasoning effort by task complexity, never above its own model and reasoning effort, and writes their prompts
 - is the only agent that asks the user questions. Sub-agents return open questions to the lead instead of guessing
 - reads each sub-agent's result and the reports under `reports/` before moving to the next phase
 - does not write feature code and does not review its own diff
@@ -82,7 +82,7 @@ How to reuse:
 Start a new agent for a role, and record its ID in place of the old one, only when:
 
 - the resume call fails, for example because the agent ID is no longer available in this session
-- the agent returned a wrong or incomplete result twice in a row; the new agent is one tier higher (see [Sub-agent model selection](#sub-agent-model-selection))
+- the agent returned a wrong or incomplete result twice in a row; the new agent is one tier higher, capped at the lead's model and reasoning effort (see [Sub-agent model selection](#sub-agent-model-selection))
 - a `vibe fix` step needs a higher tier than the current agent's model
 - the next step works in a different app with entirely different project rules
 
@@ -146,26 +146,30 @@ If verification fails, the lead runs `vibe fix <JIRA_KEY> --message <text> --fil
 
 The lead picks a model and a reasoning effort for every sub-agent based on how complex that sub-agent's task is. Do not use one setting for everything. The coding sub-agent is rated once, by the most complex step in the plan, because it handles every step.
 
+**Hard ceiling: no sub-agent may use a stronger model or a higher reasoning effort than the lead itself.** The lead's own model and reasoning effort are the top of every tier below. This applies to every role, every escalation, and every resume.
+
 | Complexity | Typical tasks | Model | Reasoning effort |
 |------------|---------------|-------|------------------|
 | Low | `vibe verify`; a step that touches 1–2 files with no new logic (copy, config, styles, types); `vibe context` with few links | Fast, low-cost model | Low |
-| Medium | a normal feature step within one module; code review of a small diff; `vibe plan` for a single module | Default model | Medium |
-| High | cross-module or cross-app plans; work that ports code from a reference repository; plan review with many open questions; steps with state, permissions, data flow, or concurrency; code review of a large diff | Strongest reasoning model | High |
+| Medium | a normal feature step within one module; code review of a small diff; `vibe plan` for a single module | Default model, if it is not stronger than the lead's | Medium, capped at the lead's |
+| High | cross-module or cross-app plans; work that ports code from a reference repository; plan review with many open questions; steps with state, permissions, data flow, or concurrency; code review of a large diff | The lead's own model | The lead's own reasoning effort |
 
 Rules:
 
-- Reasoning effort never goes above High. Do not use extra-high, max, or similar levels, even when escalating
+- Never pick a model or reasoning effort above the lead's. When unsure whether a model is stronger, omit the Task tool's `model` parameter: the sub-agent then inherits the lead's model, which is always within the ceiling
+- A model slug that encodes a reasoning level (for example `-high` or `-medium`) counts as that reasoning effort; a slug whose level is above the lead's is not allowed
+- Reasoning effort never goes above High, and never above the lead's, even when escalating. Do not use extra-high, max, or similar levels
 - The branch review sub-agent's model and reasoning effort are never weaker than the strongest coding sub-agent used in the task
-- If a sub-agent returns a wrong or incomplete result twice in a row, replace that role's agent with a new one a tier higher (see [Sub-agent reuse by role](#sub-agent-reuse-by-role)). A High-tier sub-agent stays at High; split the step or ask the user instead
+- If a sub-agent returns a wrong or incomplete result twice in a row, replace that role's agent with a new one a tier higher (see [Sub-agent reuse by role](#sub-agent-reuse-by-role)), but never above the lead's model and reasoning effort. A sub-agent already at the lead's level stays there; split the step or ask the user instead
 - A `vibe fix` step is rated by the failure it fixes, not by its size. It stays with the current coding agent unless it needs a higher tier
-- When the user names a model, use it
+- When the user names a model, use it if it is within the ceiling. If it is stronger than the lead's model or effort, tell the user it exceeds the lead's level and ask before using it
 
 ### Sub-agent prompt contract
 
 Each sub-agent prompt from the lead includes:
 
 - the Jira key, the step number (if any), and the role: context, plan, review, coding, code review, or verify
-- the chosen model, its reasoning effort (at most High), and the complexity tier that justified it
+- the chosen model, its reasoning effort (never above the lead's), and the complexity tier that justified it
 - for coding, review, and branch review: the brief's `reportPath`, and the instruction to read it instead of running `vibe skill`. The brief already lists the allowed commands, the result format, the user's decisions, and the project rules, so the prompt does not repeat them
 - for other roles: the exact vibe commands the sub-agent may run and must not run, the user's answers so far that affect this work, and the result format to return
 
@@ -332,7 +336,8 @@ Without `--from`, the generated steps are only a skeleton (generic titles, few o
   "assumptions": ["Things the plan relies on that the user has not confirmed"],
   "risks": ["Known risks that still need an answer"],
   "decisions": [
-    { "question": "Risk, assumption, or open-question text, copied verbatim", "answer": "What the user decided" }
+    { "question": "Risk, assumption, or open-question text, copied verbatim", "answer": "What the user decided", "source": "user" },
+    { "question": "Another question the lead filled in", "answer": "The lead's default", "source": "lead" }
   ],
   "steps": [
     {
@@ -348,7 +353,11 @@ Without `--from`, the generated steps are only a skeleton (generic titles, few o
 
 - Imported steps are kept as written: no padding to `planning.minSteps`, no truncation of `expectedFiles`. Step ids are assigned in order from 1
 - `verifyCommands` defaults to `verify.stepCommands`; `commitMessage` is re-rendered with `commitPattern`
-- `decisions` records answers the user already gave. `vibe review` skips any risk, assumption, or open question whose text equals a decision's `question`, so answered questions stop counting toward uncertainty
+- Every `pnpm`/`npm`/`yarn <script>` in `verifyCommands` must exist in `package.json` (or as a binary in `node_modules/.bin`); otherwise the import fails with `PLAN_INVALID`. This catches typos, not missing arguments, so check that each command runs as written
+- `decisions` records answers to the review's questions. A decision matches a risk, assumption, or open question whose text equals its `question`. Its `source` decides how much it counts:
+  - `"source": "user"`: the user confirmed the answer. The question is closed and stops counting toward uncertainty
+  - `"source": "lead"` (or no `source`): the lead picked a default. The question stays open at half weight and is listed under "Lead Defaults" in `review.md`, so the lead can ask the user to confirm them in one go. Never mark a decision `user` unless the user actually confirmed it
+- Briefs show lead defaults as unconfirmed, so sub-agents report back when the code contradicts one
 - When a later `vibe plan` (with or without `--from`) has no `decisions`, the previous plan's decisions are kept
 - An invalid file fails with `PLAN_INVALID` and lists the bad fields
 
@@ -447,7 +456,7 @@ vibe code PROJ-123 --step 1
 - Fails with `PLAN_NOT_APPROVED` before the plan is approved
 - In a step verify command, `{files}` is replaced with the JS/TS files this step changed (deleted files excluded). A command with `{files}` is skipped when no such file changed. When the config is first created for a repo that uses eslint, `verify.stepCommands` defaults to `<pm> exec eslint {files}` (`npx eslint` for npm, `yarn eslint` for yarn), so each step only lints its own files; typecheck, tests, and build run once in `vibe verify`
 - If a step verify command exits non-zero, stops with `VERIFY_FAILED`. Fix the code and run it again
-- `--dry-run` skips verification
+- `--dry-run` only previews: it runs no check and does not change the step status, so it never unlocks `vibe commit`. If a check command itself is wrong, fix it with `vibe scope --verify` and rerun `vibe code`
 
 ---
 
@@ -470,7 +479,7 @@ vibe code-review PROJ-123 --step 1
 
 ### `vibe commit <JIRA_KEY> --step <N>`
 
-**Purpose:** Run by the lead after `vibe code` has passed for the step. Auto-stages the changed files, checks scope, and commits with the step's commit message.
+**Purpose:** Run by the lead after `vibe code` has passed for the step. Checks scope, then stages the changed files and commits with the step's commit message. Nothing is staged when the scope check fails.
 
 **Usage:**
 ```bash
@@ -479,7 +488,11 @@ vibe commit PROJ-123 --step 1
 
 **Key behaviors:**
 - Fails with `STEP_NOT_CHECKED` until `vibe code` has passed for the step
-- Fails with `DIFF_OUT_OF_SCOPE` if files fall outside the step scope. Add them with `vibe scope` when they belong to the step
+- Scope rules:
+  - files in or next to the step's `expectedFiles` pass
+  - files in another step's scope pass with a warning, so shared files such as `types.ts` do not block the commit
+  - files outside the whole plan fail with `DIFF_OUT_OF_SCOPE`; the error prints a ready-to-run `vibe scope <JIRA_KEY> --step <N> --file ...` command for them. Run it only when the files really belong to this step
+  - the file-count limit only counts code files; tests and docs are not counted. Do not move files out of the worktree to get under it
 - Stages every changed file that git reports, including files under dot directories such as `.cursor/rules/`. Only the legacy `.vibe/` directory and gitignored files are skipped
 
 **After every commit, the lead runs `git status --short` and expects empty output.** If files are still listed:
@@ -520,7 +533,7 @@ vibe done PROJ-123 --step 2
 | Option | Description |
 |--------|-------------|
 | `--step <N>` | Required. The step number to execute, review, and commit |
-| `--dry-run` | Optional. Skip applying source changes during the execute phase |
+| `--dry-run` | Optional. Preview the step only; nothing is checked, reviewed, or committed |
 
 **Key behaviors:**
 - If a step verify command exits non-zero, `done` stops with `VERIFY_FAILED`. Nothing is reviewed or committed
@@ -528,7 +541,7 @@ vibe done PROJ-123 --step 2
 - You do NOT need to run `vibe code` / `vibe code-review` / `vibe commit` separately — `done` chains all three
 - If code review fails, fix the findings and rerun `vibe done` (or `vibe code-review` then `vibe commit`)
 - Commit message must match: `^(feat|refactor|fix|style)(<JIRA_KEY>): .+$`
-- Changed files are validated at the **directory level** — files in the same directory as expectedFiles are allowed (supports file-to-folder refactoring)
+- Changed files are validated with the same scope rules as `vibe commit`: files next to expectedFiles pass (supports file-to-folder refactoring), files in another step's scope pass with a warning
 - If no diff is found, the command will fail with `DIFF_OUT_OF_SCOPE`
 
 **After all steps are committed:** Run `vibe verify <JIRA_KEY>`
@@ -540,7 +553,9 @@ vibe done PROJ-123 --step 2
 **Purpose:** Run task-level verification commands across all changes.
 
 **What it does:**
-1. Runs `verify.taskCommands` from the workspace config. When the config file is first created, they are inferred from the repo's package scripts, in this order when present: `lint:ts`, `lint:js:check`, `lint:css:check`, `typecheck`, `specs:check`, `test`, `build`. A config created before `test` was inferred keeps its old list, so check it once per repo
+1. Runs `verify.taskCommands` from the workspace config. In a task command, `{files}` is replaced with the JS/TS files changed on the whole branch (from the parent of the first step commit to `HEAD`, deleted files excluded); a `{files}` command is skipped when there are none. Use it to keep heavy checks to the branch, for example `pnpm exec eslint {files}` and `pnpm exec vitest related --run {files}`, while type checks and builds run once in full
+   - When the config file is first created, the commands are inferred from the repo's package scripts, in this order when present: `lint:ts`, `lint:js:check`, `lint:css:check`, `typecheck`, `specs:check`, `test`, `build`. With eslint installed, `lint:js:check` becomes `<runner> eslint {files}`; with vitest installed, `test` becomes `<runner> vitest related --run {files}`
+   - A config created earlier keeps its old list. Check it once per repo and switch full-repo lint and test commands to `{files}`
 2. If any command fails with exit code 127 (command not found), provides a hint to update the vibe config
 3. If all pass, transitions task to `pr_ready` status
 
@@ -609,13 +624,16 @@ vibe resume PROJ-123
 
 ---
 
-### `vibe scope <JIRA_KEY> --step <N> --file <path>`
+### `vibe scope <JIRA_KEY> --step <N> [--file <path>] [--verify <command>]`
 
-**Purpose:** Add a relative path to a step's `expectedFiles` before commit. Use this when verification fixes land outside the original file list. Repeat `--file` for more than one path.
+**Purpose:** Before commit, add relative paths to a step's `expectedFiles`, or replace the step's check commands. Repeat `--file` or `--verify` for more than one value; pass at least one.
 
 ```bash
 vibe scope PROJ-123 --step 5 --file src/routes.ts --file src/components/export-dialog.tsx
+vibe scope PROJ-123 --step 7 --verify "pnpm specs:check" --verify "pnpm exec eslint {files}"
 ```
+
+- `--verify` replaces the whole list, logs the old and new commands in `logs/step-<N>.log`, and rejects scripts that do not exist in `package.json`. Use it when a check command in the plan is wrong (for example a missing argument), then rerun `vibe code`. Never work around a broken check with `--dry-run`
 
 ### `vibe fix <JIRA_KEY> --message <text> --file <path>`
 
@@ -846,12 +864,12 @@ Vibe-cli config is stored in `<state dir>/config.json` (see [State Management](#
 | `GIT_DIRTY_WORKTREE` | Uncommitted changes exist | Commit or stash changes first |
 | `BRANCH_ALREADY_EXISTS` | Feature branch already exists | Use `vibe resume` or delete the branch |
 | `PLAN_NOT_FOUND` | No plan exists for the task | Run `vibe plan` first |
-| `PLAN_INVALID` | The `vibe plan --from` file does not match the plan format | Fix the fields listed in the error and rerun |
+| `PLAN_INVALID` | The `vibe plan --from` file does not match the plan format, or a check command in it (or in `vibe scope --verify`) runs a package script that does not exist | Fix the fields or commands listed in the error and rerun |
 | `STEP_NOT_FOUND` | Step number not in plan | Check plan with `vibe show` |
 | `STEP_ALREADY_COMMITTED` | Step was already committed, or `vibe plan` ran after a commit | Move to the next step; add later work with `vibe fix` |
 | `STEPS_NOT_COMMITTED` | `vibe verify` or `vibe pr` ran with uncommitted steps | Finish each open step through `vibe code` and `vibe commit` |
 | `TASK_NOT_VERIFIED` | `vibe pr` ran before the task reached `pr_ready` | Run `vibe verify` until it passes |
-| `DIFF_OUT_OF_SCOPE` | Changed files outside step scope | Ensure changes match expectedFiles directory |
+| `DIFF_OUT_OF_SCOPE` | Changed files outside the whole plan's scope, or too many code files | Run the `vibe scope` command printed in the error if the files belong to the step; otherwise revert them |
 | `PLAN_NOT_APPROVED` | Tried to execute before the plan was approved | Run `vibe review`, resolve open questions, re-plan until approved |
 | `STEP_NOT_CHECKED` | Tried to commit a step before `vibe code` passed for it | Run `vibe code <JIRA_KEY> --step <N>` and fix until it passes |
 | `CODE_REVIEW_NOT_PASSED` | `vibe done` stopped because its code review did not pass | Fix the findings in `step-<N>-code-review.md`, then rerun `vibe done` |
@@ -876,7 +894,7 @@ Run `vibe skill` before anything else. The printed guide is the prerequisite for
 9. **One step at a time** — implement, review, commit, then move to the next step
 10. **Don't manually `git add` or `git commit`** — vibe-cli handles this. Check `git status --short` is empty after each `vibe commit`, and recover leftover files with `vibe scope` or `vibe fix`, never with `--amend` or `--no-verify`
 11. **Respect step scope** — changes should be in or near the expectedFiles directory
-12. **Use `--dry-run` for preview** — if unsure, run with `--dry-run` first to see what would happen
+12. **Use `--dry-run` only for preview** — it never counts as a passed check and never unlocks a commit
 13. **Check `vibe resume` if interrupted** — it tells you the next recommended action
 14. **Update verify commands if needed** — if `vibe verify` fails with command not found, or skips an existing `test` script, update `<state dir>/config.json`
 

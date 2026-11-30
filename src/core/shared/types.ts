@@ -170,9 +170,12 @@ export interface PlanStep {
 	status: PlanStepStatus;
 }
 
+export type DecisionSource = 'user' | 'lead';
+
 export interface PlanDecision {
 	question: string;
 	answer: string;
+	source?: DecisionSource;
 }
 
 export interface ExecutionPlan {
@@ -227,6 +230,7 @@ export interface DiffGuardResult {
 	ok: boolean;
 	warnings: string[];
 	errors: string[];
+	outOfScope?: string[];
 }
 
 export interface DiffStat {
@@ -329,6 +333,7 @@ export interface ScopeStepResult {
 	jiraKey: string;
 	stepId: number;
 	expectedFiles: string[];
+	verifyCommands: string[];
 }
 
 export type BriefRole = 'coding' | 'branch-review';
@@ -414,6 +419,7 @@ export interface OpenQuestion {
 	prompt: string;
 	relatedStepId?: number;
 	weight: number;
+	leadDefault?: string;
 }
 
 export interface PlanReview {
@@ -494,7 +500,7 @@ export interface ResumeResult {
 }
 
 export interface DiffGuard {
-	validate(step: PlanStep, changedFiles: string[]): DiffGuardResult;
+	validate(step: PlanStep, changedFiles: string[], taskFiles?: string[]): DiffGuardResult;
 }
 
 export interface PRBuildInput {
@@ -614,6 +620,7 @@ export interface LocalGitService {
 	commit(message: string): Promise<string>;
 	getCurrentBranch(): Promise<string>;
 	listCommitsSince(baseBranch: string): Promise<Array<{ sha: string; message: string }>>;
+	listChangedFiles(range: string): Promise<string[]>;
 }
 
 export interface VerifyService {
@@ -650,7 +657,7 @@ export interface WorkflowOrchestrator {
 	preparePR(jiraKey: string): Promise<PRResult>;
 	resumeTask(jiraKey: string): Promise<ResumeResult>;
 	abortTask(jiraKey: string): Promise<AbortTaskResult>;
-	addStepScope(jiraKey: string, stepId: number, files: string[]): Promise<ScopeStepResult>;
+	addStepScope(jiraKey: string, stepId: number, files: string[], verifyCommands?: string[]): Promise<ScopeStepResult>;
 	addFixStep(jiraKey: string, message: string, files: string[]): Promise<FixStepResult>;
 	adoptTask(jiraKey: string): Promise<AdoptTaskResult>;
 	buildBrief(jiraKey: string, options: BriefOptions): Promise<BriefResult>;
