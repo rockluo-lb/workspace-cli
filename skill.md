@@ -6,7 +6,7 @@ Run `vibe skill` and follow this guide before any other `vibe` command. The comm
 
 `vibe-cli` is a Jira-driven step-based vibe coding workflow CLI. It orchestrates the full lifecycle of a development task: from Jira issue analysis, through planning and execution, to PR generation. As an AI agent, you use vibe-cli to manage structured, auditable, and incremental code changes tied to Jira tickets.
 
-**Binary:** `vibe` (run from the project root directory)
+**Binary:** `vibe` (run from the project root directory). If interrupted, use `vibe resume <JIRA_KEY>` for the next action.
 
 ---
 
@@ -117,7 +117,7 @@ Before each dispatch, the lead runs `vibe brief <JIRA_KEY> --role coding --step 
 
 No review of any kind runs during the coding phase, whatever the step's tier: no review sub-agent and no `vibe code-review`. Reading the diff against conventions happens once, in the branch review phase.
 
-### Branch review phase: one review sub-agent, required
+### Branch review sub-agent: required after coding
 
 After all steps are committed and before verification, the lead runs `vibe brief <JIRA_KEY> --role branch-review` and dispatches one review sub-agent for the whole branch:
 
@@ -146,7 +146,7 @@ If verification fails, the lead runs `vibe fix <JIRA_KEY> --message <text> --fil
 
 The lead picks a model and a reasoning effort for every sub-agent based on how complex that sub-agent's task is. Do not use one setting for everything. The coding sub-agent is rated once, by the most complex step in the plan, because it handles every step.
 
-**Hard ceiling: no sub-agent may use a stronger model or a higher reasoning effort than the lead itself.** The lead's own model and reasoning effort are the top of every tier below. This applies to every role, every escalation, and every resume.
+**Hard ceiling:** no sub-agent may exceed the lead's model or reasoning effort, including replacements and escalations.
 
 | Complexity | Typical tasks | Model | Reasoning effort |
 |------------|---------------|-------|------------------|
@@ -156,11 +156,11 @@ The lead picks a model and a reasoning effort for every sub-agent based on how c
 
 Rules:
 
-- Never pick a model or reasoning effort above the lead's. When unsure whether a model is stronger, omit the Task tool's `model` parameter: the sub-agent then inherits the lead's model, which is always within the ceiling
+- When unsure whether a model is stronger, omit the `model` parameter to inherit the lead's model
 - A model slug that encodes a reasoning level (for example `-high` or `-medium`) counts as that reasoning effort; a slug whose level is above the lead's is not allowed
 - Reasoning effort never goes above High, and never above the lead's, even when escalating. Do not use extra-high, max, or similar levels
 - The branch review sub-agent's model and reasoning effort are never weaker than the strongest coding sub-agent used in the task
-- If a sub-agent returns a wrong or incomplete result twice in a row, replace that role's agent with a new one a tier higher (see [Sub-agent reuse by role](#sub-agent-reuse-by-role)), but never above the lead's model and reasoning effort. A sub-agent already at the lead's level stays there; split the step or ask the user instead
+- Replace an agent after two consecutive wrong or incomplete results as described under [Sub-agent reuse by role](#sub-agent-reuse-by-role). At the lead's level, split the step or ask the user instead
 - A `vibe fix` step is rated by the failure it fixes, not by its size. It stays with the current coding agent unless it needs a higher tier
 - When the user names a model, use it if it is within the ceiling. If it is stronger than the lead's model or effort, tell the user it exceeds the lead's level and ask before using it
 
@@ -169,7 +169,7 @@ Rules:
 Each sub-agent prompt from the lead includes:
 
 - the Jira key, the step number (if any), and the role: context, plan, review, coding, code review, or verify
-- the chosen model, its reasoning effort (never above the lead's), and the complexity tier that justified it
+- the chosen model, reasoning effort, and complexity tier
 - for coding, review, and branch review: the brief's `reportPath`, and the instruction to read it instead of running `vibe skill`. The brief already lists the allowed commands, the result format, the user's decisions, and the project rules, so the prompt does not repeat them
 - for other roles: the exact vibe commands the sub-agent may run and must not run, the user's answers so far that affect this work, and the result format to return
 
@@ -203,18 +203,11 @@ Whenever the review surfaces open questions, or you otherwise encounter divergen
 
 ---
 
-## Agent Loop Model: code → check → commit, then branch review
+## Implementation and Branch Review
 
-Per step:
+Follow the coding and branch review roles above. `vibe commit` fails with `STEP_NOT_CHECKED` until `vibe code` passes. Do not bypass this gate with manual git commands or `--dry-run`.
 
-1. **Code**: the coding sub-agent makes the changes for step N and runs `vibe code <JIRA_KEY> --step <N>`, which runs the step's simple check (lint on the changed files). On `VERIFY_FAILED` it fixes the code and reruns.
-2. **Commit**: once the check passes, the lead runs `vibe commit <JIRA_KEY> --step <N>`.
-
-**Hard rule:** `vibe commit` fails with `STEP_NOT_CHECKED` until `vibe code` has passed for that step. Never commit around it.
-
-After the last step, the branch review sub-agent reads the whole branch diff and returns must-fix items. The lead fixes them through `vibe fix` steps and resumes the branch review until the list is empty.
-
-`vibe code-review <JIRA_KEY> --step <N>` still exists as an optional CLI heuristic check, but it is not part of the agent workflow.
+`vibe code-review` remains an optional CLI heuristic for humans and `vibe done`; it is not part of the agent workflow.
 
 ### Avoiding over-engineering (what the branch review checks)
 
@@ -251,12 +244,7 @@ Before you review (and before you fix findings), gather both kinds of standards:
 
 ### `vibe skill`
 
-**Purpose:** Print this skill. This is the prerequisite for agents. Run it before `vibe start` or any later command, and follow the printed guide.
-
-**Usage:**
-```bash
-vibe skill
-```
+Print this prerequisite guide. Coding and branch review sub-agents read their brief instead.
 
 ---
 
@@ -276,13 +264,6 @@ vibe skill
 ```bash
 vibe start PROJ-123
 ```
-
-**Prerequisites:**
-- Git worktree must be clean (no uncommitted changes)
-- Jira key must match `<PREFIX>-<NUMBER>`, and the prefix must be in `jira.allowedPrefixes` when that list is set
-- Cross-repo issues require `vibe start <JIRA_KEY> --confirm-target`. Add `--source <path>` when another repository is only a reference
-
-**After this:** Run `vibe context <JIRA_KEY>`
 
 ---
 
@@ -310,15 +291,7 @@ vibe context PROJ-123
 
 **Purpose:** Generate a step-by-step execution plan.
 
-**What it does:**
-1. Uses AI to analyze the issue, context, and repo structure
-2. Generates 3-7 steps, each with:
-   - `id` (sequential number)
-   - `title` and `description`
-   - `expectedFiles` (files to be changed)
-   - `verifyCommands` (per-step verification)
-   - `commitMessage` (formatted as `feat(<JIRA_KEY>): <message>`)
-3. Saves the plan as `plan.json` and renders `plan.md`
+Saves ordered steps in `plan.json` and renders `plan.md`. The default skeleton has 3–7 steps; import a concrete plan using the format below.
 
 **Usage:**
 ```bash
@@ -431,13 +404,13 @@ The file is outside the repository. Do not `git add` it.
 
 ### `vibe learn <JIRA_KEY>`
 
-**Purpose:** Run by the lead only after `vibe verify` has passed (`pr_ready`). Suggests lessons and stores them in `~/.vibe/lessons.json` with status `pending`. This file is shared by every repo, not kept inside one workspace directory.
+**Purpose:** Run by the lead only after `vibe verify` has passed (`pr_ready`). Suggests lessons from plan decisions and handoff notes, not committed-file lists, and stores them in `~/.vibe/lessons.json` with status `pending`. This file is shared by every repo, not kept inside one workspace directory.
 
 Fails with `TASK_NOT_VERIFIED` before that. A repeated run merges evidence into an existing lesson instead of adding a duplicate. A rejected lesson stays rejected.
 
 ### `vibe memory`
 
-Lists every lesson with its scope. Task decisions are scoped `global` and, once approved, apply to later briefs in every repo; handoff-derived lessons are scoped to the workspace they came from and only appear in that repo's briefs. `vibe memory approve --id <id>` approves a lesson; `vibe memory reject --id <id>` keeps it out. A decision recorded on the current task, and a project rule, win when they conflict with a shared convention.
+Lists every lesson with its scope. Task decisions are scoped `global` and, once approved, apply to later briefs in every repo; handoff-derived lessons are scoped to the workspace they came from and only appear in that repo's briefs. `vibe memory approve --id <id>` approves a lesson; `vibe memory reject --id <id>` keeps it out. A decision recorded on the current task, and a project rule, win when they conflict with a shared convention. Leave suggested lessons pending for user review; do not approve them inside the coding loop.
 
 Rerun `vibe brief` after `vibe scope`, `vibe plan --from`, `vibe handoff`, or an approved lesson, so the brief matches the current step.
 
@@ -479,7 +452,7 @@ vibe code-review PROJ-123 --step 1
 
 ### `vibe commit <JIRA_KEY> --step <N>`
 
-**Purpose:** Run by the lead after `vibe code` has passed for the step. Checks scope, then stages the changed files and commits with the step's commit message. Nothing is staged when the scope check fails.
+**Purpose:** Run by the lead after `vibe code` has passed for the step. Checks scope, then stages the changed files and commits with the step's commit message (`feat`, `refactor`, `fix`, or `style`). Nothing is staged when the scope check fails.
 
 **Usage:**
 ```bash
@@ -507,44 +480,9 @@ Never repair a commit with `git commit --amend`, never pass `--no-verify`, and n
 
 ### `vibe done <JIRA_KEY> --step <N>`
 
-**Purpose:** Execute a plan step, code review it, and commit when the review passes. It chains `code` + `code-review` + `commit` into a single call. Agents following the multi-agent roles must not use it, because the agent workflow has no per-step review. Use it only when a human runs vibe-cli by hand.
+Human-only shortcut chaining `code` → `code-review` → `commit`. It stops without committing on `VERIFY_FAILED` or `CODE_REVIEW_NOT_PASSED`; `--dry-run` only previews.
 
-**What it does:**
-1. **Execute phase:** Reads the step's expectedFiles, generates an execution report with AI guidance, runs per-step verify commands
-2. **Code review phase:** Scores the diff risk and prints the findings (see `vibe code-review`). If the review does not pass, the command stops here with `CODE_REVIEW_NOT_PASSED` and **nothing is committed**
-3. **Commit phase** (only when the review passed):
-   - Validates the commit message format
-   - Auto-stages all changed files (no manual `git add` needed)
-   - Validates changed files are within scope (directory-level check)
-   - Commits with the step's commit message
-   - Auto-updates the step's expectedFiles with actual committed files
-   - Updates progress state
-
-**Usage:**
-```bash
-# Execute, review, and commit step 1
-vibe done PROJ-123 --step 1
-
-# Execute, review, and commit step 2
-vibe done PROJ-123 --step 2
-```
-
-**Options:**
-| Option | Description |
-|--------|-------------|
-| `--step <N>` | Required. The step number to execute, review, and commit |
-| `--dry-run` | Optional. Preview the step only; nothing is checked, reviewed, or committed |
-
-**Key behaviors:**
-- If a step verify command exits non-zero, `done` stops with `VERIFY_FAILED`. Nothing is reviewed or committed
-- You do NOT need to run `git add` before this command — it auto-stages
-- You do NOT need to run `vibe code` / `vibe code-review` / `vibe commit` separately — `done` chains all three
-- If code review fails, fix the findings and rerun `vibe done` (or `vibe code-review` then `vibe commit`)
-- Commit message must match: `^(feat|refactor|fix|style)(<JIRA_KEY>): .+$`
-- Changed files are validated with the same scope rules as `vibe commit`: files next to expectedFiles pass (supports file-to-folder refactoring), files in another step's scope pass with a warning
-- If no diff is found, the command will fail with `DIFF_OUT_OF_SCOPE`
-
-**After all steps are committed:** Run `vibe verify <JIRA_KEY>`
+Agents must not use it: the agent workflow uses a simple check per step and one branch review after all commits.
 
 ---
 
@@ -606,21 +544,11 @@ Fails with `STEPS_NOT_COMMITTED` while any step is uncommitted, and with `TASK_N
 
 **Purpose:** Display the current stored state for a task (issue, plan, progress).
 
-**Usage:**
-```bash
-vibe show PROJ-123
-```
-
 ---
 
 ### `vibe resume <JIRA_KEY>`
 
 **Purpose:** Show the next recommended action for a task. Useful when you need to continue a previously started task.
-
-**Usage:**
-```bash
-vibe resume PROJ-123
-```
 
 ---
 
@@ -656,91 +584,13 @@ vibe fix PROJ-123 --message "restore lint" --file src/components/list.tsx
 
 ### `vibe abort <JIRA_KEY>`
 
-**Purpose:** Abort a task. The task can be re-started with `vibe start`.
-
-**Usage:**
-```bash
-vibe abort PROJ-123
-```
+Abort a task. It can be restarted with `vibe start`.
 
 ---
 
 ### `vibe clean`
 
-**Purpose:** Clear all local vibe state data.
-
-**Usage:**
-```bash
-vibe clean
-```
-
----
-
-## Agent Workflow: Step-by-Step
-
-Here is the complete workflow an AI agent should follow:
-
-### Phase 1: Task Setup (lead)
-
-```
-0. vibe skill                     # Lead: prerequisite, read this guide before continuing
-1. vibe start <JIRA_KEY>          # Lead: initialize task, create branch
-2. vibe context <JIRA_KEY>        # Lead or context sub-agent
-```
-
-### Phase 2: Plan → Review → Plan loop (until uncertainty is low)
-
-```
-3. vibe plan <JIRA_KEY> [--from <file>]   # Lead or plan sub-agent
-4. vibe review <JIRA_KEY>         # Lead or review sub-agent
-   ├─ if NOT approved:
-   │    → lead asks the user the open questions (resolve divergence/uncertainty)
-   │    → go back to step 3 (vibe plan) with the answers folded in
-   └─ if approved (score <= threshold): proceed to Phase 3
-5. vibe show <JIRA_KEY>           # Lead: inspect the approved plan and step details
-```
-
-Do not leave this loop until `vibe review` reports `approved: true`. Executing steps before approval fails with `PLAN_NOT_APPROVED`.
-
-### Phase 3: Implementation (per step: code, simple check, commit)
-
-For each step N in the plan (starting from 1):
-
-```
-6. Lead:              vibe brief <JIRA_KEY> --role coding --step N
-   Coding sub-agent:  read brief → edit code for step N → vibe code <JIRA_KEY> --step N   # simple check: lints changed files
-   └─ on VERIFY_FAILED: the coding sub-agent fixes and reruns vibe code
-7. Lead:              vibe commit <JIRA_KEY> --step N   # no per-step review
-8. Lead:              git status --short   # must be empty; otherwise recover with vibe scope / vibe fix
-```
-
-After the last step:
-
-```
-9. Lead: vibe brief <JIRA_KEY> --role branch-review
-   Branch review sub-agent: read brief → git diff <range from brief>   # no file edits; returns must-fix items
-   └─ if any: lead vibe fix → coding sub-agent → lead commit → resume branch review sub-agent
-```
-
-**Important agent behaviors during implementation:**
-- The coding sub-agent reads the step's `expectedFiles` in its brief to understand scope
-- Before fixing branch review findings, consult the project rules in the brief; look up library docs (context7/WebSearch) only for APIs the repo does not use yet
-- Do not commit a step before its check passes; `vibe commit` enforces `STEP_NOT_CHECKED`
-- `vibe commit` auto-stages — do NOT run `git add` or `git commit` manually
-- If you need to refactor a file into a directory (e.g., `details.tsx` → `details/index.tsx`), the directory-level scope check will allow it
-- Commit messages in the plan are pre-formatted; if you change the plan, use prefixes: `feat`, `refactor`, `fix`, or `style`
-
-### Phase 4: Verification & PR draft (stop before push)
-
-```
-10. Verify sub-agent: vibe verify <JIRA_KEY>   # no file edits; report skipped package scripts
-    └─ if failed: lead vibe fix → coding sub-agent → lead commit → resume verify sub-agent
-11. Lead:             vibe pr <JIRA_KEY>                    # Generate PR DRAFT only
-```
-
-**After the PR draft is generated, STOP.** Do not push the branch or create the PR. Present the draft to the user and wait for their explicit review/approval before performing any `git push` / PR creation.
-
-When the task is `pr_ready`, the lead may run `vibe learn <JIRA_KEY>` once. It suggests lessons from the plan decisions (global scope) and handoff notes (workspace scope), and leaves them pending in `~/.vibe/lessons.json`. It does not propose committed-file lists as lessons. Do not run it earlier, and do not approve lessons inside the coding loop. The user reviews them with `vibe memory`, then `vibe memory approve --id <id>` or `vibe memory reject --id <id>`. Approved lessons become conventions for later briefs in their scope: global lessons in every repo, workspace lessons only in the repo they came from.
+Clear this workspace's local vibe state only when requested. Source files, branches, and remotes are unaffected.
 
 ---
 
@@ -876,77 +726,3 @@ Vibe-cli config is stored in `<state dir>/config.json` (see [State Management](#
 | `VERIFY_FAILED` | Verification commands failed | During a step, fix the code and rerun `vibe code`. After all steps are committed, add a fix step with `vibe fix` |
 | `STATE_CORRUPTED` | Internal state inconsistency | Check logs, may need `vibe clean` + restart |
 | `JIRA_FETCH_FAILED` | Cannot fetch Jira issue | Check Jira connectivity and permissions |
-
----
-
-## Best Practices for Agents
-
-Run `vibe skill` before anything else. The printed guide is the prerequisite for the rules below.
-
-1. **Never skip the plan → review loop** — run `vibe review` after `vibe plan`, and keep looping (plan → review → plan) until it reports `approved: true`. Execution is blocked before approval.
-2. **Ask the user on divergence/uncertainty** — when review surfaces open questions (or you hit any ambiguous/divergent decision), pause and ask the user; fold answers into the next `vibe plan`. Don't guess on decisions that change the plan.
-3. **Never skip the step check or the branch review** — every step must pass `vibe code` before it can be committed, and the whole branch must pass the branch review (no must-fix items) before `vibe verify`.
-4. **Default to less code** — YAGNI. No speculative abstraction, no unused extension points, no new dependency without justification. Over-engineering is the failure mode this loop exists to catch.
-5. **Review against project conventions first, external patterns second** — read `.cursor/rules`/`AGENTS.md`/lint config; use context7 for latest library docs and WebSearch for current design patterns, but never let a "modern pattern" add complexity the task doesn't need.
-6. **Never auto-push or auto-create PRs** — `vibe pr` produces a draft only. Stop there and let the user review; `git push` and PR creation are manual, user-triggered actions.
-7. **Split coding and review across agents, one agent per role** — the lead uses one coding sub-agent (`vibe code`) for every step and resumes it instead of starting new ones, commits each step with `vibe commit` once its simple check passes, with no review during coding, dispatches one branch review sub-agent after the last step, and a verify sub-agent for `vibe verify`. Do not use `vibe done`
-8. **Read the plan before implementing** — use `vibe show` to understand expectedFiles and commit messages
-9. **One step at a time** — implement, review, commit, then move to the next step
-10. **Don't manually `git add` or `git commit`** — vibe-cli handles this. Check `git status --short` is empty after each `vibe commit`, and recover leftover files with `vibe scope` or `vibe fix`, never with `--amend` or `--no-verify`
-11. **Respect step scope** — changes should be in or near the expectedFiles directory
-12. **Use `--dry-run` only for preview** — it never counts as a passed check and never unlocks a commit
-13. **Check `vibe resume` if interrupted** — it tells you the next recommended action
-14. **Update verify commands if needed** — if `vibe verify` fails with command not found, or skips an existing `test` script, update `<state dir>/config.json`
-
----
-
-## Example: Complete Task Flow
-
-```bash
-# 0. Prerequisite
-vibe skill
-
-# 1. Start task
-vibe start PROJ-123
-
-# 2. Build context
-vibe context PROJ-123
-
-# 3. Generate the skeleton, write the real plan to a JSON file, then import it
-vibe plan PROJ-123
-vibe plan PROJ-123 --from plan-draft.json
-
-# 4. Review plan (plan → review → plan loop)
-vibe review PROJ-123
-#    If NOT approved: ask the user the open questions, then:
-#      vibe plan PROJ-123 --from plan-draft.json   # answers recorded in "decisions"
-#      vibe review PROJ-123   # re-review; repeat until approved
-
-# 5. Inspect the approved plan
-vibe show PROJ-123
-
-# 6. Step 1 (e.g., add API types)
-#    Lead: write the coding brief, pass its reportPath to the coding sub-agent
-vibe brief PROJ-123 --role coding --step 1
-#    Coding sub-agent: [read the brief, make code changes in the codebase]
-vibe code PROJ-123 --step 1
-#    Lead (no review during coding):
-vibe commit PROJ-123 --step 1
-
-# 7. Steps 2..N repeat the same coding sub-agent → lead commit cycle
-#    After the last step: one branch review over the whole branch
-vibe brief PROJ-123 --role branch-review
-#    Branch review sub-agent returns must-fix items; each round of fixes:
-#      vibe fix PROJ-123 --message "split list view" --file src/views/list.vue
-#      coding sub-agent → lead: vibe commit → resume branch review sub-agent
-
-# 8. Verify sub-agent: verify all changes
-vibe verify PROJ-123
-#    If it fails, lead appends a fix step and runs it through the coding phase:
-#      vibe fix PROJ-123 --message "restore lint" --file src/components/list.tsx
-#      coding sub-agent → lead: vibe commit PROJ-123 --step 4
-#      resumed verify sub-agent: vibe verify PROJ-123
-
-# 9. Lead: generate PR DRAFT only — then STOP and wait for user review.
-#     Do NOT push or open a PR automatically.
-vibe pr PROJ-123
