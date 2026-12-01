@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import type { AIProvider, ExecuteStepInput, ExecuteStepResult, VerifyService } from '../shared/types.js';
-import { expandFilesPlaceholder } from './files-placeholder.js';
+import { prepareCommands } from './test-scope.js';
 
 export class DefaultStepExecutor {
 	constructor(
@@ -38,7 +38,7 @@ export class DefaultStepExecutor {
 		const verifyResults = input.dryRun
 			? []
 			: await this.verifyService.run(
-					await expandFilesPlaceholder(this.rootDir, verifyCommands, input.changedFiles ?? [])
+					await prepareCommands(this.rootDir, verifyCommands, input.changedFiles ?? [])
 				);
 
 		return {

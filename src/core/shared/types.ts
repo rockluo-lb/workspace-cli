@@ -247,6 +247,7 @@ export interface ProgressCommit {
 }
 
 export interface ProgressState {
+	portable?: { runId: string; baseSha: string; leadSessionId: string };
 	jiraKey: string;
 	branch: string;
 	currentStep?: number;
@@ -318,6 +319,8 @@ export interface StartTaskResult {
 }
 
 export interface StartTaskOptions {
+	issueFile?: string;
+	leadSessionId?: string;
 	sourceRoot?: string;
 	confirmTarget?: boolean;
 }
@@ -336,7 +339,7 @@ export interface ScopeStepResult {
 	verifyCommands: string[];
 }
 
-export type BriefRole = 'coding' | 'branch-review';
+export type BriefRole = 'lead' | 'coding' | 'branch-review' | 'verify';
 
 export interface BriefOptions {
 	role: BriefRole;
@@ -345,6 +348,10 @@ export interface BriefOptions {
 }
 
 export interface BriefResult {
+	jsonPath?: string;
+	attemptId?: string;
+	briefHash?: string;
+	resultReportPath?: string;
 	jiraKey: string;
 	role: BriefRole;
 	stepId?: number;
@@ -383,12 +390,48 @@ export interface LearnResult {
 	pending: LessonRecord[];
 }
 
+export type StepType = 'feat' | 'refactor' | 'fix' | 'style';
+
+export interface AddStepOptions {
+	/** Commit prefix and title label of the new step; defaults to `fix`. */
+	type?: StepType;
+	/** Scope expansion: the task returns to `planned` and the plan must pass `vibe review` again. */
+	replan?: boolean;
+	description?: string;
+	/** Add every file currently changed in the worktree to the scope. */
+	fromDiff?: boolean;
+}
+
 export interface FixStepResult {
 	jiraKey: string;
 	stepId: number;
 	commitMessage: string;
 	expectedFiles: string[];
 	nextAction: string;
+}
+
+export interface TweakResult {
+	jiraKey: string;
+	stepId: number;
+	sha: string;
+	message: string;
+	files: string[];
+	checks: Array<{ command: string; code: number }>;
+	nextAction: string;
+}
+
+export interface SyncResult {
+	jiraKey: string;
+	adopted: ProgressCommit[];
+	/** Recorded commits no longer in the branch history, for example after an amend or rebase. */
+	missing: ProgressCommit[];
+	status: TaskStatus;
+	nextAction: string;
+}
+
+export interface ContextOptions {
+	/** JSON file with one `{ reference, content }` material or an array of them (portable tasks). */
+	materialsFile?: string;
 }
 
 export interface AdoptTaskResult {
@@ -440,12 +483,7 @@ export interface ReviewResult {
 	nextAction: string;
 }
 
-export type CodeReviewFindingCategory =
-	| 'over-engineering'
-	| 'convention'
-	| 'complexity'
-	| 'dependency'
-	| 'scope';
+export type CodeReviewFindingCategory = 'over-engineering' | 'convention' | 'complexity' | 'dependency' | 'scope';
 
 export interface CodeReviewFinding {
 	category: CodeReviewFindingCategory;
@@ -478,6 +516,7 @@ export interface CommitStepResult {
 	stepId: number;
 	sha: string;
 	message: string;
+	warnings?: string[];
 }
 
 export interface VerifyResult {
@@ -647,7 +686,7 @@ export interface TaskStore {
 
 export interface WorkflowOrchestrator {
 	startTask(jiraKey: string, options?: StartTaskOptions): Promise<StartTaskResult>;
-	buildContext(jiraKey: string): Promise<ContextResult>;
+	buildContext(jiraKey: string, options?: ContextOptions): Promise<ContextResult>;
 	generatePlan(jiraKey: string, options?: { draft?: ExecutionPlanDraft }): Promise<PlanResult>;
 	reviewPlan(jiraKey: string): Promise<ReviewResult>;
 	executeStep(jiraKey: string, stepId: number, options?: { dryRun?: boolean }): Promise<ExecuteStepResult>;
@@ -657,8 +696,16 @@ export interface WorkflowOrchestrator {
 	preparePR(jiraKey: string): Promise<PRResult>;
 	resumeTask(jiraKey: string): Promise<ResumeResult>;
 	abortTask(jiraKey: string): Promise<AbortTaskResult>;
-	addStepScope(jiraKey: string, stepId: number, files: string[], verifyCommands?: string[]): Promise<ScopeStepResult>;
-	addFixStep(jiraKey: string, message: string, files: string[]): Promise<FixStepResult>;
+	addStepScope(
+		jiraKey: string,
+		stepId: number,
+		files: string[],
+		verifyCommands?: string[],
+		options?: { fromDiff?: boolean }
+	): Promise<ScopeStepResult>;
+	addFixStep(jiraKey: string, message: string, files: string[], options?: AddStepOptions): Promise<FixStepResult>;
+	tweakTask(jiraKey: string, message: string, options?: { type?: StepType }): Promise<TweakResult>;
+	syncTask(jiraKey: string): Promise<SyncResult>;
 	adoptTask(jiraKey: string): Promise<AdoptTaskResult>;
 	buildBrief(jiraKey: string, options: BriefOptions): Promise<BriefResult>;
 	recordHandoff(jiraKey: string, stepId: number, text: string): Promise<HandoffResult>;

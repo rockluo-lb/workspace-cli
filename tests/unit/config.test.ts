@@ -96,7 +96,7 @@ describe('config loading', () => {
 		expect(config.verify.taskCommands).toEqual([
 			'pnpm lint:ts',
 			'pnpm exec eslint {files}',
-			'pnpm exec vitest related --run {files}',
+			'pnpm exec vitest run',
 			'pnpm build',
 		]);
 	});

@@ -41,7 +41,8 @@ export async function inferProjectDefaults(rootDir: string): Promise<{
 						return [`${runner} eslint {files}`];
 					}
 					if (hasVitest && name === 'test') {
-						return [`${runner} vitest related --run {files}`];
+						// Verification narrows this to the added or modified test files.
+						return [`${runner} vitest run`];
 					}
 					return [`${packageManager} ${name}`];
 				}),

@@ -41,6 +41,11 @@ describe('diff guard', () => {
 
 		const manyTests = Array.from({ length: 10 }, (_, index) => `src/feature/form/case-${index}.test.tsx`);
 		expect(guard.validate(step, ['src/feature/form/form.tsx', ...manyTests], taskFiles).ok).toBe(true);
+
+		const manyCode = Array.from({ length: 10 }, (_, index) => `src/feature/form/part-${index}.tsx`);
+		const large = guard.validate(step, manyCode, taskFiles);
+		expect(large.ok).toBe(true);
+		expect(large.warnings.some((warning) => warning.startsWith('Too many code files'))).toBe(true);
 	});
 
 	it('allows files in the same directory as expected files (directory-level scope)', () => {

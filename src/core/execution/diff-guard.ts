@@ -59,8 +59,9 @@ export class DefaultDiffGuard implements DiffGuard {
 
 		const codeFiles = normalizedFiles.filter(isCodeFile);
 		const expectedCodeFiles = expected.filter(isCodeFile);
+		// A size signal, not a scope violation: out-of-scope files are already errors above.
 		if (codeFiles.length > Math.max(expectedCodeFiles.length + 2, 6)) {
-			errors.push(
+			warnings.push(
 				`Too many code files changed for step ${step.id}: ${codeFiles.length} (expected ${expectedCodeFiles.length}; tests and docs are not counted)`
 			);
 		}

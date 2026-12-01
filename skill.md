@@ -2,6 +2,10 @@
 
 Run `vibe skill` and follow this guide before any other `vibe` command. The command prints this document. Do not start, plan, review, or commit through vibe-cli until you have read it.
 
+## Portable tasks
+
+For tasks started with `vibe start --issue`, follow `roles.contract.md` instead of the legacy role-reuse instructions below. It is host-neutral: any agent host that can create a clean-context worker, give lead its ID, message it, wait for it and stop it can run it, with no platform setting. Portable roles use registered dispatch, JSON plus Markdown briefs and accepted results; branch review is incremental, and a coding worker may be reused only for retries of the same step. The remainder of this guide describes legacy tasks unless otherwise noted.
+
 ## Overview
 
 `vibe-cli` is a Jira-driven step-based vibe coding workflow CLI. It orchestrates the full lifecycle of a development task: from Jira issue analysis, through planning and execution, to PR generation. As an AI agent, you use vibe-cli to manage structured, auditable, and incremental code changes tied to Jira tickets.
@@ -50,11 +54,11 @@ vibe work is done by one lead agent and several sub-agents. Preparation sub-agen
 
 The agent that receives the user's first message is the lead for the whole task. It owns the conversation with the user and the task state:
 
-- runs `vibe start`, `vibe brief`, `vibe commit`, `vibe fix`, `vibe pr`, `vibe resume`, `vibe scope`, and `vibe abort`
+- runs `vibe start`, `vibe brief`, `vibe commit`, `vibe fix`, `vibe extend`, `vibe tweak`, `vibe sync`, `vibe pr`, `vibe resume`, `vibe scope`, and `vibe abort`
 - decides when to dispatch sub-agents, picks each sub-agent's model and reasoning effort by task complexity, never above its own model and reasoning effort, and writes their prompts
 - is the only agent that asks the user questions. Sub-agents return open questions to the lead instead of guessing
 - reads each sub-agent's result and the reports under `reports/` before moving to the next phase
-- does not write feature code and does not review its own diff
+- does not write feature code and does not review its own diff. The one exception is `vibe tweak`: a change of at most 3 files and 40 lines (a padding, a copy string, a class name) that the lead edits, the CLI checks and commits as a step
 
 Dispatch one sub-agent at a time. Sub-agents share one worktree and one task state, so two of them must never run vibe commands or edit files at the same time.
 
@@ -281,7 +285,10 @@ vibe start PROJ-123
 **Usage:**
 ```bash
 vibe context PROJ-123
+vibe context PROJ-123 --add-material /abs/figma-update.json   # portable tasks
 ```
+
+`--add-material` adds material retrieved after start, for example a design delivered mid-task, to the imported issue before the context is rebuilt. The file holds one `{ "reference": "<URL or comment ID>", "content": "<retrieved text>" }` or an array of them; a URL reference that is not yet a task link is added as a link. Only portable tasks accept it.
 
 **After this:** Run `vibe plan <JIRA_KEY>`
 
@@ -465,7 +472,7 @@ vibe commit PROJ-123 --step 1
   - files in or next to the step's `expectedFiles` pass
   - files in another step's scope pass with a warning, so shared files such as `types.ts` do not block the commit
   - files outside the whole plan fail with `DIFF_OUT_OF_SCOPE`; the error prints a ready-to-run `vibe scope <JIRA_KEY> --step <N> --file ...` command for them. Run it only when the files really belong to this step
-  - the file-count limit only counts code files; tests and docs are not counted. Do not move files out of the worktree to get under it
+  - many more code files than the step expected is reported as a warning in the commit result, not a failure; tests and docs are not counted. Mention a large step in the PR draft instead of splitting files out of the worktree
 - Stages every changed file that git reports, including files under dot directories such as `.cursor/rules/`. Only the legacy `.vibe/` directory and gitignored files are skipped
 
 **After every commit, the lead runs `git status --short` and expects empty output.** If files are still listed:
@@ -491,9 +498,10 @@ Agents must not use it: the agent workflow uses a simple check per step and one 
 **Purpose:** Run task-level verification commands across all changes.
 
 **What it does:**
-1. Runs `verify.taskCommands` from the workspace config. In a task command, `{files}` is replaced with the JS/TS files changed on the whole branch (from the parent of the first step commit to `HEAD`, deleted files excluded); a `{files}` command is skipped when there are none. Use it to keep heavy checks to the branch, for example `pnpm exec eslint {files}` and `pnpm exec vitest related --run {files}`, while type checks and builds run once in full
-   - When the config file is first created, the commands are inferred from the repo's package scripts, in this order when present: `lint:ts`, `lint:js:check`, `lint:css:check`, `typecheck`, `specs:check`, `test`, `build`. With eslint installed, `lint:js:check` becomes `<runner> eslint {files}`; with vitest installed, `test` becomes `<runner> vitest related --run {files}`
-   - A config created earlier keeps its old list. Check it once per repo and switch full-repo lint and test commands to `{files}`
+1. Runs `verify.taskCommands` from the workspace config. In a task command, `{files}` is replaced with the JS/TS files changed on the whole branch (from the parent of the first step commit to `HEAD`, deleted files excluded); a `{files}` command is skipped when there are none. Use it to keep heavy checks to the branch, for example `pnpm exec eslint {files}`, while type checks and builds run once in full
+   - **Unit tests run only the test files added or modified on the branch.** Any test command in the list (`vitest`, `jest`, `<pm> test`, `<pm> run test`) is replaced by one run of those files, for example `pnpm exec vitest run 'src/a.test.ts'`. When the branch changes no test file, the test command is dropped instead of running the whole suite. Step checks (`vibe code`) apply the same rule to the step's changed test files
+   - When the config file is first created, the commands are inferred from the repo's package scripts, in this order when present: `lint:ts`, `lint:js:check`, `lint:css:check`, `typecheck`, `specs:check`, `test`, `build`. With eslint installed, `lint:js:check` becomes `<runner> eslint {files}`; with vitest installed, `test` becomes `<runner> vitest run`
+   - Each command runs in the platform's default shell at lowered process priority, with a 15-minute limit. A command that times out is retried once; a second timeout fails with exit code 124 and says so in its output
 2. If any command fails with exit code 127 (command not found), provides a hint to update the vibe config
 3. If all pass, transitions task to `pr_ready` status
 
@@ -552,29 +560,56 @@ Fails with `STEPS_NOT_COMMITTED` while any step is uncommitted, and with `TASK_N
 
 ---
 
-### `vibe scope <JIRA_KEY> --step <N> [--file <path>] [--verify <command>]`
+### `vibe scope <JIRA_KEY> --step <N> [--file <path|glob>] [--files-from <list>] [--from-diff] [--verify <command>]`
 
-**Purpose:** Before commit, add relative paths to a step's `expectedFiles`, or replace the step's check commands. Repeat `--file` or `--verify` for more than one value; pass at least one.
+**Purpose:** Before commit, add relative paths to a step's `expectedFiles`, or replace the step's check commands. Repeat `--file` or `--verify` for more than one value; pass at least one source.
 
 ```bash
-vibe scope PROJ-123 --step 5 --file src/routes.ts --file src/components/export-dialog.tsx
+vibe scope PROJ-123 --step 5 --file src/routes.ts --file 'src/features/report/**'
+vibe scope PROJ-123 --step 5 --files-from /abs/scope.txt   # one path or glob per line
+vibe scope PROJ-123 --step 5 --from-diff                    # every file changed in the worktree
 vibe scope PROJ-123 --step 7 --verify "pnpm specs:check" --verify "pnpm exec eslint {files}"
 ```
 
+- Globs expand against existing files and fail when they match nothing. Prefer `--files-from` or a glob over long `--file` lists: a long command line can break before vibe sees it
+
 - `--verify` replaces the whole list, logs the old and new commands in `logs/step-<N>.log`, and rejects scripts that do not exist in `package.json`. Use it when a check command in the plan is wrong (for example a missing argument), then rerun `vibe code`. Never work around a broken check with `--dry-run`
 
-### `vibe fix <JIRA_KEY> --message <text> --file <path>`
+### `vibe fix <JIRA_KEY> --message <text> [--type fix|refactor|style] <scope>`
 
-**Purpose:** Run by the lead to append a fix step after every plan step is committed, for example when `vibe verify` fails or the user asks for changes after review. Repeat `--file` for each file the fix may touch.
+**Purpose:** Run by the lead to append a follow-up step inside the approved scope after every plan step is committed, for example when `vibe verify` fails or the user asks for changes after review. The scope takes the same `--file <path|glob>`, `--files-from <list>` and `--from-diff` sources as `vibe scope`.
 
 ```bash
 vibe fix PROJ-123 --message "restore lint" --file src/components/list.tsx
+vibe fix PROJ-123 --type refactor --message "extract shared fee module" --file 'src/view/fees/**'
 ```
 
 **Key behaviors:**
 - Fails while any plan step is still uncommitted. Fix the problem inside that step instead
-- The new step uses the next step number and the commit message `fix(<JIRA_KEY>): <text>`
+- The new step uses the next step number and the commit message `<type>(<JIRA_KEY>): <text>` (default `fix`). Pick the type that describes the change; a refactor is not a fix
 - The task returns to `plan_approved`. Run the new step through `vibe code` and `vibe commit`, then resume the branch review or `vibe verify` that found the problem
+- New behaviour, a new page or anything the plan did not cover is not a fix: use `vibe extend`
+
+### `vibe extend <JIRA_KEY> --message <text> [--type feat] <scope>`
+
+**Purpose:** Append a step that widens the task scope, for example when the user asks to add a sibling page mid-task. Takes the same options as `vibe fix`, with `feat` as the default type.
+
+- The task returns to `planned`. Run `vibe review` again; ask the user the open questions, then code the step once the plan is approved
+
+### `vibe tweak <JIRA_KEY> --message <text> [--type fix|style|refactor|feat]`
+
+**Purpose:** Let the lead commit a small change it made itself, such as a padding, a copy string or a class name, without dispatching a coding sub-agent.
+
+- Requires every step to be committed and an approved plan. Commits every file changed in the worktree, at most 3 files and 40 changed lines; anything larger fails and needs `vibe fix` plus a coding step
+- Runs the step check commands on the changed files (test commands narrowed to changed test files) and commits only when they pass. The change is recorded as a committed step
+- Reopens branch review and verification: run them again before `vibe pr`
+
+### `vibe sync <JIRA_KEY>`
+
+**Purpose:** Record commits that landed on the task branch outside vibe, for example while addressing PR comments by hand, so task state matches the branch.
+
+- Adds each unknown commit as a committed step, reports recorded commits that are no longer in the history (after an amend or rebase), and reopens branch review and verification
+- Run it before `vibe resume` whenever the branch may have moved without vibe
 
 ---
 
