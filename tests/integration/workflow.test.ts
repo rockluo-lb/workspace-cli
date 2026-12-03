@@ -179,6 +179,11 @@ describe('workflow integration', () => {
 		);
 		expect(await fs.pathExists(coding.built.jsonPath!)).toBe(true);
 		expect(await fs.pathExists(branch.built.jsonPath!)).toBe(true);
+
+		// Worker time is taken from dispatch to acceptance or cancellation, not from human hours.
+		const record = await app.orchestrator.productivity.build('PJ-1');
+		expect(record.agentExecution.source).toBe('recorded');
+		expect(record.rework).toMatchObject({ followUpSteps: 1, branchReviewRounds: 2, failedBranchReviews: 0 });
 	}, 30_000);
 
 	it('extends the plan, commits lead tweaks and records commits made outside vibe', async () => {

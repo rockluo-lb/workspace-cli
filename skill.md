@@ -16,11 +16,18 @@ For tasks started with `vibe start --issue`, follow `roles.contract.md` instead 
 
 ## Workflow Lifecycle
 
-```
-start → context → ┌─────────────────────────────┐ → per step: ┌───────────────────────────┐ → branch review → verify → pr (draft only)
-                  │  plan → review → plan (loop) │             │ code → simple check →     │   (loop until no
-                  └─────────────────────────────┘             │ commit                    │    must-fix items)
-                     until uncertainty is low                  └───────────────────────────┘
+```mermaid
+flowchart TD
+    Start[start] --> Context[context] --> Plan[plan] --> PlanReview[plan review]
+    PlanReview -->|not approved| Plan
+    PlanReview -->|approved| Code[code]
+    Code --> Check[simple check] --> Commit[commit]
+    Commit -->|next step| Code
+    Commit -->|all steps committed| BranchReview[branch review]
+    BranchReview -->|must-fix items| Fix[fix]
+    Fix --> BranchReview
+    BranchReview -->|no must-fix items| Verify[verify]
+    Verify --> PR[PR draft only]
 ```
 
 This workflow has **two enforced loops**:
@@ -54,7 +61,8 @@ vibe work is done by one lead agent and several sub-agents. Preparation sub-agen
 
 The agent that receives the user's first message is the lead for the whole task. It owns the conversation with the user and the task state:
 
-- runs `vibe start`, `vibe brief`, `vibe commit`, `vibe fix`, `vibe extend`, `vibe tweak`, `vibe sync`, `vibe pr`, `vibe resume`, `vibe scope`, and `vibe abort`
+- runs `vibe start`, `vibe brief`, `vibe commit`, `vibe fix`, `vibe extend`, `vibe tweak`, `vibe sync`, `vibe pr`, `vibe estimate`, `vibe close`, `vibe report`, `vibe resume`, `vibe scope`, and `vibe abort`
+- asks the user for the two estimates once the plan is approved and before the first coding step, and for actual hours when the task is done. Hours are the engineer's judgment: never fill them in from agent timings, never guess them, and record `na` when the user cannot say
 - decides when to dispatch sub-agents, picks each sub-agent's model and reasoning effort by task complexity, never above its own model and reasoning effort, and writes their prompts
 - is the only agent that asks the user questions. Sub-agents return open questions to the lead instead of guessing
 - reads each sub-agent's result and the reports under `reports/` before moving to the next phase
@@ -612,6 +620,32 @@ vibe fix PROJ-123 --type refactor --message "extract shared fee module" --file '
 - Run it before `vibe resume` whenever the branch may have moved without vibe
 
 ---
+
+### `vibe estimate <JIRA_KEY> --without-ai <h> --with-ai <h> --confidence low|medium|high [--role dev|qa] [--assumption <text>]`
+
+**Purpose:** Record the engineer's two estimates for a role: working without AI and working with AI, plus confidence and assumptions. Ask the user for them after the plan is approved and before the first coding step.
+
+- The first estimate per role is the original and is never overwritten. When the scope changes (for example after `vibe extend`), record a revision with `--revise --reason <why>`
+- An original recorded after implementation started is kept but marked, and the task does not count toward team saving rates
+- The command reports the estimated saving (without AI minus with AI). It is an expectation, not a measured saving
+
+### `vibe close <JIRA_KEY> --actual <hours|na> [--role dev|qa] [--variance <reason>] [--note <text>] [--skill <name>] [--mode none|assisted|agent-led] [--agent-minutes <n>]`
+
+**Purpose:** Record the actual human working hours for a role when the task is done (usually after `vibe pr`), then write the productivity record.
+
+- `--actual na` records that the user cannot give reliable hours. Never reconstruct hours from memory or from agent timings
+- When actual hours differ from the latest AI-assisted estimate by more than 20%, at least one `--variance` reason is required: `requirement-change`, `technical-complexity`, `legacy-code`, `ai-output-quality`, `integration-environment`, `rework-defects`, `estimation-error`, `other` (needs `--note`)
+- `--skill` lists the AI skills used besides vibe-workflow. `--agent-minutes` is only for hosts that do not record worker timings; portable tasks compute agent time from dispatch to acceptance
+
+### `vibe report [<JIRA_KEY>] [--all]`
+
+**Purpose:** Write the productivity record as JSON and CSV: `reports/productivity-record.{json,csv}` for one task, or `reports/productivity-records.{json,csv}` in the workspace state directory for every task with `--all`.
+
+- CSV columns follow the engineering framework's effort record: Jira key, phase, role, both estimates, actual hours, AI usage mode, skills, confidence, variance reason, plus elapsed phase time, agent execution hours and data completeness
+- Phase elapsed time comes from the task's status changes. It is wall-clock time, not working hours
+- Agent execution time is reported separately and never counted as human hours
+- Data completeness is `complete` (every estimated role has actual hours), `partial` or `missing`. Only complete records with an original estimate made before implementation are marked `eligibleForSavingRate`
+- Rework signals: follow-up `fix` steps, tweaks, scope extensions, commits recorded by `vibe sync`, plan review rounds, failed verifications and (portable tasks) branch review rounds
 
 ### `vibe adopt <JIRA_KEY>`
 

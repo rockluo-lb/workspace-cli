@@ -168,6 +168,8 @@ export interface PlanStep {
 	verifyCommands: string[];
 	commitMessage: string;
 	status: PlanStepStatus;
+	/** How the step entered the plan; follow-up origins feed the rework metrics. */
+	origin?: 'plan' | 'fix' | 'extend' | 'tweak' | 'sync';
 }
 
 export type DecisionSource = 'user' | 'lead';
@@ -246,8 +248,63 @@ export interface ProgressCommit {
 	message: string;
 }
 
+export type EstimateRole = 'dev' | 'qa';
+export type EstimateConfidence = 'low' | 'medium' | 'high';
+export type AiUsageMode = 'none' | 'assisted' | 'agent-led';
+export type VarianceReason =
+	| 'requirement-change'
+	| 'technical-complexity'
+	| 'legacy-code'
+	| 'ai-output-quality'
+	| 'integration-environment'
+	| 'rework-defects'
+	| 'estimation-error'
+	| 'other';
+
+/** Engineer-judged hours for one role; AI may help but never sets them. */
+export interface EstimateRecord {
+	role: EstimateRole;
+	kind: 'original' | 'revised';
+	withoutAiHours: number;
+	withAiHours: number;
+	confidence: EstimateConfidence;
+	assumptions: string[];
+	/** Why a revision was needed; required for `revised`. */
+	reason?: string;
+	at: string;
+	/** False when the original estimate was recorded after implementation started. */
+	beforeImplementation: boolean;
+}
+
+/** Human working hours as reported by the engineer; `null` when they could not say (N/A). */
+export interface ActualRecord {
+	role: EstimateRole;
+	hours: number | null;
+	varianceReasons: VarianceReason[];
+	note?: string;
+	at: string;
+}
+
+export interface ProductivityState {
+	estimates: EstimateRecord[];
+	actuals: ActualRecord[];
+	usageMode?: AiUsageMode;
+	skillsUsed?: string[];
+	/** Declared by the lead when the host does not expose per-attempt timings. */
+	declaredAgentMinutes?: number;
+	closedAt?: string;
+}
+
+export interface StatusChange {
+	status: TaskStatus;
+	at: string;
+}
+
 export interface ProgressState {
 	portable?: { runId: string; baseSha: string; leadSessionId: string };
+	/** Every task status change with its time, for phase-level elapsed time. */
+	statusHistory?: StatusChange[];
+	productivity?: ProductivityState;
 	jiraKey: string;
 	branch: string;
 	currentStep?: number;

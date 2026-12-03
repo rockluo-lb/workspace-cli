@@ -110,7 +110,7 @@ export async function assembleBrief(input: {
 		handoff,
 		contextSources: sources,
 	};
-	const steps = plan.steps.map(({ status: _status, rationale: _rationale, ...step }) => step);
+	const steps = plan.steps.map(({ status: _status, rationale: _rationale, origin: _origin, ...step }) => step);
 	const extra =
 		options.role === 'coding'
 			? { step: steps.find((step) => step.id === options.stepId) }

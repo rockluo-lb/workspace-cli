@@ -20,6 +20,8 @@ interface Dispatch {
 	attemptId: string;
 	sessionId: string;
 	leadSessionId: string;
+	/** Start of the worker's run; with the receipt or cancellation time it gives agent execution time. */
+	dispatchedAt: string;
 }
 interface Receipt {
 	result: RoleResult;
@@ -143,6 +145,7 @@ export class PortableWorkflow {
 			attemptId,
 			sessionId,
 			leadSessionId: progress.portable!.leadSessionId,
+			dispatchedAt: new Date().toISOString(),
 		};
 		// Exclusive creation serializes dispatches across separate CLI processes.
 		await writeOnce(path.join(this.taskDir(key), 'active-dispatch.json'), dispatch);

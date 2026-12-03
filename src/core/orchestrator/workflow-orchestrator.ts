@@ -16,6 +16,7 @@ import {
 } from '../memory/lessons.js';
 import { issueImportSchema, materialSchema, readIssueImport } from '../portable/issue-import.js';
 import { PortableWorkflow } from '../portable/workflow.js';
+import { ProductivityLedger } from '../productivity/ledger.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { loadProjectRules } from '../repo/project-rules.js';
 import { AppError } from '../shared/errors.js';
@@ -118,12 +119,14 @@ function requireValue<T>(value: T | null, code: AppError['code'], message: strin
 }
 
 function updateTaskStatus(progress: ProgressState, next: TaskStatus): ProgressState {
-	if (progress.status !== next) {
-		assertTaskTransition(progress.status, next);
+	if (progress.status === next) {
+		return { ...progress };
 	}
+	assertTaskTransition(progress.status, next);
 	return {
 		...progress,
 		status: next,
+		statusHistory: [...(progress.statusHistory ?? []), { status: next, at: new Date().toISOString() }],
 	};
 }
 
@@ -167,8 +170,10 @@ function commentBodyLinks(body: string): ExternalLink[] {
 
 export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 	readonly portable: PortableWorkflow;
+	readonly productivity: ProductivityLedger;
 	constructor(private readonly deps: WorkflowOrchestratorDeps) {
 		this.portable = new PortableWorkflow(deps);
+		this.productivity = new ProductivityLedger(deps);
 	}
 
 	async startTask(jiraKey: string, options?: StartTaskOptions): Promise<StartTaskResult> {
@@ -235,6 +240,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			completedSteps: [],
 			commits: [],
 			status: 'initialized',
+			statusHistory: [{ status: 'initialized', at: new Date().toISOString() }],
 			targetRoot: this.deps.rootDir,
 			sourceRoot: options?.sourceRoot,
 		};
@@ -824,9 +830,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const hasFailure = results.some((result) => result.code !== 0);
 
 		if (hasFailure) {
-			verifying.status = 'failed';
-			verifying.lastError = 'Task verification failed.';
-			await this.deps.taskStore.saveProgress(jiraKey, verifying);
+			const failed = updateTaskStatus(verifying, 'failed');
+			failed.lastError = 'Task verification failed.';
+			await this.deps.taskStore.saveProgress(jiraKey, failed);
 			throw new AppError('VERIFY_FAILED', 'Task verification failed.');
 		}
 
@@ -1085,6 +1091,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			verifyCommands: this.deps.config.verify.stepCommands,
 			commitMessage,
 			status: 'pending',
+			origin: options.replan ? 'extend' : 'fix',
 		};
 		plan.steps = [...plan.steps, step];
 		await this.deps.taskStore.savePlan(jiraKey, plan);
@@ -1155,6 +1162,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			verifyCommands: this.deps.config.verify.stepCommands,
 			commitMessage,
 			status: 'pending',
+			origin: 'tweak',
 		};
 		const guard = this.deps.diffGuard.validate(step, files);
 		if (!guard.ok) throw new AppError('DIFF_OUT_OF_SCOPE', guard.errors.join('; '));
@@ -1252,6 +1260,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				verifyCommands: this.deps.config.verify.stepCommands,
 				commitMessage: commit.message,
 				status: 'committed',
+				origin: 'sync',
 			});
 			adopted.push({ step: nextId, sha: commit.sha, message: commit.message });
 		}

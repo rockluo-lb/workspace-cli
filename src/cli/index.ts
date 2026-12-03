@@ -18,6 +18,7 @@ import { registerLearnCommand } from './commands/learn.js';
 import { registerMemoryCommand } from './commands/memory.js';
 import { registerPlanCommand } from './commands/plan.js';
 import { registerPrCommand } from './commands/pr.js';
+import { registerProductivityCommands } from './commands/productivity.js';
 import { registerResumeCommand } from './commands/resume.js';
 import { registerReviewCommand } from './commands/review.js';
 import { registerScopeCommand } from './commands/scope.js';
@@ -54,6 +55,7 @@ async function main(): Promise<void> {
 	registerVerifyCommand(program, getApp);
 	registerFixCommand(program, getApp);
 	registerPrCommand(program, getApp);
+	registerProductivityCommands(program, getApp);
 	registerResumeCommand(program, getApp);
 	registerAbortCommand(program, getApp);
 	registerCleanCommand(program);

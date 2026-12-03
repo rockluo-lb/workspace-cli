@@ -33,7 +33,11 @@ vibe verify PROJ-123
 vibe pr PROJ-123
 ```
 
-Other commands: `skill`, `adopt`, `show`, `brief`, `handoff`, `scope`, `code-review`, `done`, `fix`, `extend`, `tweak`, `sync`, `learn`, `memory`, `resume`, `abort`, `clean`. Run `vibe --help` for options.
+Other commands: `skill`, `adopt`, `show`, `brief`, `handoff`, `scope`, `code-review`, `done`, `fix`, `extend`, `tweak`, `sync`, `estimate`, `close`, `report`, `learn`, `memory`, `resume`, `abort`, `clean`.
+
+## Productivity records
+
+Each task can carry the data the engineering AI framework asks for: the engineer's with-AI and without-AI estimates (`vibe estimate`, original kept, revisions recorded with a reason), actual human hours and variance reasons (`vibe close`, `na` when unknown), and a JSON/CSV record (`vibe report`, or `vibe report --all` for the workspace). vibe adds what it already knows: phase timing from status changes, agent execution time kept apart from human hours, and rework counts. Estimated savings are labelled as expectations; records with partial or missing data are excluded from saving rates. Run `vibe --help` for options.
 
 ## Portable team workflow (M1 implementation)
 
