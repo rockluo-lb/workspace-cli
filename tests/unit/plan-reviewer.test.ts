@@ -134,9 +134,9 @@ describe('HeuristicPlanReviewer', () => {
 					risks: ['Tailwind tokens differ between portals'],
 					assumptions: ['Reuse the existing table component'],
 					decisions: [
-						{ question: 'Tailwind tokens differ between portals', answer: 'Map tokens per portal' },
-						{ question: 'Reuse the existing table component', answer: 'Confirmed by user' },
-						{ question: figmaPrompt, answer: 'Use node 12:34' },
+						{ question: 'Tailwind tokens differ between portals', answer: 'Map tokens per portal', source: 'user' },
+						{ question: 'Reuse the existing table component', answer: 'Confirmed by user', source: 'user' },
+						{ question: figmaPrompt, answer: 'Use node 12:34', source: 'user' },
 					],
 				},
 				links: [{ type: 'figma', url: 'https://www.figma.com/design/abc/File', source: 'description' }],
@@ -145,6 +145,25 @@ describe('HeuristicPlanReviewer', () => {
 		expect(review.openQuestions).toHaveLength(0);
 		expect(review.approved).toBe(true);
 		expect(review.signals.some((signal) => signal.includes('decided=3'))).toBe(true);
+	});
+
+	it('keeps lead defaults open at half weight until the user confirms them', () => {
+		const risks = ['Export limit', 'Sort field', 'Image limit', 'Empty state'];
+		const undecided = reviewer.review(makeInput({ plan: { risks } }));
+		const leadDefaults = reviewer.review(
+			makeInput({
+				plan: {
+					risks,
+					decisions: risks.map((risk) => ({ question: risk, answer: 'Follow Staff' })),
+				},
+			})
+		);
+
+		expect(leadDefaults.openQuestions).toHaveLength(4);
+		expect(leadDefaults.openQuestions.every((question) => question.leadDefault === 'Follow Staff')).toBe(true);
+		expect(leadDefaults.uncertaintyScore).toBeCloseTo(undecided.uncertaintyScore / 2, 2);
+		expect(leadDefaults.approved).toBe(false);
+		expect(leadDefaults.signals.some((signal) => signal.includes('leadDefaults=4'))).toBe(true);
 	});
 
 	it('asks for a figma node when the link has no node id', () => {

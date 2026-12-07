@@ -8,7 +8,7 @@ export function registerDoneCommand(program: Command, getApp: () => Promise<AppC
 		.command('done')
 		.argument('<jiraKey>')
 		.requiredOption('--step <number>', 'Step number', (value) => Number.parseInt(value, 10))
-		.option('--dry-run', 'Do not apply source changes')
+		.option('--dry-run', 'Preview the step only; nothing is checked, reviewed, or committed')
 		.description('Execute a plan step, and commit only after verification and code review pass')
 		.action(async (jiraKey: string, options: { step: number; dryRun?: boolean }) => {
 			const app = await getApp();
@@ -16,6 +16,9 @@ export function registerDoneCommand(program: Command, getApp: () => Promise<AppC
 				dryRun: options.dryRun,
 			});
 			printValue(`Execute Step ${options.step}`, codeResult);
+			if (options.dryRun) {
+				return;
+			}
 
 			const reviewResult = await app.orchestrator.reviewCode(jiraKey, options.step);
 			printValue(`Code Review Step ${options.step}`, reviewResult);

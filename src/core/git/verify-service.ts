@@ -1,47 +1,71 @@
 import { exec } from 'node:child_process';
-import { promisify } from 'node:util';
+import os from 'node:os';
 import type { CommandResult, VerifyService } from '../shared/types.js';
 
-const execAsync = promisify(exec);
+/** Per-command limit; a timed-out command is retried once before it counts as a failure. */
+const COMMAND_TIMEOUT_MS = 15 * 60 * 1000;
+/** Lower than the editor and the agent host so a full check does not freeze the machine. */
+const CHECK_PRIORITY = 10;
+const TIMEOUT_EXIT_CODE = 124;
+
+interface Outcome {
+	code: number;
+	stdout: string;
+	stderr: string;
+	timedOut: boolean;
+}
+
+function runOnce(command: string, cwd: string, timeout: number): Promise<Outcome> {
+	return new Promise((resolve) => {
+		// The platform default shell keeps commands portable across macOS, Linux and Windows.
+		const child = exec(
+			command,
+			{ cwd, timeout, maxBuffer: 64 * 1024 * 1024, killSignal: 'SIGTERM' },
+			(error, stdout, stderr) => {
+				if (!error) return resolve({ code: 0, stdout, stderr, timedOut: false });
+				const failure = error as NodeJS.ErrnoException & {
+					code?: number | string;
+					killed?: boolean;
+					signal?: string;
+				};
+				const timedOut = Boolean(failure.killed) && failure.signal === 'SIGTERM';
+				resolve({
+					code: timedOut ? TIMEOUT_EXIT_CODE : typeof failure.code === 'number' ? failure.code : 1,
+					stdout,
+					stderr: stderr || failure.message,
+					timedOut,
+				});
+			}
+		);
+		try {
+			// Set right after spawn: commands the shell starts later inherit the lower priority.
+			if (child.pid) os.setPriority(child.pid, CHECK_PRIORITY);
+		} catch {
+			// Not permitted here or the process already exited; keep normal priority.
+		}
+	});
+}
 
 export class ShellVerifyService implements VerifyService {
-	constructor(private readonly rootDir: string) {}
+	constructor(
+		private readonly rootDir: string,
+		private readonly timeoutMs = COMMAND_TIMEOUT_MS
+	) {}
 
 	async run(commands: string[]): Promise<CommandResult[]> {
 		const results: CommandResult[] = [];
 
 		for (const command of commands) {
-			try {
-				const outcome = await execAsync(command, {
-					cwd: this.rootDir,
-					shell: '/bin/zsh',
-				});
-				results.push({
-					command,
-					code: 0,
-					stdout: outcome.stdout,
-					stderr: outcome.stderr,
-				});
-			} catch (error) {
-				const failure = error as NodeJS.ErrnoException & {
-					code?: number | string;
-					stdout?: string;
-					stderr?: string;
-				};
-				const exitCode: number = typeof failure.code === 'number' ? failure.code : 1;
-				const stderr = failure.stderr ?? failure.message;
-				// Detect command not found (exit code 127) and provide helpful message
-				const enhancedStderr =
-					exitCode === 127
-						? `${stderr}\n\nHint: Command not found. Check that the script exists in your project's package.json and update vibe config (verify.taskCommands / verify.stepCommands) to match.`
-						: stderr;
-				results.push({
-					command,
-					code: exitCode,
-					stdout: failure.stdout ?? '',
-					stderr: enhancedStderr,
-				});
+			let outcome = await runOnce(command, this.rootDir, this.timeoutMs);
+			// Timeouts under machine load are usually transient, so retry once before failing.
+			if (outcome.timedOut) outcome = await runOnce(command, this.rootDir, this.timeoutMs);
+			let stderr = outcome.stderr;
+			if (outcome.timedOut) {
+				stderr = `${stderr}\n\nTimed out twice after ${Math.round(this.timeoutMs / 60000)} min. Check machine load or narrow the command.`;
+			} else if (outcome.code === 127) {
+				stderr = `${stderr}\n\nHint: Command not found. Check that the script exists in your project's package.json and update vibe config (verify.taskCommands / verify.stepCommands) to match.`;
 			}
+			results.push({ command, code: outcome.code, stdout: outcome.stdout, stderr });
 		}
 
 		return results;

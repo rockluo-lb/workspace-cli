@@ -6,10 +6,14 @@ export function registerContextCommand(program: Command, getApp: () => Promise<A
 	program
 		.command('context')
 		.argument('<jiraKey>')
+		.option(
+			'--add-material <path>',
+			'Portable tasks: JSON with one { reference, content } or an array, added before the context is rebuilt'
+		)
 		.description('Build design and repository context for a task')
-		.action(async (jiraKey: string) => {
+		.action(async (jiraKey: string, options: { addMaterial?: string }) => {
 			const app = await getApp();
-			const result = await app.orchestrator.buildContext(jiraKey);
+			const result = await app.orchestrator.buildContext(jiraKey, { materialsFile: options.addMaterial });
 			printValue('Build Context', result);
 		});
 }

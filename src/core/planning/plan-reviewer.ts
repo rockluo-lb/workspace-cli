@@ -1,6 +1,7 @@
 import { isMigrationText, issuePlainText } from '../shared/migration.js';
 import type { ExecutionPlan, OpenQuestion, PlanReview, PlanReviewInput, PlanReviewer } from '../shared/types.js';
 
+const LEAD_DEFAULT_WEIGHT = 0.5;
 const TBD_TOKENS = ['tbd', 'todo', '待定', '待确认', '不确定', 'unclear', 'unknown', '?', '待补充'];
 const DIVERGENCE_TOKENS = ['差异', 'divergence', 'inconsistent', '冲突', 'conflict', '不一致', '歧义', 'ambiguous'];
 
@@ -35,12 +36,21 @@ export class HeuristicPlanReviewer implements PlanReviewer {
 		const openQuestions: OpenQuestion[] = [];
 		const signals: string[] = [];
 		let score = 0;
-		const decided = new Set((plan.decisions ?? []).map((decision) => decision.question.trim()));
+		const decisions = new Map((plan.decisions ?? []).map((decision) => [decision.question.trim(), decision]));
 		let decidedCount = 0;
+		let leadDefaultCount = 0;
 
 		const addQuestion = (question: OpenQuestion, source?: string): void => {
-			if (decided.has(question.prompt) || (source !== undefined && decided.has(source.trim()))) {
+			const decision = decisions.get(question.prompt) ?? (source !== undefined ? decisions.get(source.trim()) : undefined);
+			if (decision?.source === 'user') {
 				decidedCount += 1;
+				return;
+			}
+			if (decision) {
+				leadDefaultCount += 1;
+				const weight = Number((question.weight * LEAD_DEFAULT_WEIGHT).toFixed(3));
+				openQuestions.push({ ...question, weight, leadDefault: decision.answer });
+				score += weight;
 				return;
 			}
 			openQuestions.push(question);
@@ -167,7 +177,7 @@ export class HeuristicPlanReviewer implements PlanReviewer {
 		}
 
 		signals.push(
-			`score=${uncertaintyScore} threshold=${threshold} questions=${openQuestions.length} decided=${decidedCount}`
+			`score=${uncertaintyScore} threshold=${threshold} questions=${openQuestions.length} decided=${decidedCount} leadDefaults=${leadDefaultCount}`
 		);
 
 		return {

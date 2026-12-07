@@ -9,7 +9,7 @@ export function registerBriefCommand(program: Command, getApp: () => Promise<App
 		.argument('<jiraKey>')
 		.addOption(
 			new Option('--role <role>', 'Sub-agent role the brief is for')
-				.choices(['coding', 'branch-review'])
+				.choices(['lead', 'coding', 'branch-review', 'verify'])
 				.default('coding')
 		)
 		.option('--step <number>', 'Step number (required for coding)', (value) => Number.parseInt(value, 10))
