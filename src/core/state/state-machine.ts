@@ -9,8 +9,8 @@ const taskTransitions: Record<TaskStatus, TaskStatus[]> = {
 	plan_approved: ['planned', 'coding', 'verifying', 'failed', 'aborted'],
 	coding: ['planned', 'plan_approved', 'code_review', 'verifying', 'failed', 'aborted'],
 	code_review: ['coding', 'verifying', 'failed', 'aborted'],
-	verifying: ['pr_ready', 'planned', 'plan_approved', 'coding', 'failed', 'aborted'],
-	pr_ready: ['planned', 'plan_approved', 'coding', 'failed', 'aborted'],
+	verifying: ['pr_ready', 'plan_approved', 'failed', 'aborted'],
+	pr_ready: ['plan_approved', 'failed', 'aborted'],
 	aborted: [],
 	failed: [
 		'initialized',

@@ -90,12 +90,7 @@ export function renderBrief(input: BriefTemplateInput): string {
 	const title = step ? `${role} brief: ${issue.key} step ${step.id}` : `${role} brief: ${issue.key}`;
 	const criteria = issue.acceptanceCriteria.map((item) => `- ${item}`).join('\n') || '- _none_';
 	const decisions =
-		(plan.decisions ?? [])
-			.map(
-				(item) =>
-					`- ${item.question}\n  - ${item.answer}${item.source === 'user' ? '' : ' (lead default, not confirmed by the user; report back if the code shows it is wrong)'}`
-			)
-			.join('\n') || '- _none_';
+		(plan.decisions ?? []).map((item) => `- ${item.question}\n  - ${item.answer}`).join('\n') || '- _none_';
 	const conventions = repoContext.conventions;
 	const conventionLines = [
 		`- Package manager: ${repoContext.packageManager}`,

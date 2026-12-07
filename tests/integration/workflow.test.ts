@@ -11,243 +11,11 @@ describe('workflow integration', () => {
 		delete process.env.VIBE_JIRA_FIXTURES;
 	});
 
-	it('runs portable roles with immutable briefs, independent review and stale-result gates', async () => {
-		const root = await createTempDir('vibe-portable-');
-		const state = await useTempStateRoot();
-		await initGitRepo(root);
-		const stateRoot = resolveWorkspaceStateDir(root, state);
-		await fs.ensureDir(stateRoot);
-		await fs.writeJson(path.join(stateRoot, 'config.json'), {
-			verify: { stepCommands: ['git status --short'], taskCommands: ['git status --short'] },
-		});
-		// Controlled integration input, not a live Jira end-to-end trace.
-		const input = path.join(state, 'issue.json');
-		await fs.writeJson(input, {
-			version: '1.0.0',
-			source: {
-				provider: 'integration-harness',
-				url: 'https://example.atlassian.net/browse/PJ-1',
-				fetchedAt: '2026-11-30T00:00:00Z',
-			},
-			issue: {
-				key: 'PJ-1',
-				summary: 'Update README',
-				acceptanceCriteria: ['README contains the update'],
-				labels: [],
-				links: [],
-			},
-			materials: [],
-		});
-		const app = await createApp(root);
-		await app.orchestrator.startTask('PJ-1', { issueFile: input, leadSessionId: 'lead' });
-		await app.orchestrator.buildContext('PJ-1');
-		await expect(app.orchestrator.generatePlan('PJ-1')).rejects.toThrow(/agent-authored/);
-		await app.orchestrator.generatePlan('PJ-1', {
-			draft: {
-				steps: [
-					{
-						title: 'Update README',
-						description: 'Append the requested update',
-						expectedFiles: ['README.md'],
-					},
-				],
-			},
-		});
-		let review = await app.orchestrator.reviewPlan('PJ-1');
-		while (!review.review.approved) review = await app.orchestrator.reviewPlan('PJ-1');
-		const makeBrief = async (role: 'coding' | 'branch-review' | 'verify', session: string, stepId?: number) => {
-			const built = await app.orchestrator.buildBrief('PJ-1', { role, stepId });
-			const brief = await fs.readJson(built.jsonPath!);
-			await app.orchestrator.portable.dispatch('PJ-1', built.attemptId!, session);
-			await fs.writeFile(brief.reportPath, `${role} report`);
-			return {
-				built,
-				brief,
-				base: {
-					contractVersion: '1.0.0',
-					runId: brief.runId,
-					attemptId: brief.attemptId,
-					jiraKey: 'PJ-1',
-					role,
-					sessionId: session,
-					briefHash: built.briefHash,
-					reportPath: brief.reportPath,
-					openQuestions: [],
-					verdict: 'pass',
-				},
-			};
-		};
-		const coding = await makeBrief('coding', 'coding-1', 1);
-		await expect(app.orchestrator.portable.dispatch('PJ-1', coding.built.attemptId!, 'other')).rejects.toThrow();
-		await fs.appendFile(path.join(root, 'README.md'), 'Update\n');
-		const checked = await app.orchestrator.executeStep('PJ-1', 1);
-		const handoff = await app.orchestrator.recordHandoff('PJ-1', 1, 'Updated README');
-		const codingResult = {
-			...coding.base,
-			step: 1,
-			changedFiles: ['README.md'],
-			checks: checked.verifyResults,
-			handoffPath: handoff.logPath,
-		};
-		await expect(app.orchestrator.commitStep('PJ-1', 1)).rejects.toThrow(/active worker/);
-		await app.orchestrator.portable.accept('PJ-1', codingResult);
-		await fs.appendFile(path.join(root, 'README.md'), 'Unchecked\n');
-		await expect(app.orchestrator.commitStep('PJ-1', 1)).rejects.toMatchObject({ code: 'STEP_NOT_CHECKED' });
-		await fs.writeFile(path.join(root, 'README.md'), '# Test Repo\nUpdate\n');
-		await app.orchestrator.commitStep('PJ-1', 1);
-		await expect(app.orchestrator.verifyTask('PJ-1')).rejects.toMatchObject({ code: 'CODE_REVIEW_NOT_PASSED' });
-		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toContain('--role branch-review');
-		const firstReview = await app.orchestrator.buildBrief('PJ-1', { role: 'branch-review' });
-		await expect(app.orchestrator.portable.dispatch('PJ-1', firstReview.attemptId!, 'coding-1')).rejects.toThrow(
-			/fresh worker/
-		);
-		await app.orchestrator.portable.dispatch('PJ-1', firstReview.attemptId!, 'cancelled-review');
-		await expect(app.orchestrator.portable.cancel('PJ-1', false)).rejects.toThrow(/Stop/);
-		await app.orchestrator.portable.cancel('PJ-1', true);
-		const branch = await makeBrief('branch-review', 'review-1');
-		const branchResult = {
-			...branch.base,
-			baseSha: branch.brief.repository.baseSha,
-			headSha: branch.brief.repository.headSha,
-			findings: [],
-		};
-		await expect(app.orchestrator.portable.accept('PJ-1', { ...branchResult, headSha: 'stale' })).rejects.toThrow(
-			/endpoints/
-		);
-		await app.orchestrator.portable.accept('PJ-1', branchResult);
-		const verify = await makeBrief('verify', 'verify-1');
-		const verified = await app.orchestrator.verifyTask('PJ-1');
-		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toThrow(/active worker/);
-		await app.orchestrator.portable.accept('PJ-1', {
-			...verify.base,
-			headSha: verify.brief.repository.headSha,
-			commands: verified.results,
-			missingCommands: [],
-		});
-		expect((await app.orchestrator.preparePR('PJ-1')).content).toContain('PJ-1');
-		await app.orchestrator.addFixStep('PJ-1', 'Correct wording', ['README.md']);
-		await expect(app.orchestrator.portable.requirePass('PJ-1', 'branch-review')).rejects.toThrow(/current passing/);
-		// A coding worker from another step is not reused; a retry of the same step may keep its worker.
-		const otherStep = await app.orchestrator.buildBrief('PJ-1', { role: 'coding', stepId: 2 });
-		await expect(app.orchestrator.portable.dispatch('PJ-1', otherStep.attemptId!, 'coding-1')).rejects.toThrow(
-			/same step/
-		);
-		await app.orchestrator.portable.dispatch('PJ-1', otherStep.attemptId!, 'coding-2');
-		await app.orchestrator.portable.cancel('PJ-1', true);
-		const fix = await makeBrief('coding', 'coding-2', 2);
-		await fs.appendFile(path.join(root, 'README.md'), 'Fix\n');
-		const fixCheck = await app.orchestrator.executeStep('PJ-1', 2);
-		const fixHandoff = await app.orchestrator.recordHandoff('PJ-1', 2, 'Corrected wording');
-		await app.orchestrator.portable.accept('PJ-1', {
-			...fix.base,
-			step: 2,
-			changedFiles: ['README.md'],
-			// Workers report command and exit code; the CLI keeps the output.
-			checks: (fixCheck.verifyResults ?? []).map(({ command, code }) => ({ command, code })),
-			handoffPath: fixHandoff.logPath,
-		});
-		await app.orchestrator.commitStep('PJ-1', 2);
-		await expect(app.orchestrator.verifyTask('PJ-1')).rejects.toMatchObject({ code: 'CODE_REVIEW_NOT_PASSED' });
-
-		// The next review covers only the changes since the last passing review.
-		const second = await makeBrief('branch-review', 'review-2');
-		expect(second.brief.reviewBaseSha).toBe(branch.brief.repository.headSha);
-		expect(second.brief.diffRange).toBe(`${branch.brief.repository.headSha}..${second.brief.repository.headSha}`);
-		const secondResult = {
-			...second.base,
-			baseSha: second.brief.reviewBaseSha,
-			headSha: second.brief.repository.headSha,
-			findings: [],
-		};
-		await expect(
-			app.orchestrator.portable.accept('PJ-1', { ...secondResult, baseSha: second.brief.repository.baseSha })
-		).rejects.toThrow(/endpoints/);
-		await app.orchestrator.portable.accept('PJ-1', secondResult);
-		await app.orchestrator.portable.requirePass('PJ-1', 'branch-review');
-
-		// Material retrieved after start is added to the imported issue and the context.
-		const material = path.join(state, 'material.json');
-		await fs.writeJson(material, {
-			reference: 'https://www.figma.com/design/abc/File?node-id=1-2',
-			content: 'Delivered design for the empty state',
-		});
-		await app.orchestrator.buildContext('PJ-1', { materialsFile: material });
-		const links = (await app.taskStore.loadLinks('PJ-1')) ?? [];
-		expect(links.some((link) => link.type === 'figma' && link.source === 'manual')).toBe(true);
-		expect(await fs.readFile(path.join(stateRoot, 'tasks/PJ-1/reports/context.md'), 'utf8')).toContain(
-			'Delivered design for the empty state'
-		);
-		expect(await fs.pathExists(coding.built.jsonPath!)).toBe(true);
-		expect(await fs.pathExists(branch.built.jsonPath!)).toBe(true);
-
-		// Worker time is taken from dispatch to acceptance or cancellation, not from human hours.
-		const record = await app.orchestrator.productivity.build('PJ-1');
-		expect(record.agentExecution.source).toBe('recorded');
-		expect(record.rework).toMatchObject({ followUpSteps: 1, branchReviewRounds: 2, failedBranchReviews: 0 });
-	}, 30_000);
-
-	it('extends the plan, commits lead tweaks and records commits made outside vibe', async () => {
-		const rootDir = await createTempDir('vibe-workflow-after-plan-');
-		const stateBaseDir = await useTempStateRoot();
-		const stateRoot = resolveWorkspaceStateDir(rootDir, stateBaseDir);
-		await initGitRepo(rootDir);
-		await fs.ensureDir(stateRoot);
-		await fs.writeJson(path.join(stateRoot, 'config.json'), {
-			verify: { stepCommands: ['node -e "process.exit(0)"'], taskCommands: ['node -e "process.exit(0)"'] },
-		});
-		const app = await createApp(rootDir);
-		await app.orchestrator.startTask('CRMCN-77');
-		await app.orchestrator.generatePlan('CRMCN-77');
-		const markDone = async () => {
-			const plan = await app.taskStore.loadPlan('CRMCN-77');
-			const progress = await app.taskStore.loadProgress('CRMCN-77');
-			if (!plan || !progress) throw new Error('missing state');
-			plan.steps = plan.steps.map((step) => ({ ...step, status: 'committed' as const }));
-			await app.taskStore.savePlan('CRMCN-77', plan);
-			await app.taskStore.saveProgress('CRMCN-77', { ...progress, status: 'pr_ready' });
-		};
-		await markDone();
-
-		const extension = await app.orchestrator.addFixStep('CRMCN-77', 'add sibling page', ['README.md'], {
-			replan: true,
-		});
-		expect(extension.commitMessage).toBe('feat(CRMCN-77): add sibling page');
-		expect(extension.nextAction).toBe('vibe review CRMCN-77');
-		expect((await app.taskStore.loadProgress('CRMCN-77'))?.status).toBe('planned');
-		const refactor = await markDone().then(() =>
-			app.orchestrator.addFixStep('CRMCN-77', 'extract shared module', ['README.md'], { type: 'refactor' })
-		);
-		expect(refactor.commitMessage).toBe('refactor(CRMCN-77): extract shared module');
-		await markDone();
-
-		for (const index of [1, 2, 3, 4]) await fs.writeFile(path.join(rootDir, `extra-${index}.md`), 'x\n');
-		await expect(app.orchestrator.tweakTask('CRMCN-77', 'too big')).rejects.toThrow(/at most 3 files/);
-		for (const index of [1, 2, 3, 4]) await fs.remove(path.join(rootDir, `extra-${index}.md`));
-
-		await fs.appendFile(path.join(rootDir, 'README.md'), 'padding\n');
-		const tweak = await app.orchestrator.tweakTask('CRMCN-77', 'fix padding', { type: 'style' });
-		expect(run('git', ['log', '-1', '--pretty=%s'], rootDir)).toBe('style(CRMCN-77): fix padding');
-		expect(tweak.files).toEqual(['README.md']);
-		expect((await app.taskStore.loadProgress('CRMCN-77'))?.status).toBe('coding');
-		expect(tweak.nextAction).toBe('vibe verify CRMCN-77');
-
-		await fs.appendFile(path.join(rootDir, 'README.md'), 'review comment\n');
-		run('git', ['commit', '-am', 'fix(CRMCN-77): address review comment'], rootDir);
-		const sync = await app.orchestrator.syncTask('CRMCN-77');
-		expect(sync.adopted.map((commit) => commit.message)).toEqual(['fix(CRMCN-77): address review comment']);
-		expect(sync.missing).toEqual([]);
-		const plan = await app.taskStore.loadPlan('CRMCN-77');
-		expect(plan?.steps.at(-1)).toMatchObject({ status: 'committed', expectedFiles: ['README.md'] });
-		expect((await app.orchestrator.syncTask('CRMCN-77')).adopted).toEqual([]);
-	});
-
 	it('runs the main task lifecycle', async () => {
 		const rootDir = await createTempDir('vibe-workflow-');
 		const stateBaseDir = await useTempStateRoot();
 		const stateRoot = resolveWorkspaceStateDir(rootDir, stateBaseDir);
 		await initGitRepo(rootDir);
-		await fs.ensureDir(stateRoot);
-		await fs.writeJson(path.join(stateRoot, 'config.json'), { verify: { stepCommands: [], taskCommands: [] } });
 
 		const app = await createApp(rootDir);
 		const start = await app.orchestrator.startTask('CRMCN-1234');
@@ -262,7 +30,9 @@ describe('workflow integration', () => {
 		expect(plan.plan.steps.length).toBeGreaterThanOrEqual(3);
 		expect(await fs.pathExists(path.join(stateRoot, 'tasks/CRMCN-1234/plan.md'))).toBe(true);
 
-		await expect(app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true })).rejects.toThrow(/not approved/);
+		await expect(app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true })).rejects.toThrow(
+			/not approved/
+		);
 
 		const review = await app.orchestrator.reviewPlan('CRMCN-1234');
 		expect(typeof review.review.uncertaintyScore).toBe('number');
@@ -272,20 +42,13 @@ describe('workflow integration', () => {
 			await app.orchestrator.reviewPlan('CRMCN-1234');
 		}
 
-		const preview = await app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true });
-		expect(preview.summary).toContain('step 1');
+		const code = await app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true });
+		expect(code.summary).toContain('step 1');
+		await app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true });
 		expect(run('git', ['status', '--short'], rootDir)).toBe('');
 
 		await fs.appendFile(path.join(rootDir, 'README.md'), 'Step 1 change\n', 'utf8');
 
-		await expect(app.orchestrator.commitStep('CRMCN-1234', 1)).rejects.toMatchObject({
-			code: 'STEP_NOT_CHECKED',
-		});
-		await app.orchestrator.reviewCode('CRMCN-1234', 1);
-		await expect(app.orchestrator.commitStep('CRMCN-1234', 1)).rejects.toMatchObject({
-			code: 'STEP_NOT_CHECKED',
-		});
-		await app.orchestrator.executeStep('CRMCN-1234', 1);
 		await expect(app.orchestrator.commitStep('CRMCN-1234', 2)).rejects.toMatchObject({
 			code: 'STEP_NOT_CHECKED',
 		});
@@ -303,68 +66,6 @@ describe('workflow integration', () => {
 		const resume = await app.orchestrator.resumeTask('CRMCN-1234');
 		expect(resume.pendingSteps).toContain(2);
 		expect(resume.nextAction).toContain('vibe code CRMCN-1234 --step 2');
-	});
-
-	it('validates check commands, guides out-of-scope commits, and verifies only branch files', async () => {
-		const rootDir = await createTempDir('vibe-workflow-guards-');
-		const stateBaseDir = await useTempStateRoot();
-		const stateRoot = resolveWorkspaceStateDir(rootDir, stateBaseDir);
-		const argsFile = path.join(stateRoot, 'verify-args.txt');
-		await fs.writeJson(path.join(rootDir, 'package.json'), { scripts: { lint: 'echo ok' } });
-		await initGitRepo(rootDir);
-		await fs.ensureDir(stateRoot);
-		await fs.writeJson(path.join(stateRoot, 'config.json'), {
-			verify: {
-				stepCommands: [],
-				taskCommands: [
-					`node -e "require('fs').writeFileSync(process.argv[1], process.argv.slice(2).join(','))" '${argsFile}' {files}`,
-				],
-			},
-		});
-		const app = await createApp(rootDir);
-		await app.orchestrator.startTask('CRMCN-66');
-
-		await expect(
-			app.orchestrator.generatePlan('CRMCN-66', {
-				draft: { steps: [{ title: 'A', expectedFiles: ['src/a/a.ts'], verifyCommands: ['pnpm nope'] }] },
-			})
-		).rejects.toMatchObject({ code: 'PLAN_INVALID' });
-
-		await app.orchestrator.generatePlan('CRMCN-66', {
-			draft: {
-				steps: [
-					{ title: 'A', expectedFiles: ['src/a/a.ts'], verifyCommands: ['pnpm lint'] },
-					{ title: 'B', expectedFiles: ['src/b/b.ts'] },
-				],
-			},
-		});
-		let review = await app.orchestrator.reviewPlan('CRMCN-66');
-		while (!review.review.approved) {
-			review = await app.orchestrator.reviewPlan('CRMCN-66');
-		}
-
-		await expect(app.orchestrator.addStepScope('CRMCN-66', 1, [], ['pnpm nope'])).rejects.toMatchObject({
-			code: 'PLAN_INVALID',
-		});
-		const rescoped = await app.orchestrator.addStepScope('CRMCN-66', 1, [], ['node -e "process.exit(0)"']);
-		expect(rescoped.verifyCommands).toEqual(['node -e "process.exit(0)"']);
-
-		await fs.outputFile(path.join(rootDir, 'src/a/a.ts'), 'export const a = 1;\n');
-		await fs.outputFile(path.join(rootDir, 'src/other/x.ts'), 'export const x = 1;\n');
-		await app.orchestrator.executeStep('CRMCN-66', 1);
-		const outOfScope = app.orchestrator.commitStep('CRMCN-66', 1);
-		await expect(outOfScope).rejects.toMatchObject({ code: 'DIFF_OUT_OF_SCOPE' });
-		await expect(outOfScope).rejects.toThrow("vibe scope CRMCN-66 --step 1 --file 'src/other/x.ts'");
-		expect(run('git', ['diff', '--cached', '--name-only'], rootDir)).toBe('');
-
-		await fs.remove(path.join(rootDir, 'src/other'));
-		await app.orchestrator.commitStep('CRMCN-66', 1);
-		await fs.outputFile(path.join(rootDir, 'src/b/b.ts'), 'export const b = 1;\n');
-		await app.orchestrator.executeStep('CRMCN-66', 2);
-		await app.orchestrator.commitStep('CRMCN-66', 2);
-
-		await app.orchestrator.verifyTask('CRMCN-66');
-		expect((await fs.readFile(argsFile, 'utf8')).split(',').sort()).toEqual(['src/a/a.ts', 'src/b/b.ts']);
 	});
 
 	it('creates the task branch from the current branch by default', async () => {

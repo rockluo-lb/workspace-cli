@@ -1,47 +1,23 @@
-import fs from 'fs-extra';
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { simpleGit } from 'simple-git';
-import { shellQuote } from '../execution/files-placeholder.js';
-import { resolveScopeFiles } from '../execution/scope-files.js';
-import { prepareCommands } from '../execution/test-scope.js';
-import {
-	approvedForBrief,
-	candidatesFromTask,
-	latestHandoffByStep,
-	loadLessons,
-	mergeLessons,
-	renderHandoff,
-	saveLessons,
-} from '../memory/lessons.js';
-import { issueImportSchema, materialSchema, readIssueImport } from '../portable/issue-import.js';
-import { PortableWorkflow } from '../portable/workflow.js';
-import { ProductivityLedger } from '../productivity/ledger.js';
-import { findMissingScripts } from '../repo/package-scripts.js';
-import { loadProjectRules } from '../repo/project-rules.js';
-import { AppError } from '../shared/errors.js';
-import { slimIssue } from '../shared/issue-text.js';
-import { isMigrationText, issuePlainText, parityChecklistTemplate } from '../shared/migration.js';
 import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
+import { AppError } from '../shared/errors.js';
 import type {
+	CodeReviewResult,
 	AbortTaskResult,
-	AddStepOptions,
 	AdoptTaskResult,
 	BriefOptions,
 	BriefResult,
-	CodeReviewResult,
+	HandoffResult,
+	LearnResult,
+	LessonRecord,
 	CommitStepResult,
-	ContextOptions,
 	ContextResult,
 	ExecuteStepResult,
 	ExecutionPlan,
 	ExecutionPlanDraft,
 	ExternalLink,
 	FixStepResult,
-	HandoffResult,
 	JiraIssueContext,
-	LearnResult,
-	LessonRecord,
 	PlanResult,
 	PlanStep,
 	ProgressState,
@@ -51,14 +27,13 @@ import type {
 	ScopeStepResult,
 	StartTaskOptions,
 	StartTaskResult,
-	StepType,
-	SyncResult,
 	TaskStatus,
-	TweakResult,
 	VerifyResult,
 	WorkflowOrchestrator,
 	WorkflowOrchestratorDeps,
 } from '../shared/types.js';
+import { isMigrationText, issuePlainText, parityChecklistTemplate } from '../shared/migration.js';
+import { slimIssue } from '../shared/issue-text.js';
 import {
 	assertValidCommitMessage,
 	assertValidJiraKey,
@@ -68,6 +43,16 @@ import {
 	renderCommitMessage,
 } from '../shared/validation.js';
 import { assertStepTransition, assertTaskTransition } from '../state/state-machine.js';
+import {
+	approvedForBrief,
+	candidatesFromTask,
+	latestHandoffByStep,
+	loadLessons,
+	mergeLessons,
+	renderHandoff,
+	saveLessons,
+} from '../memory/lessons.js';
+import { loadProjectRules } from '../repo/project-rules.js';
 import { renderBrief } from '../templates/brief-template.js';
 import { renderContextMarkdown } from '../templates/context-template.js';
 import { renderPlanMarkdown } from '../templates/plan-template.js';
@@ -91,15 +76,6 @@ function mergeLinks(issue: JiraIssueContext, links: ExternalLink[], commentLinks
 	return merged;
 }
 
-function branchDiffRange(progress: ProgressState, baseBranch: string): string {
-	const firstCommit = progress.commits[0]?.sha;
-	return firstCommit ? `${firstCommit}^..HEAD` : `${baseBranch}...HEAD`;
-}
-
-function otherStepFiles(plan: ExecutionPlan, stepId: number): string[] {
-	return plan.steps.filter((item) => item.id !== stepId).flatMap((item) => item.expectedFiles);
-}
-
 function nextStatusForExecution(result: ExecuteStepResult): PlanStep['status'] {
 	if (
 		result.verifyResults &&
@@ -119,33 +95,23 @@ function requireValue<T>(value: T | null, code: AppError['code'], message: strin
 }
 
 function updateTaskStatus(progress: ProgressState, next: TaskStatus): ProgressState {
-	if (progress.status === next) {
-		return { ...progress };
+	if (progress.status !== next) {
+		assertTaskTransition(progress.status, next);
 	}
-	assertTaskTransition(progress.status, next);
 	return {
 		...progress,
 		status: next,
-		statusHistory: [...(progress.statusHistory ?? []), { status: next, at: new Date().toISOString() }],
 	};
 }
 
-const STEP_LABELS: Record<StepType, string> = { feat: 'Feat', refactor: 'Refactor', fix: 'Fix', style: 'Style' };
-/** Lead tweaks stay small; anything larger goes through a coding step. */
-const TWEAK_MAX_FILES = 3;
-const TWEAK_MAX_LINES = 40;
-
-/** Work landed after verification: the task needs branch review and verification again. */
-function reopenForVerification(progress: ProgressState): ProgressState {
-	return ['pr_ready', 'verifying', 'failed', 'plan_approved', 'code_review'].includes(progress.status)
-		? updateTaskStatus(progress, 'coding')
-		: progress;
-}
-
-function linkTypeFor(url: string): ExternalLink['type'] {
-	if (url.includes('figma.com')) return 'figma';
-	if (url.includes('confluence') || url.includes('/wiki/')) return 'confluence';
-	return 'other';
+function normalizeScopeFiles(files: string[]): string[] {
+	return files.map((file) => {
+		const relative = file.replace(/\\/g, '/').replace(/^\.\//, '');
+		if (relative.startsWith('/') || relative.split('/').includes('..')) {
+			throw new AppError('DIFF_OUT_OF_SCOPE', `Scope file must stay inside the repository: ${file}`);
+		}
+		return relative;
+	});
 }
 
 function assertAllStepsCommitted(jiraKey: string, plan: ExecutionPlan): void {
@@ -169,12 +135,7 @@ function commentBodyLinks(body: string): ExternalLink[] {
 }
 
 export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
-	readonly portable: PortableWorkflow;
-	readonly productivity: ProductivityLedger;
-	constructor(private readonly deps: WorkflowOrchestratorDeps) {
-		this.portable = new PortableWorkflow(deps);
-		this.productivity = new ProductivityLedger(deps);
-	}
+	constructor(private readonly deps: WorkflowOrchestratorDeps) {}
 
 	async startTask(jiraKey: string, options?: StartTaskOptions): Promise<StartTaskResult> {
 		const prefixes = this.deps.config.jira.allowedPrefixes;
@@ -184,9 +145,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const fallbackBaseBranch = this.deps.config.baseBranch;
 		const baseBranch = initialBranch || fallbackBaseBranch;
 
-		const imported = options?.issueFile ? await readIssueImport(options.issueFile, jiraKey) : undefined;
-		if (imported && !options?.leadSessionId?.trim()) throw new Error('Portable start requires --lead-session');
-		const issue = imported ? imported.issue : slimIssue(await this.deps.tools.jira.getIssue(jiraKey));
+		const issue = slimIssue(await this.deps.tools.jira.getIssue(jiraKey));
 		if (isMigrationText(issuePlainText(issue)) && !options?.confirmTarget) {
 			throw new AppError(
 				'TARGET_NOT_CONFIRMED',
@@ -198,8 +157,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				].join('\n')
 			);
 		}
-		const directLinks = imported ? imported.issue.links : await this.deps.tools.jira.getIssueLinks(jiraKey);
-		const comments = imported ? [] : await this.deps.tools.jira.getIssueComments(jiraKey);
+		const directLinks = await this.deps.tools.jira.getIssueLinks(jiraKey);
+		const comments = await this.deps.tools.jira.getIssueComments(jiraKey);
 		const commentLinks = comments.flatMap((comment) => commentBodyLinks(comment.body));
 		const links = mergeLinks(issue, directLinks, commentLinks);
 		const warnings: string[] = [];
@@ -222,25 +181,18 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			await this.deps.gitService.checkoutBaseBranch(baseBranch);
 			await this.deps.gitService.pullBaseBranch(baseBranch);
 		}
-		const baseSha = imported ? await simpleGit(this.deps.rootDir).revparse(['HEAD']) : undefined;
 		const branch = renderBranchName(jiraKey, this.deps.config.branchPattern);
 		await this.deps.gitService.createBranch(branch);
 		const currentBranch = await this.deps.gitService.getCurrentBranch();
 
 		await this.deps.taskStore.saveIssue(jiraKey, issue);
 		await this.deps.taskStore.saveLinks(jiraKey, links);
-		if (imported)
-			await this.deps.taskStore.writeTaskFile(jiraKey, 'issue-import.json', JSON.stringify(imported, null, 2));
 		const progress: ProgressState = {
-			...(imported
-				? { portable: { runId: randomUUID(), baseSha: baseSha!, leadSessionId: options!.leadSessionId! } }
-				: {}),
 			jiraKey,
 			branch,
 			completedSteps: [],
 			commits: [],
 			status: 'initialized',
-			statusHistory: [{ status: 'initialized', at: new Date().toISOString() }],
 			targetRoot: this.deps.rootDir,
 			sourceRoot: options?.sourceRoot,
 		};
@@ -280,47 +232,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		};
 	}
 
-	/** Adds material retrieved after start (for example a design delivered mid-task) to a portable task. */
-	private async addMaterials(jiraKey: string, file: string): Promise<void> {
-		const progress = requireValue(
-			await this.deps.taskStore.loadProgress(jiraKey),
-			'STATE_CORRUPTED',
-			`Progress not found for ${jiraKey}`
-		);
-		if (!progress.portable)
-			throw new AppError(
-				'CAPABILITY_UNAVAILABLE',
-				'Materials can only be added to portable tasks started with --issue'
-			);
-		await this.portable.ensureIdle(jiraKey);
-		const importPath = path.join(this.deps.stateRoot, 'tasks', jiraKey, 'issue-import.json');
-		const imported = await readIssueImport(importPath, jiraKey);
-		const raw: unknown = await fs.readJson(file);
-		const added = materialSchema.array().min(1).parse(Array.isArray(raw) ? raw : [raw]);
-		const byReference = new Map(imported.materials.map((material) => [material.reference, material]));
-		for (const material of added) byReference.set(material.reference, material);
-		imported.materials = [...byReference.values()];
-		const links = (await this.deps.taskStore.loadLinks(jiraKey)) ?? [];
-		const issue = await this.deps.taskStore.loadIssue(jiraKey);
-		for (const { reference } of added) {
-			if (!/^https?:\/\//.test(reference) || links.some((link) => link.url === reference)) continue;
-			const link = { type: linkTypeFor(reference), url: reference, source: 'manual' as const };
-			links.push(link);
-			imported.issue.links.push(link);
-			issue?.links.push(link);
-		}
-		await fs.writeFile(importPath, JSON.stringify(issueImportSchema.parse(imported), null, 2));
-		await this.deps.taskStore.saveLinks(jiraKey, links);
-		if (issue) await this.deps.taskStore.saveIssue(jiraKey, issue);
-		await this.deps.taskStore.appendLog(
-			jiraKey,
-			'context.log',
-			`Added material: ${added.map((material) => material.reference).join(', ')}`
-		);
-	}
-
-	async buildContext(jiraKey: string, options?: ContextOptions): Promise<ContextResult> {
-		if (options?.materialsFile) await this.addMaterials(jiraKey, options.materialsFile);
+	async buildContext(jiraKey: string): Promise<ContextResult> {
 		const issue = requireValue(
 			await this.deps.taskStore.loadIssue(jiraKey),
 			'JIRA_FETCH_FAILED',
@@ -336,7 +248,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const figmaContexts = [];
 		const warnings: string[] = [];
 
-		for (const link of progress.portable ? [] : links) {
+		for (const link of links) {
 			if (link.type === 'confluence') {
 				const page = await this.deps.tools.jira.resolveConfluence(link.url);
 				if (page) {
@@ -359,10 +271,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			}
 		}
 
-		const githubContext =
-			!progress.portable && this.deps.config.github.repository
-				? await this.deps.tools.github.getRepositoryMeta(this.deps.config.github.repository)
-				: undefined;
+		const githubContext = this.deps.config.github.repository
+			? await this.deps.tools.github.getRepositoryMeta(this.deps.config.github.repository)
+			: undefined;
 		const repoContext = await this.deps.repoAnalyzer.analyze({
 			localRepoPath: this.deps.rootDir,
 			repositoryFullName: this.deps.config.github.repository,
@@ -370,32 +281,12 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		});
 
 		await this.deps.taskStore.saveRepoContext(jiraKey, repoContext);
-		let content = renderContextMarkdown({
+		const content = renderContextMarkdown({
 			issue,
 			repoContext,
 			figmaContexts,
 			confluencePages,
 		});
-		if (progress.portable) {
-			const imported = await readIssueImport(
-				path.join(this.deps.stateRoot, 'tasks', jiraKey, 'issue-import.json'),
-				jiraKey
-			);
-			const missing = links.filter(
-				(link) =>
-					['figma', 'confluence'].includes(link.type) &&
-					!imported.materials.some((material) => material.reference === link.url)
-			);
-			if (missing.length)
-				throw new AppError(
-					'CAPABILITY_UNAVAILABLE',
-					`Import retrieved material for: ${missing.map((link) => link.url).join(', ')}`
-				);
-			content += `\n## Retrieved issue\n${imported.issue.description ?? ''}\n`;
-			content += imported.materials
-				.map((material) => `\n## ${material.reference}\n${material.content}\n`)
-				.join('');
-		}
 		const reportPath = await this.deps.taskStore.writeReport(jiraKey, 'context.md', content);
 		const nextProgress =
 			progress.status === 'initialized' || progress.status === 'failed'
@@ -413,12 +304,6 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 	}
 
 	async generatePlan(jiraKey: string, options?: { draft?: ExecutionPlanDraft }): Promise<PlanResult> {
-		if ((await this.deps.taskStore.loadProgress(jiraKey))?.portable) await this.portable.ensureIdle(jiraKey);
-		if ((await this.deps.taskStore.loadProgress(jiraKey))?.portable && !options?.draft)
-			throw new AppError(
-				'PLAN_INVALID',
-				'Portable tasks require an agent-authored plan: vibe plan --from <plan.json>'
-			);
 		const issue = requireValue(
 			await this.deps.taskStore.loadIssue(jiraKey),
 			'JIRA_FETCH_FAILED',
@@ -455,20 +340,6 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				});
 		if (!plan.decisions?.length && previousPlan?.decisions?.length) {
 			plan.decisions = previousPlan.decisions;
-		}
-		if (options?.draft) {
-			const missing: string[] = [];
-			for (const step of plan.steps) {
-				for (const command of await findMissingScripts(this.deps.rootDir, step.verifyCommands)) {
-					missing.push(`step ${step.id}: \`${command}\``);
-				}
-			}
-			if (missing.length > 0) {
-				throw new AppError(
-					'PLAN_INVALID',
-					`Plan file runs package scripts that do not exist in package.json:\n${missing.map((item) => `- ${item}`).join('\n')}`
-				);
-			}
 		}
 
 		await this.deps.taskStore.savePlan(jiraKey, plan);
@@ -589,7 +460,6 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			);
 		}
 
-		if (progress.portable && !options?.dryRun) await this.portable.requireActive(jiraKey, 'coding', stepId);
 		const result = await this.deps.executor.execute({
 			jiraKey,
 			step,
@@ -599,8 +469,6 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			changedFiles: options?.dryRun ? [] : await this.deps.gitService.getDiffFiles(),
 		});
 
-		if (progress.portable && !options?.dryRun)
-			await this.portable.recordChecks(jiraKey, 'coding', result.verifyResults ?? [], stepId);
 		const failedVerify = (result.verifyResults ?? []).filter((item) => item.code !== 0);
 		if (failedVerify.length > 0) {
 			if (step.status !== 'failed') {
@@ -620,11 +488,6 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			throw new AppError('VERIFY_FAILED', `Step ${stepId} verification failed: ${failing.lastError}`);
 		}
 
-		if (options?.dryRun) {
-			await this.deps.taskStore.appendLog(jiraKey, `step-${stepId}.log`, `Previewed step ${stepId} (dry-run)`);
-			return result;
-		}
-
 		const nextStatus = nextStatusForExecution(result);
 		assertStepTransition(step.status, nextStatus);
 		step.status = nextStatus;
@@ -639,7 +502,11 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		nextProgress.currentStep = stepId;
 		nextProgress.codeReviewIteration = 0;
 		await this.deps.taskStore.saveProgress(jiraKey, nextProgress);
-		await this.deps.taskStore.appendLog(jiraKey, `step-${stepId}.log`, `Executed step ${stepId}`);
+		await this.deps.taskStore.appendLog(
+			jiraKey,
+			`step-${stepId}.log`,
+			`Executed step ${stepId} (${options?.dryRun ? 'dry-run' : 'report'})`
+		);
 
 		return result;
 	}
@@ -670,7 +537,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 
 		const changedFiles = await this.deps.gitService.getDiffFiles();
 		const diffStats = await this.deps.gitService.getDiffStat();
-		const scopeResult = this.deps.diffGuard.validate(step, changedFiles, otherStepFiles(plan, stepId));
+		const scopeResult = this.deps.diffGuard.validate(step, changedFiles);
 		const iteration = (progress.codeReviewIteration ?? 0) + 1;
 		const review = this.deps.codeReviewer.review({
 			jiraKey,
@@ -689,13 +556,13 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			renderCodeReviewReport(review)
 		);
 
-		const coding = progress.status === 'plan_approved' ? updateTaskStatus(progress, 'coding') : progress;
-		const reviewing = coding.status === 'code_review' ? coding : updateTaskStatus(coding, 'code_review');
+		const reviewing =
+			progress.status === 'code_review' ? progress : updateTaskStatus(progress, 'code_review');
 		reviewing.currentStep = stepId;
 		reviewing.codeReviewIteration = iteration;
 		reviewing.lastRiskScore = review.riskScore;
 
-		if (review.passed && step.status !== 'pending' && step.status !== 'failed') {
+		if (review.passed) {
 			assertStepTransition(step.status, 'reviewed');
 			step.status = 'reviewed';
 			await this.deps.taskStore.savePlan(jiraKey, plan);
@@ -747,27 +614,19 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			);
 		}
 
-		if (progress.portable) {
-			await this.portable.ensureIdle(jiraKey);
-			await this.portable.requirePass(jiraKey, 'coding', stepId);
-		}
 		assertValidCommitMessage(step.commitMessage, this.deps.config.jira.allowedPrefixes);
 		const changedFiles = await this.deps.gitService.getDiffFiles();
 		if (changedFiles.length === 0) {
 			throw new AppError('DIFF_OUT_OF_SCOPE', `No diff found for step ${stepId}.`);
 		}
 
-		const guard = this.deps.diffGuard.validate(step, changedFiles, otherStepFiles(plan, stepId));
-		if (!guard.ok) {
-			const outOfScope = guard.outOfScope ?? [];
-			const hint =
-				outOfScope.length > 0
-					? `\nIf these files belong to step ${stepId}, run:\nvibe scope ${jiraKey} --step ${stepId} ${outOfScope.map((file) => `--file ${shellQuote(file)}`).join(' ')}`
-					: '';
-			throw new AppError('DIFF_OUT_OF_SCOPE', `${guard.errors.join('; ')}${hint}`);
-		}
-
+		// Auto-stage all changed files before scope validation
 		await this.deps.gitService.addFiles(changedFiles);
+
+		const guard = this.deps.diffGuard.validate(step, changedFiles);
+		if (!guard.ok) {
+			throw new AppError('DIFF_OUT_OF_SCOPE', guard.errors.join('; '));
+		}
 
 		const sha = await this.deps.gitService.commit(step.commitMessage);
 		assertStepTransition(step.status, 'committed');
@@ -787,7 +646,6 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			stepId,
 			sha,
 			message: step.commitMessage,
-			...(guard.warnings.length > 0 ? { warnings: guard.warnings } : {}),
 		};
 	}
 
@@ -803,25 +661,13 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			`Progress not found for ${jiraKey}`
 		);
 		assertAllStepsCommitted(jiraKey, plan);
-		if (progress.portable) {
-			await this.portable.requirePass(jiraKey, 'branch-review');
-			await this.portable.requireActive(jiraKey, 'verify');
-		}
 		const verifying = updateTaskStatus(
 			progress.status === 'plan_approved' ? { ...progress, status: 'coding' } : progress,
 			'verifying'
 		);
 		await this.deps.taskStore.saveProgress(jiraKey, verifying);
 
-		const branchFiles = await this.deps.gitService.listChangedFiles(
-			branchDiffRange(progress, this.deps.config.baseBranch)
-		);
-		const results = await this.deps.verifyService.run(
-			progress.portable
-				? await this.portable.commands(jiraKey)
-				: await prepareCommands(this.deps.rootDir, this.deps.config.verify.taskCommands, branchFiles)
-		);
-		if (progress.portable) await this.portable.recordChecks(jiraKey, 'verify', results);
+		const results = await this.deps.verifyService.run(this.deps.config.verify.taskCommands);
 		const reportPath = await this.deps.taskStore.writeReport(
 			jiraKey,
 			'verify-report.md',
@@ -830,9 +676,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const hasFailure = results.some((result) => result.code !== 0);
 
 		if (hasFailure) {
-			const failed = updateTaskStatus(verifying, 'failed');
-			failed.lastError = 'Task verification failed.';
-			await this.deps.taskStore.saveProgress(jiraKey, failed);
+			verifying.status = 'failed';
+			verifying.lastError = 'Task verification failed.';
+			await this.deps.taskStore.saveProgress(jiraKey, verifying);
 			throw new AppError('VERIFY_FAILED', 'Task verification failed.');
 		}
 
@@ -870,15 +716,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				`Task ${jiraKey} is ${progress.status}, not pr_ready. Run \`vibe verify ${jiraKey}\` until it passes.`
 			);
 		}
-		if (progress.portable) {
-			await this.portable.ensureIdle(jiraKey);
-			await this.portable.requirePass(jiraKey, 'branch-review');
-			await this.portable.requirePass(jiraKey, 'verify');
-		}
-		const prContext =
-			!progress.portable && this.deps.config.github.repository
-				? await this.deps.tools.github.preparePRContext(this.deps.config.github.repository, progress.branch)
-				: undefined;
+		const prContext = this.deps.config.github.repository
+			? await this.deps.tools.github.preparePRContext(this.deps.config.github.repository, progress.branch)
+			: undefined;
 		const content = await this.deps.prBuilder.build({
 			issue,
 			links,
@@ -905,49 +745,40 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const plan = await this.deps.taskStore.loadPlan(jiraKey);
 		const pendingSteps = plan?.steps.filter((step) => step.status !== 'committed').map((step) => step.id) ?? [];
 		const currentStepStatus = plan?.steps.find((step) => step.id === progress.currentStep)?.status;
-		const portableNext =
-			progress.portable &&
-			!['initialized', 'context_ready', 'planned', 'reviewing', 'aborted'].includes(progress.status)
-				? await this.portable.nextAction(jiraKey)
-				: undefined;
-		const nextAction =
-			portableNext ??
-			(() => {
-				switch (progress.status) {
-					case 'initialized':
-						return `vibe context ${jiraKey}`;
-					case 'context_ready':
-						return `vibe plan ${jiraKey}`;
-					case 'planned':
-						return `vibe review ${jiraKey}`;
-					case 'reviewing':
-						return `Resolve the open questions in review.md with the user, then rerun \`vibe plan ${jiraKey}\` and \`vibe review ${jiraKey}\`.`;
-					case 'plan_approved':
-						return `vibe code ${jiraKey} --step ${pendingSteps[0] ?? 1}`;
-					case 'coding':
-						if (
-							progress.currentStep &&
-							(currentStepStatus === 'coded' ||
-								currentStepStatus === 'verified' ||
-								currentStepStatus === 'reviewed')
-						) {
-							return `vibe commit ${jiraKey} --step ${progress.currentStep}`;
-						}
-						return pendingSteps.length > 0
-							? `vibe code ${jiraKey} --step ${pendingSteps[0]}`
-							: `vibe verify ${jiraKey}`;
-					case 'code_review':
-						return `vibe code-review ${jiraKey} --step ${progress.currentStep ?? pendingSteps[0] ?? 1}`;
-					case 'verifying':
-						return `vibe verify ${jiraKey}`;
-					case 'pr_ready':
-						return `vibe pr ${jiraKey}`;
-					case 'failed':
-						return `Inspect logs under ${path.join(this.deps.stateRoot, 'tasks', jiraKey, 'logs')} and rerun the last safe command.`;
-					case 'aborted':
-						return `Task ${jiraKey} is aborted. Re-run vibe start if you want a fresh task.`;
-				}
-			})();
+		const nextAction = (() => {
+			switch (progress.status) {
+				case 'initialized':
+					return `vibe context ${jiraKey}`;
+				case 'context_ready':
+					return `vibe plan ${jiraKey}`;
+				case 'planned':
+					return `vibe review ${jiraKey}`;
+				case 'reviewing':
+					return `Resolve the open questions in review.md with the user, then rerun \`vibe plan ${jiraKey}\` and \`vibe review ${jiraKey}\`.`;
+				case 'plan_approved':
+					return `vibe code ${jiraKey} --step ${pendingSteps[0] ?? 1}`;
+				case 'coding':
+					if (
+						progress.currentStep &&
+						(currentStepStatus === 'coded' || currentStepStatus === 'verified' || currentStepStatus === 'reviewed')
+					) {
+						return `vibe commit ${jiraKey} --step ${progress.currentStep}`;
+					}
+					return pendingSteps.length > 0
+						? `vibe code ${jiraKey} --step ${pendingSteps[0]}`
+						: `vibe verify ${jiraKey}`;
+				case 'code_review':
+					return `vibe code-review ${jiraKey} --step ${progress.currentStep ?? pendingSteps[0] ?? 1}`;
+				case 'verifying':
+					return `vibe verify ${jiraKey}`;
+				case 'pr_ready':
+					return `vibe pr ${jiraKey}`;
+				case 'failed':
+					return `Inspect logs under ${path.join(this.deps.stateRoot, 'tasks', jiraKey, 'logs')} and rerun the last safe command.`;
+				case 'aborted':
+					return `Task ${jiraKey} is aborted. Re-run vibe start if you want a fresh task.`;
+			}
+		})();
 
 		return {
 			jiraKey,
@@ -978,19 +809,12 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		};
 	}
 
-	async addStepScope(
-		jiraKey: string,
-		stepId: number,
-		files: string[],
-		verifyCommands: string[] = [],
-		options?: { fromDiff?: boolean }
-	): Promise<ScopeStepResult> {
+	async addStepScope(jiraKey: string, stepId: number, files: string[]): Promise<ScopeStepResult> {
 		const plan = requireValue(
 			await this.deps.taskStore.loadPlan(jiraKey),
 			'PLAN_NOT_FOUND',
 			`Plan not found for ${jiraKey}`
 		);
-		if ((await this.deps.taskStore.loadProgress(jiraKey))?.portable) await this.portable.ensureIdle(jiraKey);
 		const step = plan.steps.find((item) => item.id === stepId);
 		if (!step) {
 			throw new AppError('STEP_NOT_FOUND', `Step ${stepId} not found for ${jiraKey}`);
@@ -998,52 +822,22 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (step.status === 'committed') {
 			throw new AppError('STEP_ALREADY_COMMITTED', `Step ${stepId} is already committed.`);
 		}
-		const requested = [...files, ...(options?.fromDiff ? await this.deps.gitService.getDiffFiles() : [])];
-		if (requested.length === 0 && verifyCommands.length === 0) {
-			throw new AppError('PLAN_INVALID', 'Pass at least one --file, --files-from, --from-diff or --verify.');
-		}
-		const missing = await findMissingScripts(this.deps.rootDir, verifyCommands);
-		if (missing.length > 0) {
-			throw new AppError(
-				'PLAN_INVALID',
-				`These check commands run package scripts that do not exist in package.json:\n${missing.map((command) => `- \`${command}\``).join('\n')}`
-			);
-		}
-		const normalized = await resolveScopeFiles(this.deps.rootDir, requested);
+		const normalized = normalizeScopeFiles(files);
 		step.expectedFiles = [...new Set([...step.expectedFiles, ...normalized])].sort();
-		const previousVerify = step.verifyCommands;
-		if (verifyCommands.length > 0) {
-			step.verifyCommands = verifyCommands;
-		}
 		await this.deps.taskStore.savePlan(jiraKey, plan);
-		if (normalized.length > 0) {
-			await this.deps.taskStore.appendLog(
-				jiraKey,
-				`step-${stepId}.log`,
-				`Added scope files for step ${stepId}: ${normalized.join(', ')}`
-			);
-		}
-		if (verifyCommands.length > 0) {
-			await this.deps.taskStore.appendLog(
-				jiraKey,
-				`step-${stepId}.log`,
-				`Replaced check commands for step ${stepId}: [${previousVerify.join(' | ')}] -> [${verifyCommands.join(' | ')}]`
-			);
-		}
+		await this.deps.taskStore.appendLog(
+			jiraKey,
+			`step-${stepId}.log`,
+			`Added scope files for step ${stepId}: ${normalized.join(', ')}`
+		);
 		return {
 			jiraKey,
 			stepId,
 			expectedFiles: step.expectedFiles,
-			verifyCommands: step.verifyCommands,
 		};
 	}
 
-	async addFixStep(
-		jiraKey: string,
-		message: string,
-		files: string[],
-		options: AddStepOptions = {}
-	): Promise<FixStepResult> {
+	async addFixStep(jiraKey: string, message: string, files: string[]): Promise<FixStepResult> {
 		const plan = requireValue(
 			await this.deps.taskStore.loadPlan(jiraKey),
 			'PLAN_NOT_FOUND',
@@ -1054,7 +848,6 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			'STATE_CORRUPTED',
 			`Progress not found for ${jiraKey}`
 		);
-		if (progress.portable) await this.portable.ensureIdle(jiraKey);
 		if (progress.status === 'aborted') {
 			throw new AppError('STATE_CORRUPTED', `Task ${jiraKey} is aborted.`);
 		}
@@ -1067,223 +860,40 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		}
 		const body = commitBody(message, '');
 		if (!body) {
-			throw new AppError('STATE_CORRUPTED', 'A new step needs a non-empty message.');
+			throw new AppError('STATE_CORRUPTED', 'A fix step needs a non-empty message.');
 		}
-		const type = options.type ?? (options.replan ? 'feat' : 'fix');
-		const label = STEP_LABELS[type];
-		const commitMessage = `${type}(${jiraKey}): ${body}`;
+		const commitMessage = `fix(${jiraKey}): ${body}`;
 		assertValidCommitMessage(commitMessage, this.deps.config.jira.allowedPrefixes);
-		const expectedFiles = await resolveScopeFiles(this.deps.rootDir, [
-			...files,
-			...(options.fromDiff ? await this.deps.gitService.getDiffFiles() : []),
-		]);
-		if (expectedFiles.length === 0) {
-			throw new AppError('PLAN_INVALID', 'Pass at least one --file, --files-from or --from-diff.');
-		}
 		const stepId = Math.max(0, ...plan.steps.map((item) => item.id)) + 1;
 		const step: PlanStep = {
 			id: stepId,
-			title: `${label}: ${body}`,
-			description:
-				options.description ??
-				(progress.lastError && type === 'fix' ? `Fix after failure: ${progress.lastError}` : `${label}: ${body}`),
-			expectedFiles,
+			title: `Fix: ${body}`,
+			description: progress.lastError ? `Fix after failure: ${progress.lastError}` : `Fix: ${body}`,
+			expectedFiles: [...new Set(normalizeScopeFiles(files))].sort(),
 			verifyCommands: this.deps.config.verify.stepCommands,
 			commitMessage,
 			status: 'pending',
-			origin: options.replan ? 'extend' : 'fix',
 		};
 		plan.steps = [...plan.steps, step];
 		await this.deps.taskStore.savePlan(jiraKey, plan);
 		await this.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', renderPlanMarkdown(plan));
 
-		// Extending the scope changes the plan itself, so it goes back through plan review.
-		const reopened = updateTaskStatus(progress, options.replan ? 'planned' : 'plan_approved');
+		const reopened = updateTaskStatus(progress, 'plan_approved');
 		reopened.currentStep = stepId;
 		reopened.codeReviewIteration = 0;
 		reopened.lastError = undefined;
-		if (options.replan) reopened.reviewIteration = 0;
 		await this.deps.taskStore.saveProgress(jiraKey, reopened);
 		await this.deps.taskStore.appendLog(
 			jiraKey,
 			`step-${stepId}.log`,
-			`Added ${options.replan ? 'extension' : 'follow-up'} step ${stepId}: ${commitMessage}; files=${step.expectedFiles.join(', ')}`
+			`Added fix step ${stepId}: ${commitMessage}; files=${step.expectedFiles.join(', ')}`
 		);
 		return {
 			jiraKey,
 			stepId,
 			commitMessage,
 			expectedFiles: step.expectedFiles,
-			nextAction: options.replan ? `vibe review ${jiraKey}` : `vibe code ${jiraKey} --step ${stepId}`,
-		};
-	}
-
-	/** Lets lead commit a small change itself; it is checked, recorded as a step, and reopens review. */
-	async tweakTask(jiraKey: string, message: string, options: { type?: StepType } = {}): Promise<TweakResult> {
-		const plan = requireValue(
-			await this.deps.taskStore.loadPlan(jiraKey),
-			'PLAN_NOT_FOUND',
-			`Plan not found for ${jiraKey}`
-		);
-		const progress = requireValue(
-			await this.deps.taskStore.loadProgress(jiraKey),
-			'STATE_CORRUPTED',
-			`Progress not found for ${jiraKey}`
-		);
-		if (progress.portable) await this.portable.ensureIdle(jiraKey);
-		if (['initialized', 'context_ready', 'planned', 'reviewing', 'aborted'].includes(progress.status)) {
-			throw new AppError('PLAN_NOT_APPROVED', `Task ${jiraKey} is ${progress.status}; tweaks need an approved plan.`);
-		}
-		assertAllStepsCommitted(jiraKey, plan);
-		const body = commitBody(message, '');
-		if (!body) throw new AppError('STATE_CORRUPTED', 'A tweak needs a non-empty message.');
-		const type = options.type ?? 'fix';
-		const commitMessage = `${type}(${jiraKey}): ${body}`;
-		assertValidCommitMessage(commitMessage, this.deps.config.jira.allowedPrefixes);
-
-		const files = await this.deps.gitService.getDiffFiles();
-		if (files.length === 0) throw new AppError('DIFF_OUT_OF_SCOPE', 'No changes to tweak.');
-		const lines = (await this.deps.gitService.getDiffStat()).reduce(
-			(sum, stat) => sum + stat.insertions + stat.deletions,
-			0
-		);
-		if (files.length > TWEAK_MAX_FILES || lines > TWEAK_MAX_LINES) {
-			throw new AppError(
-				'DIFF_OUT_OF_SCOPE',
-				`A tweak allows at most ${TWEAK_MAX_FILES} files and ${TWEAK_MAX_LINES} changed lines (got ${files.length} files, ${lines} lines). Use \`vibe fix ${jiraKey}\` and a coding step instead.`
-			);
-		}
-		const stepId = Math.max(0, ...plan.steps.map((item) => item.id)) + 1;
-		const step: PlanStep = {
-			id: stepId,
-			title: `${STEP_LABELS[type]}: ${body}`,
-			description: `Lead tweak: ${body}`,
-			expectedFiles: [...files].sort(),
-			verifyCommands: this.deps.config.verify.stepCommands,
-			commitMessage,
-			status: 'pending',
-			origin: 'tweak',
-		};
-		const guard = this.deps.diffGuard.validate(step, files);
-		if (!guard.ok) throw new AppError('DIFF_OUT_OF_SCOPE', guard.errors.join('; '));
-		const results = await this.deps.verifyService.run(
-			await prepareCommands(this.deps.rootDir, step.verifyCommands, files)
-		);
-		await this.deps.taskStore.writeReport(
-			jiraKey,
-			`step-${stepId}-report.md`,
-			renderStepReport(step, [`Lead tweak: ${body}`], results)
-		);
-		const failed = results.filter((item) => item.code !== 0);
-		if (failed.length > 0) {
-			throw new AppError(
-				'VERIFY_FAILED',
-				`Tweak checks failed: ${failed.map((item) => `${item.command} exited ${item.code}`).join('; ')}`
-			);
-		}
-
-		await this.deps.gitService.addFiles(files);
-		const sha = await this.deps.gitService.commit(commitMessage);
-		step.status = 'committed';
-		plan.steps = [...plan.steps, step];
-		await this.deps.taskStore.savePlan(jiraKey, plan);
-		await this.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', renderPlanMarkdown(plan));
-		const next = reopenForVerification(progress);
-		next.completedSteps = [...new Set([...next.completedSteps, stepId])].sort((a, b) => a - b);
-		next.commits = [...next.commits, { step: stepId, sha, message: commitMessage }];
-		next.currentStep = stepId;
-		await this.deps.taskStore.saveProgress(jiraKey, next);
-		await this.deps.taskStore.appendLog(jiraKey, `step-${stepId}.log`, `Lead tweak committed as ${sha}`);
-		return {
-			jiraKey,
-			stepId,
-			sha,
-			message: commitMessage,
-			files: step.expectedFiles,
-			checks: results.map(({ command, code }) => ({ command, code })),
-			nextAction: (await this.resumeTask(jiraKey)).nextAction,
-		};
-	}
-
-	/** Records commits made on the task branch outside vibe, so state matches the branch again. */
-	async syncTask(jiraKey: string): Promise<SyncResult> {
-		const plan = requireValue(
-			await this.deps.taskStore.loadPlan(jiraKey),
-			'PLAN_NOT_FOUND',
-			`Plan not found for ${jiraKey}`
-		);
-		const progress = requireValue(
-			await this.deps.taskStore.loadProgress(jiraKey),
-			'STATE_CORRUPTED',
-			`Progress not found for ${jiraKey}`
-		);
-		if (progress.portable) await this.portable.ensureIdle(jiraKey);
-		if (progress.status === 'aborted') throw new AppError('STATE_CORRUPTED', `Task ${jiraKey} is aborted.`);
-		assertAllStepsCommitted(jiraKey, plan);
-		const git = simpleGit(this.deps.rootDir);
-		const branch = await this.deps.gitService.getCurrentBranch();
-		if (branch !== progress.branch) {
-			throw new AppError('STATE_CORRUPTED', `Check out ${progress.branch} before syncing (on ${branch}).`);
-		}
-		const base =
-			progress.portable?.baseSha ??
-			(progress.commits[0] ? `${progress.commits[0].sha}^` : this.deps.config.baseBranch);
-		const known = new Set(progress.commits.map((commit) => commit.sha));
-		const log = await git.raw(['log', '--reverse', '--pretty=format:%H%x09%s', `${base}..HEAD`]);
-		const external = log
-			.split('\n')
-			.map((line) => line.split('\t'))
-			.filter(([sha, subject]) => sha && subject !== undefined && !known.has(sha))
-			.map(([sha, subject]) => ({ sha: sha!, message: subject! }));
-		const missing = [];
-		for (const commit of progress.commits) {
-			try {
-				await git.raw(['merge-base', '--is-ancestor', commit.sha, 'HEAD']);
-			} catch {
-				missing.push(commit);
-			}
-		}
-
-		const adopted = [];
-		let nextId = Math.max(0, ...plan.steps.map((item) => item.id));
-		for (const commit of external) {
-			nextId += 1;
-			const files = (await git.raw(['show', '--name-only', '--pretty=format:', commit.sha]))
-				.split('\n')
-				.map((line) => line.trim())
-				.filter(Boolean);
-			plan.steps.push({
-				id: nextId,
-				title: commit.message,
-				description: 'Recorded from a commit made outside vibe.',
-				expectedFiles: files.sort(),
-				verifyCommands: this.deps.config.verify.stepCommands,
-				commitMessage: commit.message,
-				status: 'committed',
-				origin: 'sync',
-			});
-			adopted.push({ step: nextId, sha: commit.sha, message: commit.message });
-		}
-		let next = progress;
-		if (adopted.length > 0 || missing.length > 0) {
-			await this.deps.taskStore.savePlan(jiraKey, plan);
-			await this.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', renderPlanMarkdown(plan));
-			next = reopenForVerification(progress);
-			next.commits = [...next.commits, ...adopted];
-			next.completedSteps = [...next.completedSteps, ...adopted.map((item) => item.step)];
-			await this.deps.taskStore.saveProgress(jiraKey, next);
-			await this.deps.taskStore.appendLog(
-				jiraKey,
-				'sync.log',
-				`Recorded ${adopted.length} external commit(s); ${missing.length} recorded commit(s) no longer in history`
-			);
-		}
-		return {
-			jiraKey,
-			adopted,
-			missing,
-			status: next.status,
-			nextAction: (await this.resumeTask(jiraKey)).nextAction,
+			nextAction: `vibe code ${jiraKey} --step ${stepId}`,
 		};
 	}
 
@@ -1291,7 +901,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const prefixes = this.deps.config.jira.allowedPrefixes;
 		assertValidJiraKey(jiraKey, prefixes);
 		const existing = await this.deps.taskStore.loadProgress(jiraKey);
-		if (existing && (existing.portable || existing.status !== 'aborted')) {
+		if (existing && existing.status !== 'aborted') {
 			throw new AppError(
 				'STATE_CORRUPTED',
 				`Task ${jiraKey} already has state (${existing.status}). Run \`vibe resume ${jiraKey}\`.`
@@ -1359,11 +969,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			targetRoot: this.deps.rootDir,
 		};
 		await this.deps.taskStore.saveProgress(jiraKey, progress);
-		await this.deps.taskStore.appendLog(
-			jiraKey,
-			'adopt.log',
-			`Adopted ${taskCommits.length} commit(s) on ${branch}`
-		);
+		await this.deps.taskStore.appendLog(jiraKey, 'adopt.log', `Adopted ${taskCommits.length} commit(s) on ${branch}`);
 		return {
 			jiraKey,
 			branch,
@@ -1374,13 +980,6 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 	}
 
 	async buildBrief(jiraKey: string, options: BriefOptions): Promise<BriefResult> {
-		if ((await this.deps.taskStore.loadProgress(jiraKey))?.portable)
-			return this.portable.buildBrief(jiraKey, options);
-		if (options.role === 'lead' || options.role === 'verify')
-			throw new AppError(
-				'CAPABILITY_UNAVAILABLE',
-				'Four-role briefs require a portable task started with --issue'
-			);
 		const issue = requireValue(
 			await this.deps.taskStore.loadIssue(jiraKey),
 			'JIRA_FETCH_FAILED',
@@ -1416,7 +1015,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 
 		const files = step ? step.expectedFiles : plan.steps.flatMap((item) => item.expectedFiles);
 		const rules = await loadProjectRules(this.deps.rootDir, files);
-		const diffRange = branchDiffRange(progress, this.deps.config.baseBranch);
+		const firstCommit = progress.commits[0]?.sha;
+		const diffRange = firstCommit ? `${firstCommit}^..HEAD` : `${this.deps.config.baseBranch}...HEAD`;
 		const name = step ? `step-${step.id}-${options.role}-brief.md` : `${options.role}-brief.md`;
 		const contextPath = path.join(this.deps.stateRoot, 'tasks', jiraKey, 'reports', 'context.md');
 		const handoffLog = (await this.deps.taskStore.readLog(jiraKey, 'handoff.md')) ?? '';
@@ -1491,7 +1091,11 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			candidatesFromTask(jiraKey, plan, handoffLog, workspaceId(this.deps.rootDir))
 		);
 		await saveLessons(resolveStateBaseDir(), merged.lessons);
-		await this.deps.taskStore.appendLog(jiraKey, 'learn.log', `created=${merged.created} merged=${merged.merged}`);
+		await this.deps.taskStore.appendLog(
+			jiraKey,
+			'learn.log',
+			`created=${merged.created} merged=${merged.merged}`
+		);
 		return {
 			jiraKey,
 			created: merged.created,

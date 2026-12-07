@@ -1,4 +1,3 @@
-import { TEST_FILE_PATTERN, isCodeFile } from '../shared/file-kinds.js';
 import type {
 	CodeReview,
 	CodeReviewFinding,
@@ -9,6 +8,8 @@ import type {
 
 const ABSTRACTION_SMELL_PATTERN =
 	/(abstract|factory|manager|wrapper|provider-base|base-[a-z]+|strategy|adapter|helper|utils?)\.(ts|tsx|js|jsx)$/i;
+const TEST_FILE_PATTERN = /(\.(test|spec)\.(ts|tsx|js|jsx)$|(^|\/)(tests?|__tests__)\/)/i;
+const DOC_FILE_PATTERN = /(\.(md|mdx|mdc)$|(^|\/)(docs?|specs?)\/)/i;
 const SOURCE_FILE_PATTERN = /\.(ts|tsx|js|jsx)$/i;
 const DEPENDENCY_MANIFEST_PATTERN = /(^|\/)package\.json$/i;
 const MISSING_TEST_INSERTION_FLOOR = 80;
@@ -26,7 +27,8 @@ function isPureAddition(stat: DiffStat): boolean {
 }
 
 function countsTowardSize(stat: DiffStat): boolean {
-	return isCodeFile(stat.file);
+	const file = normalize(stat.file);
+	return !TEST_FILE_PATTERN.test(file) && !DOC_FILE_PATTERN.test(file);
 }
 
 export class HeuristicCodeReviewer implements CodeReviewer {
