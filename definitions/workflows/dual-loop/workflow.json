@@ -1,0 +1,14 @@
+{
+	"id": "dual-loop",
+	"version": "1.0.0",
+	"guide": "vibe",
+	"document": "workflows/dual-loop/WORKFLOW.md",
+	"team": "delivery",
+	"stages": {
+		"lead": { "role": "lead", "skills": ["vibe"] },
+		"coding": { "role": "coding", "skills": [] },
+		"plan-review": { "role": "reviewer", "skills": ["design-coverage"] },
+		"branch-review": { "role": "reviewer", "skills": ["design-coverage", "branch-review"] },
+		"verify": { "role": "verify", "skills": ["final-verification"] }
+	}
+}

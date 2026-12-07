@@ -65,3 +65,10 @@ export async function retainBytes(data: Buffer, target: string) {
 		await fs.remove(temporary);
 	}
 }
+
+export async function sharedSource(history: string, reference: string, content: string) {
+	const contentHash = hash(content);
+	const snapshotPath = path.join(history, 'sources', `${contentHash}.txt`);
+	await retainBytes(Buffer.from(content), snapshotPath);
+	return { reference, snapshotPath, contentHash };
+}

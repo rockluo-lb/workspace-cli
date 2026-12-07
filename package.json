@@ -7,11 +7,19 @@
 	"bin": {
 		"vibe": "./dist/src/cli/index.js"
 	},
+	"files": [
+		"dist/src",
+		"definitions",
+		"skill.md",
+		"roles.contract.md",
+		"dual-loop-workflow.md"
+	],
 	"engines": {
 		"node": ">=22"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
+		"prepack": "npm run build",
 		"dev": "node --import tsx ./src/cli/index.ts",
 		"format": "prettier --write .",
 		"lint": "pnpm lint:js && pnpm typecheck",

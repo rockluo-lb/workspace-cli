@@ -300,13 +300,30 @@ export interface StatusChange {
 	at: string;
 }
 
+interface PinnedSource {
+	reference: string;
+	snapshotPath: string;
+	contentHash: string;
+}
+export interface PortableDefinitions {
+	manifests: PinnedSource[];
+	documents: PinnedSource[];
+	skills: Array<PinnedSource & { roles: BriefRole[] }>;
+}
 export interface StrictWorkflow {
 	hostPublicKey: string;
-	skills: Array<{ reference: string; snapshotPath: string; contentHash: string }>;
+	/** Source snapshots from strict tasks started before definition packaging. */
+	skills?: PinnedSource[];
 }
 
 export interface ProgressState {
-	portable?: { runId: string; baseSha: string; leadSessionId: string; strict?: StrictWorkflow };
+	portable?: {
+		runId: string;
+		baseSha: string;
+		leadSessionId: string;
+		strict?: StrictWorkflow;
+		definitions?: PortableDefinitions;
+	};
 	/** Every task status change with its time, for phase-level elapsed time. */
 	statusHistory?: StatusChange[];
 	productivity?: ProductivityState;
@@ -385,6 +402,7 @@ export interface StartTaskOptions {
 	hostEnforced?: boolean;
 	hostPublicKey?: string;
 	skillFiles?: string[];
+	verifySkillFiles?: string[];
 	issueFile?: string;
 	leadSessionId?: string;
 	sourceRoot?: string;

@@ -1,34 +1,17 @@
 import fs from 'fs-extra';
 import { createPublicKey, verify } from 'node:crypto';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { simpleGit } from 'simple-git';
 import type { StartTaskOptions, StrictWorkflow } from '../shared/types.js';
-import { hash, retainBytes, writeOnce } from './artifacts.js';
+import { writeOnce } from './artifacts.js';
 
-export async function packagedText(name: string) {
-	const here = path.dirname(fileURLToPath(import.meta.url));
-	for (const ancestor of ['../../..', '../../../..']) {
-		const file = path.resolve(here, ancestor, name);
-		if (await fs.pathExists(file)) return fs.readFile(file, 'utf8');
-	}
-	throw new Error(`${name} is missing from this installation`);
-}
-
-export async function sharedSource(history: string, reference: string, content: string) {
-	const contentHash = hash(content);
-	const snapshotPath = path.join(history, 'sources', `${contentHash}.txt`);
-	await retainBytes(Buffer.from(content), snapshotPath);
-	return { reference, snapshotPath, contentHash };
-}
-
-export async function configureStrict(
-	taskDir: string,
-	runId: string,
-	options?: StartTaskOptions
-): Promise<StrictWorkflow | undefined> {
+export async function configureStrict(options?: StartTaskOptions): Promise<StrictWorkflow | undefined> {
 	if (!options?.strict) {
-		if (options?.hostEnforced || options?.hostPublicKey || options?.skillFiles?.length)
+		if (
+			options?.hostEnforced ||
+			options?.hostPublicKey ||
+			options?.skillFiles?.length ||
+			options?.verifySkillFiles?.length
+		)
 			throw new Error('Host enforcement, public key and skill settings require --strict');
 		return;
 	}
@@ -36,16 +19,7 @@ export async function configureStrict(
 		throw new Error('Strict start requires --issue, --lead-session, --host-enforced and --host-public-key');
 	const key = createPublicKey(await fs.readFile(options.hostPublicKey));
 	if (key.asymmetricKeyType !== 'ed25519') throw new Error('The strict host public key must be Ed25519');
-	const sources = await Promise.all([
-		...['roles.contract.md', 'skill.md'].map(async (name) => [name, await packagedText(name)] as const),
-		...[...new Set(options.skillFiles)].map(async (reference) => {
-			if (!path.isAbsolute(reference)) throw new Error('Strict skill files must use absolute paths');
-			return [reference, await fs.readFile(reference, 'utf8')] as const;
-		}),
-	]);
-	const history = path.join(taskDir, 'history', runId);
-	const skills = await Promise.all(sources.map(([reference, content]) => sharedSource(history, reference, content)));
-	return { hostPublicKey: key.export({ type: 'spki', format: 'pem' }).toString(), skills };
+	return { hostPublicKey: key.export({ type: 'spki', format: 'pem' }).toString() };
 }
 
 export function authenticateResult(settings: StrictWorkflow, bytes: Buffer, signature?: Buffer) {

@@ -1,0 +1,6 @@
+{
+	"id": "delivery",
+	"version": "1.0.0",
+	"contract": "teams/delivery/roles.contract.md",
+	"roles": ["lead", "coding", "reviewer", "verify"]
+}

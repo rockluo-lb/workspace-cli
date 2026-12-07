@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import { collect } from '../file-list.js';
 import type { AppContext } from '../runtime.js';
 import { printValue } from '../runtime.js';
 
@@ -12,8 +13,14 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 		.option('--host-public-key <path>', 'Host Ed25519 public key in PEM format for strict role results')
 		.option(
 			'--skill <path>',
-			'Absolute skill file to retain for the run (repeatable)',
-			(value: string, all: string[]) => [...all, value],
+			'Absolute shared skill file to retain for a strict run (repeatable)',
+			collect,
+			[] as string[]
+		)
+		.option(
+			'--verify-skill <path>',
+			'Absolute skill file for final verification only in a strict run (repeatable)',
+			collect,
 			[] as string[]
 		)
 		.option('--lead-session <id>', 'Host main session ID for a portable task')
@@ -32,6 +39,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					hostEnforced?: boolean;
 					hostPublicKey?: string;
 					skill: string[];
+					verifySkill: string[];
 				}
 			) => {
 				const app = await getApp();
@@ -44,6 +52,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					hostEnforced: options.hostEnforced,
 					hostPublicKey: options.hostPublicKey,
 					skillFiles: options.skill,
+					verifySkillFiles: options.verifySkill,
 				});
 				printValue('Start Task', result);
 			}

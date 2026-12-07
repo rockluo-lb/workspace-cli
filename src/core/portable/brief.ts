@@ -1,13 +1,12 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { briefSchema, CONTRACT_VERSION, type ContextSource, type RoleBrief } from '../contracts/brief-schema.js';
+import { resolveDefinitions } from '../definitions/resolver.js';
 import { approvedForBrief, latestHandoffByStep, loadLessons } from '../memory/lessons.js';
 import { loadProjectRules } from '../repo/project-rules.js';
 import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
 import type { BriefOptions, ExecutionPlan, JiraIssueContext, ProgressState } from '../shared/types.js';
-import { hash, type Snapshot } from './artifacts.js';
-
-import { packagedText, sharedSource } from './strict.js';
+import { hash, sharedSource, type Snapshot } from './artifacts.js';
 
 export async function assembleBrief(input: {
 	root: string;
@@ -37,12 +36,22 @@ export async function assembleBrief(input: {
 		sources.push({ id, kind, ...snapshot });
 		return id;
 	}
-	if (portable.strict) {
-		for (const skill of portable.strict.skills) {
-			sources.push({ id: `source-${sources.length + 1}`, kind: 'rule', ...skill });
+	const rules: RoleBrief['rules'] = [];
+	if (portable.definitions || portable.strict?.skills) {
+		const pinned = portable.definitions
+			? [
+					...portable.definitions.documents,
+					...portable.definitions.skills.filter((skill) => skill.roles.includes(options.role)),
+				]
+			: (portable.strict?.skills ?? []);
+		for (const { reference, snapshotPath, contentHash } of pinned) {
+			const id = `source-${sources.length + 1}`;
+			sources.push({ id, kind: 'rule', reference, snapshotPath, contentHash });
+			rules.push({ sourceId: id, required: true });
 		}
 	} else {
-		await source('rule', 'roles.contract.md', await packagedText('roles.contract.md'));
+		const contract = (await resolveDefinitions()).teamContract;
+		await source('rule', 'roles.contract.md', contract.content);
 	}
 	await source('issue', issue.key, await fs.readFile(path.join(taskDir, 'issue-import.json'), 'utf8'));
 	const context = await fs.readFile(path.join(taskDir, 'reports/context.md'), 'utf8');
@@ -54,12 +63,6 @@ export async function assembleBrief(input: {
 			? (selectedStep?.expectedFiles ?? [])
 			: plan.steps.flatMap((step) => step.expectedFiles);
 	const projectRules = await loadProjectRules(root, files);
-	const rules =
-		portable.strict?.skills.map((_, index) => ({
-			sourceId: sources[index]!.id,
-			required: true,
-			content: undefined as string | undefined,
-		})) ?? [];
 	if (projectRules.agentsMd)
 		rules.push({
 			sourceId: await source('rule', 'AGENTS.md', projectRules.agentsMd),
@@ -156,5 +159,13 @@ export async function assembleBrief(input: {
 }
 
 export function renderPortableBrief(brief: RoleBrief): string {
-	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${brief.strict ? 'Read the required rule and skill snapshots the first time their content hashes appear. Reuse unchanged snapshots in later rounds. Read the prior review receipt when present and explicitly close or carry forward its findings.' : 'Read the role contract snapshot in contextSources first.'} Use this brief and its referenced materials. Return open questions to lead. Write the report to ${brief.reportPath}; return role-result JSON separately.\n\n## Acceptance criteria\n${brief.acceptanceCriteria.map((item) => `- ${item}`).join('\n')}\n\n## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
+	const reusableRules =
+		brief.strict || brief.contextSources.some((source) => source.reference.startsWith('definitions/'));
+	const sourceInstructions = reusableRules
+		? 'Read the required rule and skill snapshots the first time their content hashes appear. Reuse unchanged snapshots in later rounds.'
+		: 'Read the role contract snapshot in contextSources first.';
+	const reviewInstructions = brief.strict?.previousReviewPath
+		? ' Read the prior review receipt and explicitly close or carry forward its findings.'
+		: '';
+	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions} Use this brief and its referenced materials. Return open questions to lead. Write the report to ${brief.reportPath}; return role-result JSON separately.\n\n## Acceptance criteria\n${brief.acceptanceCriteria.map((item) => `- ${item}`).join('\n')}\n\n## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
 }

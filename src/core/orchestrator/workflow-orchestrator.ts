@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
+import { snapshotDefinitions } from '../definitions/snapshot.js';
 import { shellQuote } from '../execution/files-placeholder.js';
 import { resolveScopeFiles } from '../execution/scope-files.js';
 import { prepareCommands } from '../execution/test-scope.js';
@@ -189,7 +190,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (existing?.portable?.strict && existing.status !== 'aborted')
 			throw new Error('Resume the current strict task or abort it before starting again');
 		const runId = randomUUID();
-		const strict = await configureStrict(path.join(this.deps.stateRoot, 'tasks', jiraKey), runId, options);
+		const strict = await configureStrict(options);
 		const imported = options?.issueFile ? await readIssueImport(options.issueFile, jiraKey) : undefined;
 		if (imported && !options?.leadSessionId?.trim()) throw new Error('Portable start requires --lead-session');
 		const issue = imported ? imported.issue : slimIssue(await this.deps.tools.jira.getIssue(jiraKey));
@@ -229,6 +230,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			await this.deps.gitService.pullBaseBranch(baseBranch);
 		}
 		const baseSha = imported ? await simpleGit(this.deps.rootDir).revparse(['HEAD']) : undefined;
+		const definitions = imported
+			? await snapshotDefinitions(path.join(this.deps.stateRoot, 'tasks', jiraKey), runId, options)
+			: undefined;
 		const branch = renderBranchName(jiraKey, this.deps.config.branchPattern);
 		await this.deps.gitService.createBranch(branch);
 		const currentBranch = await this.deps.gitService.getCurrentBranch();
@@ -244,6 +248,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 							runId,
 							baseSha: baseSha!,
 							leadSessionId: options!.leadSessionId!,
+							definitions,
 							...(strict && { strict }),
 						},
 					}
