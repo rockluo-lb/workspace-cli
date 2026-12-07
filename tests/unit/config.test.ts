@@ -83,4 +83,21 @@ describe('config loading', () => {
 		expect(config.verify.stepCommands).toEqual(['yarn eslint {files}']);
 		expect(config.verify.taskCommands).toEqual(['yarn lint:ts', 'yarn build']);
 	});
+
+	it('scopes task lint and tests to the branch files when eslint and vitest are installed', async () => {
+		const rootDir = await createTempDir('vibe-config-task-scope-');
+		await useTempStateRoot();
+		await fs.writeJson(path.join(rootDir, 'package.json'), {
+			scripts: { 'lint:ts': 'tsc --noEmit', 'lint:js:check': 'eslint .', test: 'vitest', build: 'vite build' },
+			devDependencies: { eslint: '^10.0.0', vitest: '^5.0.0' },
+		});
+
+		const config = await loadOrCreateConfig(rootDir);
+		expect(config.verify.taskCommands).toEqual([
+			'pnpm lint:ts',
+			'pnpm exec eslint {files}',
+			'pnpm exec vitest run',
+			'pnpm build',
+		]);
+	});
 });

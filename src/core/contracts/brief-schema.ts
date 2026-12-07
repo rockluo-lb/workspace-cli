@@ -1,0 +1,95 @@
+import { z } from 'zod';
+
+export const CONTRACT_VERSION = '1.0.0' as const;
+export const roleSchema = z.enum(['lead', 'coding', 'branch-review', 'verify']);
+const text = z.string().trim().min(1);
+
+/** Snapshot identity, not a promise of deterministic model output. */
+export const runIdentitySchema = z.strictObject({
+	contractVersion: z.literal(CONTRACT_VERSION),
+	runId: text,
+	attemptId: text,
+	jiraKey: text,
+});
+
+export const contextSourceSchema = z.strictObject({
+	id: text,
+	kind: z.enum(['code', 'rule', 'issue', 'confluence', 'figma', 'lesson', 'decision', 'handoff']),
+	/** file:line, issue key, URL, or lesson ID identifying the original material. */
+	reference: text,
+	/** Retained material and its digest, so a mutable URL/path alone is insufficient. */
+	snapshotPath: text,
+	contentHash: text,
+});
+
+const stepSchema = z.strictObject({
+	id: z.number().int().positive(),
+	title: text,
+	description: text,
+	expectedFiles: z.array(text).min(1),
+	verifyCommands: z.array(text),
+	commitMessage: text,
+});
+
+const briefBase = runIdentitySchema.extend({
+	briefVersion: z.literal(CONTRACT_VERSION),
+	summary: text,
+	acceptanceCriteria: z.array(text),
+	contextPath: text,
+	/** Destination for the role result; the dispatch envelope carries the brief path. */
+	reportPath: text,
+	repository: z.strictObject({
+		root: text,
+		baseSha: text,
+		headSha: text,
+	}),
+	diffRange: text,
+	rules: z.array(z.strictObject({ sourceId: text, content: text, required: z.boolean() })),
+	lessons: z.array(z.strictObject({ id: text, sourceId: text, text, scope: text })),
+	decisions: z.array(
+		z.strictObject({ question: text, answer: text, source: z.enum(['user', 'lead']), sourceId: text })
+	),
+	notes: z.array(text),
+	/** Structured handoff summaries, never an entire agent conversation. */
+	handoff: z.array(z.strictObject({ from: roleSchema, sourceId: text, summary: text })),
+	contextSources: z.array(contextSourceSchema),
+});
+
+/** Versioned portable contract; legacy Markdown briefs are not silently converted. */
+export const briefSchema = z
+	.discriminatedUnion('role', [
+		briefBase.extend({ role: z.literal('lead'), step: z.null(), steps: z.array(stepSchema) }),
+		briefBase.extend({ role: z.literal('coding'), step: stepSchema }),
+		briefBase.extend({
+			role: z.literal('branch-review'),
+			step: z.null(),
+			steps: z.array(stepSchema).min(1),
+			/** Task base for a first review; the last passing review's head for an incremental one. */
+			reviewBaseSha: text,
+		}),
+		briefBase.extend({ role: z.literal('verify'), step: z.null(), commands: z.array(text).min(1) }),
+	])
+	.superRefine((brief, ctx) => {
+		const ids = new Set<string>();
+		for (const [index, source] of brief.contextSources.entries()) {
+			if (ids.has(source.id)) {
+				ctx.addIssue({ code: 'custom', path: ['contextSources', index, 'id'], message: 'Duplicate source ID' });
+			}
+			ids.add(source.id);
+		}
+		for (const section of ['rules', 'lessons', 'decisions', 'handoff'] as const) {
+			for (const [index, item] of brief[section].entries()) {
+				if (!ids.has(item.sourceId)) {
+					ctx.addIssue({
+						code: 'custom',
+						path: [section, index, 'sourceId'],
+						message: 'Source is missing from contextSources',
+					});
+				}
+			}
+		}
+	});
+
+export type WorkflowRole = z.infer<typeof roleSchema>;
+export type RoleBrief = z.infer<typeof briefSchema>;
+export type ContextSource = z.infer<typeof contextSourceSchema>;

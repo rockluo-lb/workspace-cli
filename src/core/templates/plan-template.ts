@@ -39,7 +39,7 @@ ${plan.assumptions.map((item) => `- ${item}`).join('\n') || '- None'}
 ${plan.risks.map((item) => `- ${item}`).join('\n') || '- None'}
 
 ## Decisions
-${(plan.decisions ?? []).map((item) => `- ${item.question}\n  - ${item.answer}`).join('\n') || '- None'}
+${(plan.decisions ?? []).map((item) => `- ${item.question}\n  - ${item.answer} (${item.source === 'user' ? 'user' : 'lead default'})`).join('\n') || '- None'}
 
 ${steps}
 `;
