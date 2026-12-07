@@ -1,10 +1,18 @@
 # Vibe-CLI Skill Guide for AI Agents
 
-Run `vibe skill` and follow this guide before any other `vibe` command. The command prints this document. Do not start, plan, review, or commit through vibe-cli until you have read it.
+Run `vibe skill` as lead before starting a task. The command prints this guide. If you are a dispatched worker, follow your brief and its required sources. In strict mode, use the retained copy of this guide identified by the brief and reuse it while its content hash stays the same.
 
 ## Portable tasks
 
 For tasks started with `vibe start --issue`, follow `roles.contract.md` instead of the legacy role-reuse instructions below. It is host-neutral: any agent host that can create a clean-context worker, give lead its ID, message it, wait for it and stop it can run it, with no platform setting. Portable roles use registered dispatch, JSON plus Markdown briefs and accepted results; branch review is incremental, and a coding worker may be reused only for retries of the same step. The remainder of this guide describes legacy tasks unless otherwise noted.
+
+### Strict portable tasks
+
+For `vibe start --strict`, follow the strict mode section in `roles.contract.md`. Confirm that the host can enforce role permissions and sign results for authenticated workers before starting. Lead records user decisions and dispatches one independent reviewer for `plan-review`, `branch-review`, and all re-reviews. Lead dispatches all repository edits, including minor fixes and design-gap TODOs, to coding workers. Resume the reviewer with the new brief path, attempt, and changed evidence. A worker reads the retained rule and skill sources supplied by its brief. A returning worker can reuse rules it has already read by matching their content hashes.
+
+A small change can stay in one approved step with one coding worker. Split larger work by deliverable and dependency, such as shared infrastructure, business logic, and integration. Define the file scope and checks for each step, then dispatch one primary coding worker per approved step in dependency order. Keep one active dispatch in the shared worktree. Reuse a coding session only to retry its assigned step.
+
+For UI migration, include each interaction and state in the plan. The reviewer can inspect design evidence, source code, and diffs during both review loops. Record missing designs, deviations, and their disposition. Run browser acceptance, UI smoke checks, and screenshots when applicable only in final verification after branch review. Retain the evidence and any blocked checks in the verification record.
 
 ## Overview
 
@@ -35,7 +43,7 @@ This workflow has **two enforced loops**:
 - **plan → review → plan** (before any code): drives uncertainty down until the plan is `plan_approved`. Prevention layer.
 - **branch review → fix → branch review** (after all steps are committed): one review of the whole branch diff, repeated until it returns no must-fix items. Detection layer — this is where over-engineering is caught, because only a real diff reveals unnecessary abstraction.
 
-Each step in between only runs the project's simple check (`vibe code`, which lints the changed files) before it is committed. There is no per-step review.
+Each step in between runs only a lightweight check with `vibe code` before commit. Use changed-file lint, targeted type checks, or other simple existing checks where applicable. There is no per-step review. Browser and visual acceptance belong to final verification after branch review.
 
 | Phase | Command | Description |
 |-------|---------|-------------|
@@ -72,11 +80,11 @@ Dispatch one sub-agent at a time. Sub-agents share one worktree and one task sta
 
 ### Sub-agent reuse by role
 
-The lead keeps one sub-agent per role for the whole task and resumes it instead of starting a new one. A resumed agent keeps its context: the rules, conventions, and code it already read do not have to be read again.
+For legacy tasks, reuse sub-agents within a coherent scope. A resumed agent retains the rules, conventions, and code it has already read. The lead can assign separate coding workers to distinct areas of a larger task.
 
 | Role | Reused for |
 |------|------------|
-| coding | all coding in the task: every plan step, every `VERIFY_FAILED` retry, and every `vibe fix` step from the branch review or `vibe verify` |
+| coding | related plan steps in the same scope, their `VERIFY_FAILED` retries, and related follow-up fixes |
 | branch review | the branch review and its reruns after fixes |
 | verify | every `vibe verify` run |
 | preparation (context, plan, plan review) | the same preparation work; usually the lead does it itself |
@@ -85,18 +93,17 @@ How to reuse:
 
 - Record each agent's ID and model when it first returns. Resume it with the Task tool's `resume` parameter and that ID
 - A resumed prompt is short: the new `vibe brief` path and what changed. Tell the agent to read only the brief's Step, Decisions already made, and Lead notes sections, plus any rule file it has not read yet
-- For a fix step, resume the coding agent with the new brief path and the findings to fix
-- The lead still commits every step itself with `vibe commit` and checks `git status --short` before resuming the coding agent for the next step
+- For a fix step in a worker's scope, resume that worker with the new brief path and findings. Assign a suitable worker when the fix has a separate scope
+- The lead still commits every step itself with `vibe commit` and checks `git status --short` before dispatching the next step
 - Coding and review are always different agents. Never resume the coding agent to review, and never resume a review agent to write code
 
-**One coding agent for the whole task.** Pick its model and reasoning effort once, by the most complex step in the approved plan (see [Sub-agent model selection](#sub-agent-model-selection)), because a resumed agent keeps its original model.
+One coding worker can cover a small task. For a larger task, group related steps into coherent scopes, such as shared infrastructure and business behavior. Pick each worker's model and reasoning effort for the most complex step it owns (see [Sub-agent model selection](#sub-agent-model-selection)). A resumed worker keeps its original model.
 
-Start a new agent for a role, and record its ID in place of the old one, only when:
+Start and record a coding worker for each new scope. Replace an existing worker and record the replacement when:
 
 - the resume call fails, for example because the agent ID is no longer available in this session
 - the agent returned a wrong or incomplete result twice in a row; the new agent is one tier higher, capped at the lead's model and reasoning effort (see [Sub-agent model selection](#sub-agent-model-selection))
 - a `vibe fix` step needs a higher tier than the current agent's model
-- the next step works in a different app with entirely different project rules
 
 A new coding agent gets the full brief for its first step, plus a `--note` summarizing what earlier steps already built.
 
@@ -112,16 +119,16 @@ A preparation sub-agent returns a short summary, the report path, and any open q
 
 ### Coding phase: coding sub-agent per step, simple check only
 
-For every step N the lead resumes the task's coding sub-agent, or dispatches it for step 1 or when it must be replaced (see [Sub-agent reuse by role](#sub-agent-reuse-by-role)). Never use `vibe done` here, because it adds a per-step code review.
+For every step N the lead dispatches one primary coding worker. Resume a worker who owns the step's scope, or assign one to a new scope (see [Sub-agent reuse by role](#sub-agent-reuse-by-role)). Never use `vibe done` here, because it adds a per-step code review.
 
 Before each dispatch, the lead runs `vibe brief <JIRA_KEY> --role coding --step N` and passes the returned `reportPath` in the prompt. Add anything the brief cannot know, such as branch review findings for a fix step, with `--note`.
 
 1. **Coding sub-agent**
    - reads only its brief; it opens `context.md` or an on-demand rule only when the brief says the step needs it
    - makes the code changes for step N only
-   - runs `vibe code <JIRA_KEY> --step N`, which lints only the files this step changed (see `vibe code`). On `VERIFY_FAILED`, fixes the code and runs it again
+   - runs `vibe code <JIRA_KEY> --step N` for the configured lightweight checks, typically lint on files changed by this step. On `VERIFY_FAILED`, fixes the code and runs it again
    - after the check passes, runs `vibe handoff <JIRA_KEY> --step N --text "<what changed, key files, anything left>"`. The note is appended under the task's `logs/handoff.md` in the workspace state directory and is never a git commit
-   - does not run typecheck, tests, or build; those run once in the verification phase
+   - leaves full task checks, browser acceptance, UI smoke checks, and screenshots to final verification
    - does not run `vibe commit` or `vibe learn`
    - returns the changed files, the verify result, and the handoff path
 2. **Lead commit**
@@ -143,9 +150,10 @@ If the list is not empty, the lead runs `vibe fix <JIRA_KEY> --message <text> --
 
 ### Verification phase: verify sub-agent, required
 
-After all steps are committed, the lead MUST dispatch a verify sub-agent:
+After all steps are committed and branch review passes, the lead MUST dispatch a verify sub-agent:
 
 - runs `vibe verify <JIRA_KEY>`
+- when applicable, runs browser acceptance and UI smoke checks in the final verification environment. Records results and any required screenshots, and names blocked checks and their reasons
 - does not edit files
 - compares the commands that actually ran against the `scripts` in `package.json`. When the project has lint, typecheck, or test scripts that `verify.taskCommands` skipped, it lists them as missing, so the lead can add them to the config or run them separately
 - returns each command with its exit code, the failing output, the missing scripts, and the path to `verify-report.md`
@@ -156,7 +164,7 @@ If verification fails, the lead runs `vibe fix <JIRA_KEY> --message <text> --fil
 
 ### Sub-agent model selection
 
-The lead picks a model and a reasoning effort for every sub-agent based on how complex that sub-agent's task is. Do not use one setting for everything. The coding sub-agent is rated once, by the most complex step in the plan, because it handles every step.
+The lead picks a model and a reasoning effort for every sub-agent based on how complex that sub-agent's task is. Do not use one setting for everything. Rate each coding worker by the most complex step in its assigned scope.
 
 **Hard ceiling:** no sub-agent may exceed the lead's model or reasoning effort, including replacements and escalations.
 
@@ -442,6 +450,7 @@ vibe code PROJ-123 --step 1
 
 **Key behaviors:**
 - Fails with `PLAN_NOT_APPROVED` before the plan is approved
+- Keep `verify.stepCommands` and per-step `verifyCommands` lightweight. Reserve browser and visual checks for final verification
 - In a step verify command, `{files}` is replaced with the JS/TS files this step changed (deleted files excluded). A command with `{files}` is skipped when no such file changed. When the config is first created for a repo that uses eslint, `verify.stepCommands` defaults to `<pm> exec eslint {files}` (`npx eslint` for npm, `yarn eslint` for yarn), so each step only lints its own files; typecheck, tests, and build run once in `vibe verify`
 - If a step verify command exits non-zero, stops with `VERIFY_FAILED`. Fix the code and run it again
 - `--dry-run` only previews: it runs no check and does not change the step status, so it never unlocks `vibe commit`. If a check command itself is wrong, fix it with `vibe scope --verify` and rerun `vibe code`

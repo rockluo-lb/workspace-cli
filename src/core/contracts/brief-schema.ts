@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const CONTRACT_VERSION = '1.0.0' as const;
-export const roleSchema = z.enum(['lead', 'coding', 'branch-review', 'verify']);
+export const roleSchema = z.enum(['lead', 'coding', 'plan-review', 'branch-review', 'verify']);
 const text = z.string().trim().min(1);
 
 /** Snapshot identity, not a promise of deterministic model output. */
@@ -44,7 +44,7 @@ const briefBase = runIdentitySchema.extend({
 		headSha: text,
 	}),
 	diffRange: text,
-	rules: z.array(z.strictObject({ sourceId: text, content: text, required: z.boolean() })),
+	rules: z.array(z.strictObject({ sourceId: text, content: text.optional(), required: z.boolean() })),
 	lessons: z.array(z.strictObject({ id: text, sourceId: text, text, scope: text })),
 	decisions: z.array(
 		z.strictObject({ question: text, answer: text, source: z.enum(['user', 'lead']), sourceId: text })
@@ -52,6 +52,15 @@ const briefBase = runIdentitySchema.extend({
 	notes: z.array(text),
 	/** Structured handoff summaries, never an entire agent conversation. */
 	handoff: z.array(z.strictObject({ from: roleSchema, sourceId: text, summary: text })),
+	strict: z
+		.strictObject({
+			contextVersion: text,
+			issueVersion: text,
+			reviewerSessionId: text.optional(),
+			previousReviewPath: text.optional(),
+			previousReviewAttemptId: text.optional(),
+		})
+		.optional(),
 	contextSources: z.array(contextSourceSchema),
 });
 
@@ -60,6 +69,13 @@ export const briefSchema = z
 	.discriminatedUnion('role', [
 		briefBase.extend({ role: z.literal('lead'), step: z.null(), steps: z.array(stepSchema) }),
 		briefBase.extend({ role: z.literal('coding'), step: stepSchema }),
+		briefBase.extend({
+			role: z.literal('plan-review'),
+			step: z.null(),
+			steps: z.array(stepSchema).min(1),
+			planPath: text,
+			checkReportPath: text.optional(),
+		}),
 		briefBase.extend({
 			role: z.literal('branch-review'),
 			step: z.null(),

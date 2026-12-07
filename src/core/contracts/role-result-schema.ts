@@ -16,13 +16,31 @@ const resultBase = runIdentitySchema.extend({
 	openQuestions: z.array(text),
 });
 
+const findingFields = { problem: text, suggestedChange: text };
+const reviewFields = {
+	verdict: z.enum(['pass', 'fail', 'blocked']),
+	resolvedFindingIds: z.array(text).optional(),
+	deviations: z
+		.array(
+			z.strictObject({
+				id: text,
+				expected: text,
+				observed: text,
+				disposition: text,
+				source: text.optional(),
+				evidence: text.optional(),
+			})
+		)
+		.optional(),
+};
+
 /** The portable workflow additionally checks recorded identity, artifacts and repository state. */
 export const roleResultSchema = z
 	.discriminatedUnion('role', [
 		resultBase.extend({
 			role: z.literal('lead'),
 			verdict: z.enum(['handoff', 'blocked', 'complete']),
-			nextRole: z.enum(['coding', 'branch-review', 'verify']).nullable(),
+			nextRole: z.enum(['coding', 'plan-review', 'branch-review', 'verify']).nullable(),
 			artifactPaths: z.array(text),
 		}),
 		resultBase.extend({
@@ -34,16 +52,21 @@ export const roleResultSchema = z
 			handoffPath: text,
 		}),
 		resultBase.extend({
+			role: z.literal('plan-review'),
+			...reviewFields,
+			findings: z.array(z.strictObject({ id: text, ...findingFields })),
+		}),
+		resultBase.extend({
 			role: z.literal('branch-review'),
-			verdict: z.enum(['pass', 'fail', 'blocked']),
+			...reviewFields,
 			baseSha: text,
 			headSha: text,
 			findings: z.array(
 				z.strictObject({
 					file: text,
 					step: z.number().int().positive(),
-					problem: text,
-					suggestedChange: text,
+					id: text.optional(),
+					...findingFields,
 				})
 			),
 		}),
@@ -67,7 +90,7 @@ export const roleResultSchema = z
 			return;
 		}
 		if (result.verdict !== 'pass') return;
-		if (result.role === 'branch-review' && result.findings.length > 0) {
+		if ((result.role === 'branch-review' || result.role === 'plan-review') && result.findings.length > 0) {
 			reject('Must-fix findings prevent a passing review');
 		}
 		if (result.role === 'coding' || result.role === 'verify') {

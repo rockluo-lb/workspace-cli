@@ -13,6 +13,8 @@ Review the plan before coding. Implement, check, and commit each step. Review th
 
 For Vibe CLI tasks, start with [the main guide](skill.md). When applying this workflow without the CLI, use the same sequence and record the evidence manually. If no independent reviewer is available, record the outstanding review and resume when one is available.
 
+In [strict portable mode](roles.contract.md#strict-mode), the same independent reviewer handles both loops and all review rounds. The lead dispatches every repository edit to a coding worker. After verification leads to a code change, the committed repair goes through branch review again before verification can pass.
+
 ```mermaid
 flowchart TD
     context["Gather task and project context"] --> plan["Draft or revise the plan"]
@@ -24,7 +26,8 @@ flowchart TD
     repair --> step
     branchReview -->|"Pass"| verify{"Task verification passes?"}
     verify -->|"Code change needed"| verifyRepair["Implement, check, and commit a verification fix"]
-    verifyRepair --> verify
+    verifyRepair -->|"Portable tasks"| branchReview
+    verifyRepair -->|"Other tasks"| verify
     verify -->|"Pass"| draft["Prepare a local PR draft"]
 ```
 
@@ -38,13 +41,15 @@ Collect the task goal, acceptance criteria, relevant existing code, and project 
 2. Review for unclear requirements, missing evidence, conflicts across environments, broad file scope, and gaps in verification. In Vibe, run `vibe plan` and `vibe review`.
 3. Resolve material questions with the user, record the decisions in the plan, and review again. Begin coding after plan review approves the plan. If Vibe force-approves at its iteration limit, follow the review report and confirm the remaining questions with the user before coding.
 
+In strict mode, dispatch `vibe brief KEY --role plan-review` and import the reviewer's signed result before coding. For UI work, check design coverage per interaction and state. A thumbnail or single-file preview can have a design while its management dialog is still missing one. Record the expected design or behavior, observed coverage, and agreed disposition for each gap.
+
 ## Implement, check, and commit each step
 
 1. Give the Coding Agent the approved step, relevant rules, expected files, and check commands. In Vibe, generate the input with `vibe brief KEY --role coding --step N`.
 2. Implement only that step. Run the step checks and fix failures until they pass. In Vibe, use `vibe code KEY --step N` and record the handoff with `vibe handoff KEY --step N --text "…"`.
 3. The Lead validates the result and commits only the checked step. In Vibe, run `vibe commit KEY --step N` after the step check passes. Repeat for the remaining steps.
 
-Step checks cover the current change. Independent code review takes place in the next phase. If the task needs a broader scope, return to planning and confirm the revised scope before implementing it.
+Step checks are lightweight and cover the current change. Use targeted lint, type checking, static checks, or simple existing checks. Independent code review takes place in the next phase. If the task needs a broader scope, return to planning and confirm the revised scope before implementing it.
 
 ## Loop 2 · Branch review, repair, re-review
 
@@ -56,11 +61,15 @@ Review the actual diff for:
 - **Scope and conventions.** Check that changes belong to the approved task and follow project rules.
 - **Complexity and dependencies.** Flag speculative abstractions, unused extension points, disproportionate rewrites, and dependencies that existing code can cover.
 
-For each must-fix finding, record the file, related step, problem, and suggested change. Use `vibe fix` for repairs within the approved scope. Implement, check, and commit the repair, then re-review. Use the branch diff range in the review brief, from the parent of the first task step commit to the current HEAD.
+For each must-fix finding, record the file, related step, problem, and suggested change. Use `vibe fix` for repairs within the approved scope. Implement, check, and commit the repair, then re-review. Use the branch diff range in the review brief.
+
+In strict mode, review the appended repair step in the new plan revision before dispatching it. Use the branch review brief's recorded diff range and carry forward the open finding IDs. Use design evidence, source, and diffs for review. Record expected and observed behavior for any design deviation, along with its disposition.
 
 ## Verify and prepare the PR draft
 
-Run the project's configured checks and record what ran, what failed, and what was skipped. In Vibe, dispatch a Verify Agent after the branch reviewer reports that no must-fix findings remain. The Verify Agent runs `vibe verify KEY` and reports missing project checks to the Lead. When a verification failure requires a code change, use `vibe fix` to add a repair step, implement, check, and commit it, then rerun verification.
+Run the project's configured checks and record what ran, what failed, and what was skipped. In Vibe, dispatch a Verify Agent after the branch reviewer reports that no must-fix findings remain. The Verify Agent runs `vibe verify KEY` and reports missing project checks to the Lead. When a verification failure requires a code change, use `vibe fix` to add a repair step, implement, check, and commit it. Obtain a current branch review before rerunning verification on a portable task.
+
+Run browser acceptance, UI smoke checks, and any applicable screenshots only in this final verification phase. For UI work, check relevant routes and states, including empty responses and missing optional configuration when applicable. Keep browser evidence with the verification report. If browser access or test data is blocked, record the affected checks and the reason.
 
 After verification passes, summarize the change and its verification evidence. In Vibe, `vibe pr KEY` generates the local draft. Publishing a branch or remote PR requires explicit user authorization. Use `vibe resume KEY` when resuming an interrupted Vibe task.
 

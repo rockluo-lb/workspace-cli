@@ -15,6 +15,7 @@ import {
 	saveLessons,
 } from '../memory/lessons.js';
 import { issueImportSchema, materialSchema, readIssueImport } from '../portable/issue-import.js';
+import { completeCheckedCommit, configureStrict, readCommitIntent, recordCommitIntent } from '../portable/strict.js';
 import { PortableWorkflow } from '../portable/workflow.js';
 import { ProductivityLedger } from '../productivity/ledger.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
@@ -184,6 +185,11 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const fallbackBaseBranch = this.deps.config.baseBranch;
 		const baseBranch = initialBranch || fallbackBaseBranch;
 
+		const existing = await this.deps.taskStore.loadProgress(jiraKey);
+		if (existing?.portable?.strict && existing.status !== 'aborted')
+			throw new Error('Resume the current strict task or abort it before starting again');
+		const runId = randomUUID();
+		const strict = await configureStrict(path.join(this.deps.stateRoot, 'tasks', jiraKey), runId, options);
 		const imported = options?.issueFile ? await readIssueImport(options.issueFile, jiraKey) : undefined;
 		if (imported && !options?.leadSessionId?.trim()) throw new Error('Portable start requires --lead-session');
 		const issue = imported ? imported.issue : slimIssue(await this.deps.tools.jira.getIssue(jiraKey));
@@ -233,7 +239,14 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			await this.deps.taskStore.writeTaskFile(jiraKey, 'issue-import.json', JSON.stringify(imported, null, 2));
 		const progress: ProgressState = {
 			...(imported
-				? { portable: { runId: randomUUID(), baseSha: baseSha!, leadSessionId: options!.leadSessionId! } }
+				? {
+						portable: {
+							runId,
+							baseSha: baseSha!,
+							leadSessionId: options!.leadSessionId!,
+							...(strict && { strict }),
+						},
+					}
 				: {}),
 			jiraKey,
 			branch,
@@ -296,7 +309,10 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const importPath = path.join(this.deps.stateRoot, 'tasks', jiraKey, 'issue-import.json');
 		const imported = await readIssueImport(importPath, jiraKey);
 		const raw: unknown = await fs.readJson(file);
-		const added = materialSchema.array().min(1).parse(Array.isArray(raw) ? raw : [raw]);
+		const added = materialSchema
+			.array()
+			.min(1)
+			.parse(Array.isArray(raw) ? raw : [raw]);
 		const byReference = new Map(imported.materials.map((material) => [material.reference, material]));
 		for (const material of added) byReference.set(material.reference, material);
 		imported.materials = [...byReference.values()];
@@ -332,6 +348,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			'STATE_CORRUPTED',
 			`Progress not found for ${jiraKey}`
 		);
+		if (progress.portable?.strict) await this.portable.ensureIdle(jiraKey);
 		const confluencePages = [];
 		const figmaContexts = [];
 		const warnings: string[] = [];
@@ -472,7 +489,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		}
 
 		await this.deps.taskStore.savePlan(jiraKey, plan);
-		const reportPath = await this.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', renderPlanMarkdown(plan));
+		const reportPath = await this.savePlanReport(jiraKey, progress, plan);
 		const rebased =
 			progress.status === 'initialized' ? { ...progress, status: 'context_ready' as TaskStatus } : progress;
 		const nextProgress = updateTaskStatus(rebased, 'planned');
@@ -484,6 +501,12 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			plan,
 			reportPath,
 		};
+	}
+
+	private async savePlanReport(key: string, progress: ProgressState, plan: ExecutionPlan) {
+		const markdown = renderPlanMarkdown(plan);
+		if (progress.portable?.strict) await this.portable.archivePlan(key, progress, plan, markdown);
+		return this.deps.taskStore.writeTaskFile(key, 'plan.md', markdown);
 	}
 
 	async reviewPlan(jiraKey: string): Promise<ReviewResult> {
@@ -509,6 +532,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			`Progress not found for ${jiraKey}`
 		);
 
+		if (progress.portable?.strict) await this.portable.ensureIdle(jiraKey);
 		const iteration = (progress.reviewIteration ?? 0) + 1;
 		const review = this.deps.planReviewer.review({
 			jiraKey,
@@ -524,7 +548,14 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			},
 		});
 
-		const reportPath = await this.deps.taskStore.writeReport(jiraKey, 'review.md', renderReviewReport(review));
+		const report = renderReviewReport(review);
+		if (progress.portable?.strict) {
+			await this.portable.archivePlanCheck(jiraKey, progress, report);
+			const reportPath = await this.deps.taskStore.writeReport(jiraKey, 'plan-check.md', report);
+			await this.deps.taskStore.saveProgress(jiraKey, { ...progress, reviewIteration: iteration });
+			return { jiraKey, review, reportPath, nextAction: `vibe brief ${jiraKey} --role plan-review` };
+		}
+		const reportPath = await this.deps.taskStore.writeReport(jiraKey, 'review.md', report);
 
 		const reviewing = updateTaskStatus(progress, 'reviewing');
 		reviewing.reviewIteration = iteration;
@@ -644,7 +675,13 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		return result;
 	}
 
+	async requireLegacyCodeReview(key: string) {
+		if ((await this.deps.taskStore.loadProgress(key))?.portable?.strict)
+			throw new Error('Strict tasks require the delegated reviewer; use vibe brief --role branch-review');
+	}
+
 	async reviewCode(jiraKey: string, stepId: number): Promise<CodeReviewResult> {
+		await this.requireLegacyCodeReview(jiraKey);
 		const plan = requireValue(
 			await this.deps.taskStore.loadPlan(jiraKey),
 			'PLAN_NOT_FOUND',
@@ -737,6 +774,19 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (!step) {
 			throw new AppError('STEP_NOT_FOUND', `Step ${stepId} not found for ${jiraKey}`);
 		}
+		const intentPath = progress.portable?.strict ? this.portable.commitIntentPath(jiraKey, progress) : undefined;
+		const pending = intentPath && (await readCommitIntent(intentPath));
+		if (pending) {
+			await this.portable.ensureIdle(jiraKey, true);
+			if (progress.status === 'aborted' || pending.step !== stepId || pending.message !== step.commitMessage)
+				throw new Error(
+					`Checked commit intent refers to step ${pending.step}; restore its reviewed plan before retrying`
+				);
+			const sha = await completeCheckedCommit(this.deps.rootDir, progress.branch, pending, () =>
+				this.deps.gitService.commit(step.commitMessage)
+			);
+			return this.recordStepCommit(jiraKey, progress, plan, step, sha, [], [], intentPath);
+		}
 		if (step.status === 'committed') {
 			throw new AppError('STEP_ALREADY_COMMITTED', `Step ${stepId} is already committed.`);
 		}
@@ -767,27 +817,69 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			throw new AppError('DIFF_OUT_OF_SCOPE', `${guard.errors.join('; ')}${hint}`);
 		}
 
+		const git = progress.portable?.strict ? simpleGit(this.deps.rootDir) : undefined;
+		if (git) {
+			const staged = (await git.raw(['diff', '--cached', '--name-only', '--no-renames', '-z']))
+				.split('\0')
+				.filter(Boolean);
+			if (staged.some((file) => !changedFiles.includes(path.normalize(file))))
+				throw new Error('Strict commit found staged files outside the checked changes');
+		}
 		await this.deps.gitService.addFiles(changedFiles);
 
-		const sha = await this.deps.gitService.commit(step.commitMessage);
-		assertStepTransition(step.status, 'committed');
-		step.status = 'committed';
-		// Auto-update expectedFiles with actual committed files
-		step.expectedFiles = [...new Set([...step.expectedFiles, ...changedFiles])].sort();
-		await this.deps.taskStore.savePlan(jiraKey, plan);
+		const runCommit = () => this.deps.gitService.commit(step.commitMessage);
+		const sha = intentPath
+			? await completeCheckedCommit(
+					this.deps.rootDir,
+					progress.branch,
+					await recordCommitIntent(
+						intentPath,
+						this.deps.rootDir,
+						stepId,
+						step.commitMessage,
+						progress.commits.at(-1)?.sha ?? progress.portable!.baseSha
+					),
+					runCommit
+				)
+			: await runCommit();
+		return this.recordStepCommit(jiraKey, progress, plan, step, sha, changedFiles, guard.warnings, intentPath);
+	}
 
-		progress.completedSteps = [...new Set([...progress.completedSteps, stepId])].sort((a, b) => a - b);
-		progress.commits = [...progress.commits, { step: stepId, sha, message: step.commitMessage }];
-		progress.currentStep = stepId;
-		await this.deps.taskStore.saveProgress(jiraKey, progress);
-		await this.deps.taskStore.appendLog(jiraKey, `step-${stepId}.log`, `Committed step ${stepId} as ${sha}`);
-
+	private async recordStepCommit(
+		jiraKey: string,
+		progress: ProgressState,
+		plan: ExecutionPlan,
+		step: PlanStep,
+		sha: string,
+		changedFiles: string[],
+		warnings: string[],
+		intentPath?: string
+	): Promise<CommitStepResult> {
+		const stepId = step.id;
+		if (step.status !== 'committed') {
+			assertStepTransition(step.status, 'committed');
+			step.status = 'committed';
+			// Legacy plans collect actual paths. Strict plans retain the approved scope.
+			if (!progress.portable?.strict)
+				step.expectedFiles = [...new Set([...step.expectedFiles, ...changedFiles])].sort();
+			await this.deps.taskStore.savePlan(jiraKey, plan);
+		}
+		const recorded = progress.commits.find((item) => item.step === stepId);
+		if (recorded && recorded.sha !== sha) throw new Error('Step already records a different commit');
+		if (!recorded) {
+			progress.completedSteps = [...new Set([...progress.completedSteps, stepId])].sort((a, b) => a - b);
+			progress.commits = [...progress.commits, { step: stepId, sha, message: step.commitMessage }];
+			progress.currentStep = stepId;
+			await this.deps.taskStore.saveProgress(jiraKey, progress);
+			await this.deps.taskStore.appendLog(jiraKey, `step-${stepId}.log`, `Committed step ${stepId} as ${sha}`);
+		}
+		if (intentPath) await fs.remove(intentPath);
 		return {
 			jiraKey,
 			stepId,
 			sha,
 			message: step.commitMessage,
-			...(guard.warnings.length > 0 ? { warnings: guard.warnings } : {}),
+			...(warnings.length > 0 ? { warnings } : {}),
 		};
 	}
 
@@ -808,7 +900,11 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			await this.portable.requireActive(jiraKey, 'verify');
 		}
 		const verifying = updateTaskStatus(
-			progress.status === 'plan_approved' ? { ...progress, status: 'coding' } : progress,
+			progress.status === 'plan_approved'
+				? { ...progress, status: 'coding' }
+				: progress.portable?.strict && progress.status === 'pr_ready'
+					? updateTaskStatus(progress, 'coding')
+					: progress,
 			'verifying'
 		);
 		await this.deps.taskStore.saveProgress(jiraKey, verifying);
@@ -907,7 +1003,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const currentStepStatus = plan?.steps.find((step) => step.id === progress.currentStep)?.status;
 		const portableNext =
 			progress.portable &&
-			!['initialized', 'context_ready', 'planned', 'reviewing', 'aborted'].includes(progress.status)
+			!['initialized', 'context_ready', 'aborted'].includes(progress.status) &&
+			(progress.portable.strict || !['planned', 'reviewing'].includes(progress.status))
 				? await this.portable.nextAction(jiraKey)
 				: undefined;
 		const nextAction =
@@ -963,6 +1060,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			'STATE_CORRUPTED',
 			`Progress not found for ${jiraKey}`
 		);
+		if (progress.portable?.strict) await this.portable.ensureIdle(jiraKey);
 		const aborted = updateTaskStatus(progress, 'aborted');
 		await this.deps.taskStore.saveProgress(jiraKey, aborted);
 		const commitLine =
@@ -990,7 +1088,12 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			'PLAN_NOT_FOUND',
 			`Plan not found for ${jiraKey}`
 		);
-		if ((await this.deps.taskStore.loadProgress(jiraKey))?.portable) await this.portable.ensureIdle(jiraKey);
+		const progress = await this.deps.taskStore.loadProgress(jiraKey);
+		if (progress?.portable) await this.portable.ensureIdle(jiraKey);
+		if (progress?.portable?.strict) {
+			if (options?.fromDiff) throw new Error('Strict scope requires explicit files; --from-diff is disabled');
+			await this.deps.gitService.ensureCleanWorktree();
+		}
 		const step = plan.steps.find((item) => item.id === stepId);
 		if (!step) {
 			throw new AppError('STEP_NOT_FOUND', `Step ${stepId} not found for ${jiraKey}`);
@@ -1016,6 +1119,11 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			step.verifyCommands = verifyCommands;
 		}
 		await this.deps.taskStore.savePlan(jiraKey, plan);
+		if (progress?.portable?.strict) {
+			await this.savePlanReport(jiraKey, progress, plan);
+			if (progress.status !== 'planned')
+				await this.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(progress, 'planned'));
+		}
 		if (normalized.length > 0) {
 			await this.deps.taskStore.appendLog(
 				jiraKey,
@@ -1055,6 +1163,10 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			`Progress not found for ${jiraKey}`
 		);
 		if (progress.portable) await this.portable.ensureIdle(jiraKey);
+		if (progress.portable?.strict) {
+			if (options.fromDiff) throw new Error('Strict tasks require explicit files; --from-diff is disabled');
+			await this.deps.gitService.ensureCleanWorktree();
+		}
 		if (progress.status === 'aborted') {
 			throw new AppError('STATE_CORRUPTED', `Task ${jiraKey} is aborted.`);
 		}
@@ -1086,7 +1198,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			title: `${label}: ${body}`,
 			description:
 				options.description ??
-				(progress.lastError && type === 'fix' ? `Fix after failure: ${progress.lastError}` : `${label}: ${body}`),
+				(progress.lastError && type === 'fix'
+					? `Fix after failure: ${progress.lastError}`
+					: `${label}: ${body}`),
 			expectedFiles,
 			verifyCommands: this.deps.config.verify.stepCommands,
 			commitMessage,
@@ -1095,10 +1209,14 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		};
 		plan.steps = [...plan.steps, step];
 		await this.deps.taskStore.savePlan(jiraKey, plan);
-		await this.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', renderPlanMarkdown(plan));
+		await this.savePlanReport(jiraKey, progress, plan);
 
 		// Extending the scope changes the plan itself, so it goes back through plan review.
-		const reopened = updateTaskStatus(progress, options.replan ? 'planned' : 'plan_approved');
+		const replan = options.replan || Boolean(progress.portable?.strict);
+		const reopened =
+			progress.status === 'planned' && replan
+				? { ...progress }
+				: updateTaskStatus(progress, replan ? 'planned' : 'plan_approved');
 		reopened.currentStep = stepId;
 		reopened.codeReviewIteration = 0;
 		reopened.lastError = undefined;
@@ -1114,7 +1232,11 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			stepId,
 			commitMessage,
 			expectedFiles: step.expectedFiles,
-			nextAction: options.replan ? `vibe review ${jiraKey}` : `vibe code ${jiraKey} --step ${stepId}`,
+			nextAction: progress.portable?.strict
+				? `vibe brief ${jiraKey} --role plan-review`
+				: options.replan
+					? `vibe review ${jiraKey}`
+					: `vibe code ${jiraKey} --step ${stepId}`,
 		};
 	}
 
@@ -1130,9 +1252,14 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			'STATE_CORRUPTED',
 			`Progress not found for ${jiraKey}`
 		);
+		if (progress.portable?.strict)
+			throw new Error('Strict tasks delegate every change; use vibe fix and dispatch coding');
 		if (progress.portable) await this.portable.ensureIdle(jiraKey);
 		if (['initialized', 'context_ready', 'planned', 'reviewing', 'aborted'].includes(progress.status)) {
-			throw new AppError('PLAN_NOT_APPROVED', `Task ${jiraKey} is ${progress.status}; tweaks need an approved plan.`);
+			throw new AppError(
+				'PLAN_NOT_APPROVED',
+				`Task ${jiraKey} is ${progress.status}; tweaks need an approved plan.`
+			);
 		}
 		assertAllStepsCommitted(jiraKey, plan);
 		const body = commitBody(message, '');
@@ -1217,6 +1344,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			'STATE_CORRUPTED',
 			`Progress not found for ${jiraKey}`
 		);
+		if (progress.portable?.strict)
+			throw new Error('Strict tasks reject unmanaged commits; use Vibe to review and commit dispatched coding');
 		if (progress.portable) await this.portable.ensureIdle(jiraKey);
 		if (progress.status === 'aborted') throw new AppError('STATE_CORRUPTED', `Task ${jiraKey} is aborted.`);
 		assertAllStepsCommitted(jiraKey, plan);
@@ -1376,7 +1505,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 	async buildBrief(jiraKey: string, options: BriefOptions): Promise<BriefResult> {
 		if ((await this.deps.taskStore.loadProgress(jiraKey))?.portable)
 			return this.portable.buildBrief(jiraKey, options);
-		if (options.role === 'lead' || options.role === 'verify')
+		if (options.role === 'lead' || options.role === 'verify' || options.role === 'plan-review')
 			throw new AppError(
 				'CAPABILITY_UNAVAILABLE',
 				'Four-role briefs require a portable task started with --issue'
@@ -1459,6 +1588,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (!plan.steps.some((step) => step.id === stepId)) {
 			throw new AppError('STEP_NOT_FOUND', `Step ${stepId} not found for ${jiraKey}`);
 		}
+		if ((await this.deps.taskStore.loadProgress(jiraKey))?.portable?.strict)
+			await this.portable.requireActive(jiraKey, 'coding', stepId);
 		const body = text.trim();
 		if (body.length === 0) {
 			throw new AppError('STATE_CORRUPTED', 'Handoff text is empty.');

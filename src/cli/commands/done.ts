@@ -12,6 +12,7 @@ export function registerDoneCommand(program: Command, getApp: () => Promise<AppC
 		.description('Execute a plan step, and commit only after verification and code review pass')
 		.action(async (jiraKey: string, options: { step: number; dryRun?: boolean }) => {
 			const app = await getApp();
+			if (!options.dryRun) await app.orchestrator.requireLegacyCodeReview(jiraKey);
 			const codeResult = await app.orchestrator.executeStep(jiraKey, options.step, {
 				dryRun: options.dryRun,
 			});

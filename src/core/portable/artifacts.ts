@@ -1,5 +1,5 @@
 import fs from 'fs-extra';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import type { ExecutionPlan, ProgressState } from '../shared/types.js';
@@ -18,6 +18,8 @@ export async function snapshot(root: string, progress: ProgressState, plan: Exec
 	const branch = (await git.branchLocal()).current;
 	if (branch !== progress.branch) throw new Error(`Expected branch ${progress.branch}, got ${branch}`);
 	const headSha = await git.revparse(['HEAD']);
+	if (progress.portable?.strict && headSha !== (progress.commits.at(-1)?.sha ?? progress.portable.baseSha))
+		throw new Error('Strict workflow detected an unmanaged HEAD; restore the last Vibe commit using the host');
 	const status = await git.status();
 	const changes = await git.raw(['diff', 'HEAD', '--binary']);
 	const untracked = await Promise.all(
@@ -28,8 +30,10 @@ export async function snapshot(root: string, progress: ProgressState, plan: Exec
 		clean: status.isClean(),
 		worktreeHash: hash(JSON.stringify([changes, untracked, status.files])),
 		planHash: hash(
-			JSON.stringify(plan.steps.map(({ status: _status, ...step }) => step)) +
-				JSON.stringify(plan.decisions ?? [])
+			progress.portable?.strict
+				? JSON.stringify({ ...plan, steps: plan.steps.map(({ status: _status, ...step }) => step) })
+				: JSON.stringify(plan.steps.map(({ status: _status, ...step }) => step)) +
+						JSON.stringify(plan.decisions ?? [])
 		),
 	};
 }
@@ -40,10 +44,24 @@ export function sameSnapshot(a: Snapshot, b: Snapshot) {
 }
 
 export async function retainFile(source: string, target: string) {
-	const data = await fs.readFile(source);
+	await retainBytes(await fs.readFile(source), target);
+}
+
+export async function retainBytes(data: Buffer, target: string) {
+	await fs.ensureDir(path.dirname(target));
 	if (await fs.pathExists(target)) {
-		if (hash(await fs.readFile(target)) !== hash(data)) throw new Error('Previously retained artifact differs');
+		if (!(await fs.readFile(target)).equals(data)) throw new Error('Previously retained artifact differs');
 		return;
 	}
-	await fs.writeFile(target, data, { flag: 'wx' });
+	const temporary = `${target}.${randomUUID()}.tmp`;
+	await fs.writeFile(temporary, data, { flag: 'wx' });
+	try {
+		await fs.link(temporary, target);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+		if (!(await fs.readFile(target)).equals(data))
+			throw new Error('Previously retained artifact differs', { cause: error });
+	} finally {
+		await fs.remove(temporary);
+	}
 }

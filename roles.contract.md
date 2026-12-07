@@ -6,6 +6,8 @@ This document is the source of truth for the portable role responsibilities and 
 
 The contract binds to no agent product and needs no runtime configuration. Any host that offers the capabilities in [Host requirements](#host-requirements) can run it; product tool names, model names and effort levels are the host's own business and never appear in vibe state.
 
+The following portable defaults apply unless the task opts into [strict mode](#strict-mode).
+
 ## Invariants
 
 - The host's main session is lead. Only lead asks the user questions and commits. Coding never performs the independent branch review.
@@ -30,7 +32,7 @@ roles:
       handoff: ['@coding', '@branch-review', '@verify', user]
       forbidden: [feature-code-edits-beyond-tweak, self-review, bypassing-gates, automatic-remote-PR-publication]
     - role: coding
-      responsibility: Implement exactly one approved step and run its simple checks.
+      responsibility: Implement exactly one approved step and run lightweight checks on that change.
       brief: coding brief; step contains the approved scope and checks; reportPath is the result destination.
       outputs: [step, changedFiles, checks, verdict, handoffPath, reportPath, openQuestions]
       gates: [plan-approval, step-scope, step-check]
@@ -45,7 +47,7 @@ roles:
       handoff: ['@lead']
       forbidden: [asking-user-directly, code-edits, commit, reusing-coding-session]
     - role: verify
-      responsibility: Run task verification and identify required checks that were omitted.
+      responsibility: Run final task verification, including browser and visual acceptance when applicable, and report omitted or blocked checks.
       brief: verify brief; step is null; commands specify task verification; reportPath is the result destination.
       outputs: [headSha, commands, missingCommands, verdict, reportPath, openQuestions]
       gates: [all-steps-committed, current-branch-review-pass, current-code-version, required-commands-pass]
@@ -124,3 +126,51 @@ Portable tasks implement the following CLI checks and retain per-attempt artifac
 - Preserve CLI scope/state safeguards and lessons approval behavior. Keep `vibe pr` as local draft generation unless separately authorized and implemented.
 
 M0 delivered the contract and schemas. M1 now includes opt-in double-format briefs, retrieved-input import, registered host dispatch, results and current-code gates. The full M1 milestone is not accepted until a run in a real agent host on a real Jira task produces a trace. RAG retrieval remains a later milestone.
+
+## Strict mode
+
+Strict mode is opt-in for new portable tasks. Start with `--strict --host-enforced --host-public-key /absolute/host-public.pem` in addition to the regular `--issue` and `--lead-session` arguments. Add `--skill /absolute/SKILL.md` for each applicable skill file or reference that should be retained as part of the task. Existing tasks use their recorded workflow mode.
+
+### Roles and gates
+
+- Lead coordinates dispatch, records user decisions and uses Vibe to submit checked changes. Coding owns every repository edit, including one-line fixes, migration specifications and design-gap TODOs. Use `vibe fix` for a repair inside scope and `vibe extend` for a scope change. Both reopen the plan review gate. Strict tasks disable the lead's `vibe tweak` and out-of-band `vibe sync` shortcuts.
+- The same independent reviewer handles `plan-review`, `branch-review`, and all review rounds for the task. Each round gets a new brief and attempt. `vibe review` provides a local diagnostic. A passing independent plan-review result is required before coding begins. Verification remains a separate role and requires a current passing branch review.
+- Resume the reviewer's registered session with each new brief. On a lost session, confirm the worker has stopped and cancel any active attempt with `vibe dispatch-cancel KEY --stopped --reason "<reason>"`. Record the replacement through `vibe reviewer-replace KEY --session ID --reason "<reason>" --stopped` and give the new reviewer the current brief and prior findings. Keep coding, review and verify sessions separate.
+
+### Coding assignments
+
+A small change can use one approved step and one coding worker. For larger work, split the plan at deliverable, file scope, or dependency boundaries. For example, a migration can assign one worker to shared infrastructure, another to business behavior, and another to integration when it has its own deliverable. Record each step's expected files, lightweight checks, and handoff. Place prerequisite steps before the work that uses them.
+
+Give each approved step one primary coding worker. Dispatch steps sequentially in the shared worktree, and accept and commit the checked change before dispatching the next step. Use a separate coding session for each step. A worker can resume its own step for a retry. Keep the same independent reviewer across both review loops regardless of how many coding workers are assigned.
+
+### Handoff and local files
+
+Send the latest brief path and changed inputs on each new round. For workflow instructions and project rules, workers use the applicable retained sources referenced in the brief. Built-in and `--skill` documents are captured at start. The CLI hashes project rules when building a brief, so workers can reuse previously read content and open only new or changed snapshots. A fresh worker can recover the same inputs and prior review evidence from the task directory.
+
+Archived plans, diagnostics, and content-addressed snapshots live in `history/<runId>/plans/`, `history/<runId>/plan-checks/`, and `history/<runId>/sources/`. Use `plan.md`, `reports/plan-check.md`, and `reports/review.md` to find the latest versions. Attempt directories under `attempts/<attemptId>/` retain the briefs, dispatches, accepted reports and receipts, signed results, and any cancellation records.
+
+In plan review, check design coverage by interaction state and record any gaps. Plan findings have an `id`, `problem` and `suggestedChange`. Branch findings use the same stable ID with the file and step details above. Use `resolvedFindingIds` to reconcile prior findings against the current plan or diff before passing the review. Use `deviations` entries with `id`, `expected`, `observed` and `disposition` for design or implementation deviations. Each entry can also include `source` and `evidence`. When browser acceptance is blocked, leave the specific affected checks and blocker visible in the verification record.
+
+Use targeted lint, type checking, or other simple existing checks for coding attempts. Plan and branch review can inspect design evidence, source, and diffs. Browser and visual acceptance, including UI smoke checks and applicable screenshots, run only in final verification after branch review. Record the evidence and any blocked checks in the verification report.
+
+### Host enforcement and signing
+
+The host must enforce distinct worker identities and give repository write access only to coding, with checked commits mediated by Vibe. It must also control the Ed25519 private key and protect the workflow's state and commit entry points from direct agent mutation. The declaration `--host-enforced` records the caller's assertion about these capabilities. It does not grant or validate operating system permissions. A shared unrestricted shell is unsuitable for strict mode. If the host lacks these capabilities, report the blocker before starting the task.
+
+Provision the trusted public key and state root through the host. Keep raw Git write access, alternate state roots, cleanup and adoption, and legacy-mode entry into the same managed checkout under administrative control. Give agents only the commands and paths their roles need, including a way for workers to submit results to the host for signing. Host administration can recover a run without granting agents the ability to change its trust or permissions.
+
+After authenticating the worker and matching the result to its registered attempt, the trusted host signs the exact result file bytes. This is a host-side operation. Keep the private key outside all worker and lead environments.
+
+```bash
+node --input-type=module - /protected/host-private.pem /absolute/result.json /absolute/result.sig <<'NODE'
+import { sign } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const [privateKeyPath, resultPath, signaturePath] = process.argv.slice(2);
+const privateKey = readFileSync(privateKeyPath);
+const result = readFileSync(resultPath);
+writeFileSync(signaturePath, sign(null, result, privateKey), { flag: 'wx' });
+NODE
+```
+
+Import the signed result with `vibe result KEY --from /absolute/result.json --signature /absolute/result.sig`. The CLI validates the signature against the configured public key and checks the attempt metadata and current snapshot. Host signing alone supplies proof of approval by the configured key. The host remains responsible for authenticating the actual worker and enforcing its role's permissions.

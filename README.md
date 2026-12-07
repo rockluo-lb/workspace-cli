@@ -88,6 +88,28 @@ Portable tasks require agent-authored plans, emit JSON and Markdown briefs for l
 
 Material retrieved after start, such as a design delivered mid-task, is added with `vibe context KEY --add-material /absolute/material.json`.
 
+Keep per-step checks lightweight, such as lint on changed files or targeted type checking. When browser or visual acceptance applies, run it in final verification after branch review. Retain screenshots when needed and record checks that were blocked.
+
 `vibe resume` reports the next missing gate. Stop a lost native worker before `vibe dispatch-cancel KEY --stopped`. No automatic cleanup removes unfinished code. The original commands without `start --issue` remain the legacy workflow: legacy briefs are Markdown-only, synthetic providers remain possible, and portable review gates do not apply. Legacy runs do not count toward M1 acceptance.
 
 Validation uses the existing suite plus a portable lifecycle integration case. Live Jira and native sub-agent acceptance remains pending until a real task and target repository are supplied.
+
+### Strict portable workflow
+
+Use strict mode after configuring a host that can enforce separate worker identities, protect workflow state, and grant repository write access only to coding workers. The host holds an Ed25519 signing key outside agent access and signs results only after authenticating the worker and its assigned attempt. `--host-enforced` declares that this external setup is in place. The default shared Codex shell cannot provide these guarantees on its own. Give Vibe the host-provisioned public key at start.
+
+```bash
+vibe start PROJ-123 --strict --issue /absolute/issue.json \
+  --lead-session <main-session-id> --host-enforced --host-public-key /absolute/host-public.pem \
+  --skill /absolute/migration/SKILL.md
+vibe context PROJ-123
+vibe plan PROJ-123 --from /absolute/plan.json
+vibe review PROJ-123
+vibe brief PROJ-123 --role plan-review
+```
+
+`--skill` is optional and repeatable. Include the applicable skill files and any required reference files that workers should receive as retained sources. `vibe review` runs local plan checks. Coding is gated on the independent `plan-review` worker result.
+
+Register the reviewer with `vibe dispatch` as usual. Once the host signs the exact bytes of the worker's result JSON, import it with `vibe result PROJ-123 --from /absolute/result.json --signature /absolute/result.sig`. Reuse that reviewer session for later plan reviews and all rounds of `branch-review`. Register separate workers for coding and verification. If the reviewer is gone, stop it before recording a replacement with `vibe reviewer-replace PROJ-123 --session <new-reviewer-id> --reason "<reason>" --stopped`.
+
+All repository changes, including design-gap TODOs, go through coding dispatch. Use `vibe fix` to queue a follow-up within scope and `vibe extend` for a scope change. In strict mode, both reopen plan review for the new revision. The task directory retains versioned plans, review results, deviations, and checks. See the [strict mode contract](roles.contract.md#strict-mode) for artifact paths, result fields, and host requirements.

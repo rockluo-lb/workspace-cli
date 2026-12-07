@@ -1,6 +1,5 @@
 import fs from 'fs-extra';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { briefSchema, CONTRACT_VERSION, type ContextSource, type RoleBrief } from '../contracts/brief-schema.js';
 import { approvedForBrief, latestHandoffByStep, loadLessons } from '../memory/lessons.js';
 import { loadProjectRules } from '../repo/project-rules.js';
@@ -8,14 +7,7 @@ import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
 import type { BriefOptions, ExecutionPlan, JiraIssueContext, ProgressState } from '../shared/types.js';
 import { hash, type Snapshot } from './artifacts.js';
 
-export async function portableContractText() {
-	const here = path.dirname(fileURLToPath(import.meta.url));
-	for (const relative of ['../../../roles.contract.md', '../../../../roles.contract.md']) {
-		const file = path.resolve(here, relative);
-		if (await fs.pathExists(file)) return fs.readFile(file, 'utf8');
-	}
-	throw new Error('roles.contract.md is missing from this installation');
-}
+import { packagedText, sharedSource } from './strict.js';
 
 export async function assembleBrief(input: {
 	root: string;
@@ -29,18 +21,29 @@ export async function assembleBrief(input: {
 	snapshot: Snapshot;
 	commands: string[];
 	reviewBaseSha?: string;
+	strict?: NonNullable<RoleBrief['strict']> & { history: string };
+	planPath?: string;
+	checkReportPath?: string;
 }): Promise<RoleBrief> {
 	const { root, taskDir, attemptDir, progress, plan, issue, options } = input;
 	const portable = progress.portable!;
 	const sources: ContextSource[] = [];
 	async function source(kind: ContextSource['kind'], reference: string, content: string) {
 		const id = `source-${sources.length + 1}`;
-		const snapshotPath = path.join(attemptDir, `${id}.txt`);
-		await fs.writeFile(snapshotPath, content, { flag: 'wx' });
-		sources.push({ id, kind, reference, snapshotPath, contentHash: hash(content) });
+		const snapshot = input.strict
+			? await sharedSource(input.strict.history, reference, content)
+			: { reference, snapshotPath: path.join(attemptDir, `${id}.txt`), contentHash: hash(content) };
+		if (!input.strict) await fs.writeFile(snapshot.snapshotPath, content, { flag: 'wx' });
+		sources.push({ id, kind, ...snapshot });
 		return id;
 	}
-	await source('rule', 'roles.contract.md', await portableContractText());
+	if (portable.strict) {
+		for (const skill of portable.strict.skills) {
+			sources.push({ id: `source-${sources.length + 1}`, kind: 'rule', ...skill });
+		}
+	} else {
+		await source('rule', 'roles.contract.md', await packagedText('roles.contract.md'));
+	}
 	await source('issue', issue.key, await fs.readFile(path.join(taskDir, 'issue-import.json'), 'utf8'));
 	const context = await fs.readFile(path.join(taskDir, 'reports/context.md'), 'utf8');
 	await source('issue', `${issue.key} context`, context);
@@ -51,17 +54,22 @@ export async function assembleBrief(input: {
 			? (selectedStep?.expectedFiles ?? [])
 			: plan.steps.flatMap((step) => step.expectedFiles);
 	const projectRules = await loadProjectRules(root, files);
-	const rules = [];
+	const rules =
+		portable.strict?.skills.map((_, index) => ({
+			sourceId: sources[index]!.id,
+			required: true,
+			content: undefined as string | undefined,
+		})) ?? [];
 	if (projectRules.agentsMd)
 		rules.push({
 			sourceId: await source('rule', 'AGENTS.md', projectRules.agentsMd),
-			content: projectRules.agentsMd,
+			content: input.strict ? undefined : projectRules.agentsMd,
 			required: true,
 		});
 	for (const rule of [...projectRules.applied, ...projectRules.onDemand]) {
 		rules.push({
 			sourceId: await source('rule', rule.file, rule.content),
-			content: rule.content,
+			content: input.strict ? undefined : rule.content,
 			required: projectRules.applied.includes(rule),
 		});
 	}
@@ -91,6 +99,15 @@ export async function assembleBrief(input: {
 			summary: entry.text,
 		});
 	}
+	const previousReviewSource = input.strict?.previousReviewPath
+		? await source('handoff', 'Prior review receipt', await fs.readFile(input.strict.previousReviewPath, 'utf8'))
+		: undefined;
+	const planSource = input.planPath
+		? await source('decision', 'Current plan revision', await fs.readFile(input.planPath, 'utf8'))
+		: undefined;
+	const checkSource = input.checkReportPath
+		? await source('decision', 'Plan diagnostic checks', await fs.readFile(input.checkReportPath, 'utf8'))
+		: undefined;
 	const base = {
 		contractVersion: CONTRACT_VERSION,
 		briefVersion: CONTRACT_VERSION,
@@ -110,6 +127,15 @@ export async function assembleBrief(input: {
 		handoff,
 		contextSources: sources,
 	};
+	const strict = input.strict && {
+		contextVersion: input.strict.contextVersion,
+		issueVersion: input.strict.issueVersion,
+		reviewerSessionId: input.strict.reviewerSessionId,
+		previousReviewAttemptId: input.strict.previousReviewAttemptId,
+		previousReviewPath: input.strict.previousReviewPath
+			? sources.find((item) => item.id === previousReviewSource)?.snapshotPath
+			: undefined,
+	};
 	const steps = plan.steps.map(({ status: _status, rationale: _rationale, origin: _origin, ...step }) => step);
 	const extra =
 		options.role === 'coding'
@@ -118,10 +144,17 @@ export async function assembleBrief(input: {
 				? { step: null, commands: input.commands }
 				: options.role === 'branch-review'
 					? { step: null, steps, reviewBaseSha: input.reviewBaseSha ?? portable.baseSha }
-					: { step: null, steps };
-	return briefSchema.parse({ ...base, role: options.role, ...extra });
+					: options.role === 'plan-review'
+						? {
+								step: null,
+								steps,
+								planPath: sources.find((item) => item.id === planSource)?.snapshotPath,
+								checkReportPath: sources.find((item) => item.id === checkSource)?.snapshotPath,
+							}
+						: { step: null, steps };
+	return briefSchema.parse({ ...base, strict, role: options.role, ...extra });
 }
 
 export function renderPortableBrief(brief: RoleBrief): string {
-	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\nRead the role contract snapshot in contextSources first. Use only this brief and its referenced materials. Return open questions to lead. Write the report to ${brief.reportPath}; return role-result JSON separately.\n\n## Acceptance criteria\n${brief.acceptanceCriteria.map((item) => `- ${item}`).join('\n')}\n\n## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
+	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${brief.strict ? 'Read the required rule and skill snapshots the first time their content hashes appear. Reuse unchanged snapshots in later rounds. Read the prior review receipt when present and explicitly close or carry forward its findings.' : 'Read the role contract snapshot in contextSources first.'} Use this brief and its referenced materials. Return open questions to lead. Write the report to ${brief.reportPath}; return role-result JSON separately.\n\n## Acceptance criteria\n${brief.acceptanceCriteria.map((item) => `- ${item}`).join('\n')}\n\n## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
 }

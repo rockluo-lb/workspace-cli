@@ -300,8 +300,13 @@ export interface StatusChange {
 	at: string;
 }
 
+export interface StrictWorkflow {
+	hostPublicKey: string;
+	skills: Array<{ reference: string; snapshotPath: string; contentHash: string }>;
+}
+
 export interface ProgressState {
-	portable?: { runId: string; baseSha: string; leadSessionId: string };
+	portable?: { runId: string; baseSha: string; leadSessionId: string; strict?: StrictWorkflow };
 	/** Every task status change with its time, for phase-level elapsed time. */
 	statusHistory?: StatusChange[];
 	productivity?: ProductivityState;
@@ -376,6 +381,10 @@ export interface StartTaskResult {
 }
 
 export interface StartTaskOptions {
+	strict?: boolean;
+	hostEnforced?: boolean;
+	hostPublicKey?: string;
+	skillFiles?: string[];
 	issueFile?: string;
 	leadSessionId?: string;
 	sourceRoot?: string;
@@ -396,7 +405,7 @@ export interface ScopeStepResult {
 	verifyCommands: string[];
 }
 
-export type BriefRole = 'lead' | 'coding' | 'branch-review' | 'verify';
+export type BriefRole = 'lead' | 'coding' | 'plan-review' | 'branch-review' | 'verify';
 
 export interface BriefOptions {
 	role: BriefRole;
@@ -405,6 +414,7 @@ export interface BriefOptions {
 }
 
 export interface BriefResult {
+	reviewerSessionId?: string;
 	jsonPath?: string;
 	attemptId?: string;
 	briefHash?: string;
