@@ -8,15 +8,7 @@ const planDraftSchema = z.object({
 	summary: z.string().optional(),
 	assumptions: z.array(z.string()).optional(),
 	risks: z.array(z.string()).optional(),
-	decisions: z
-		.array(
-			z.object({
-				question: z.string().min(1),
-				answer: z.string().min(1),
-				source: z.enum(['user', 'lead']).optional(),
-			})
-		)
-		.optional(),
+	decisions: z.array(z.object({ question: z.string().min(1), answer: z.string().min(1) })).optional(),
 	steps: z
 		.array(
 			z.object({
