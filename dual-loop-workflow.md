@@ -1,187 +1,74 @@
 ---
 name: dual-loop-workflow
 description: >-
-  Enforces a dual-loop development workflow: plan→review→plan until uncertainty
-  is low, then code→code-review→code until over-engineering risk is low, before
-  commit. Use when implementing features, refactoring, writing multi-step plans,
-  reviewing your own diffs, or when the user mentions plan review, code review
-  loop, YAGNI, uncertainty, or dual-loop workflow.
+    Run two review loops for a multi-step change: review the plan before coding,
+    then independently review the committed branch and re-review fixes before
+    task verification. Use when asked to apply or explain Vibe's dual-loop
+    workflow, plan review, or the branch review and repair cycle.
 ---
 
 # Dual-Loop Workflow
 
-Two loops. No CLI. No plugins. Agent self-enforces both before writing code and before committing.
+Review the plan before coding. Implement, check, and commit each step. Review the committed branch after all steps are complete, then verify the task and prepare a local PR draft.
 
-```
-gather context → ┌──────────────────────────┐ → per step: ┌─────────────────────────────┐ → verify → stop
-                 │ plan → review → plan     │              │ code → code-review → code  │
-                 └──────────────────────────┘              │ → commit only when passed  │
-                    until uncertainty is low               └─────────────────────────────┘
-                                                              until risk is low
-```
+For Vibe CLI tasks, start with [the main guide](skill.md). When applying this workflow without the CLI, use the same sequence and record the evidence manually. If no independent reviewer is available, record the outstanding review and resume when one is available.
 
-| Loop | When | Purpose |
-|------|------|---------|
-| **plan → review → plan** | Before any implementation | Prevention: drive down uncertainty / divergence |
-| **code → code-review → code** | After writing a step, before commit | Detection: catch over-engineering on the real diff |
-
-**Hard rules**
-
-1. Do not implement until the plan is approved.
-2. Do not commit until the step's code review is passed.
-3. On divergence or uncertainty: pause and ask the user; do not guess.
-4. After all work: do not auto-push or auto-create PRs; wait for explicit user approval.
-
----
-
-## Phase 0: Context (lightweight)
-
-Before planning, skim what exists:
-
-- Task goal / acceptance criteria
-- Relevant existing files and patterns
-- Project conventions if present: `.cursor/rules`, `AGENTS.md`, eslint/prettier/biome, `tsconfig` (strict), package scripts
-
-Project conventions always beat generic advice.
-
----
-
-## Loop 1: plan → review → plan
-
-### 1. Write the plan
-
-Produce a short step-by-step plan (usually 3–7 steps). Each step includes:
-
-- title + description
-- expected files
-- how to verify
-- commit message intent
-
-Also list **assumptions** and **risks**.
-
-### 2. Self-review the plan
-
-Score uncertainty yourself. Treat any open item as a blocker.
-
-**Open-question categories**
-
-| Category | Ask when… |
-|----------|-----------|
-| `divergence` | Multi-target differences, conflicting requirements, missing acceptance criteria, named risks |
-| `scope` | Empty/TBD expected files, vague step wording, unclear file boundaries |
-| `design` | Assumptions that may be false; design choices that change the plan |
-| `verification` | No clear way to verify a step |
-| `context` | Incomplete repo understanding; UI work with no design reference |
-
-**Approval rule:** approve only when open questions are empty or trivial. If not approved → ask the user, fold answers into a revised plan, review again. Cap at ~3 review rounds; then ask the user whether to proceed with remaining risks called out explicitly.
-
-### 3. Output a plan-review verdict
-
-```markdown
-## Plan Review
-- Iteration: N
-- Approved: yes | no
-
-### Open Questions
-- [category] question…
-
-### Next
-- if no: ask user → revise plan → re-review
-- if yes: begin step 1
+```mermaid
+flowchart TD
+    context["Gather task and project context"] --> plan["Draft or revise the plan"]
+    plan --> planReview{"Plan approved?"}
+    planReview -->|"Clarify and revise"| plan
+    planReview -->|"Approved"| step["Implement, check, and commit each step"]
+    step -->|"All steps committed"| branchReview{"Independent branch review passes?"}
+    branchReview -->|"Must-fix findings"| repair["Add a repair step"]
+    repair --> step
+    branchReview -->|"Pass"| verify{"Task verification passes?"}
+    verify -->|"Code change needed"| verifyRepair["Implement, check, and commit a verification fix"]
+    verifyRepair --> verify
+    verify -->|"Pass"| draft["Prepare a local PR draft"]
 ```
 
-Do not start coding while `Approved: no`.
+## Prepare the context
 
----
+Collect the task goal, acceptance criteria, relevant existing code, and project rules. Record unresolved differences between requirements, designs, or target environments so they can be addressed in plan review. In Vibe, use `vibe start` and `vibe context`.
 
-## Loop 2: code → code-review → code
+## Loop 1 · Plan, review, revise
 
-Run once per plan step.
+1. Draft the smallest set of steps that can be checked and committed individually. Give each step a goal, an expected file scope, verification commands, and a commit intent. Record assumptions, risks, and decisions.
+2. Review for unclear requirements, missing evidence, conflicts across environments, broad file scope, and gaps in verification. In Vibe, run `vibe plan` and `vibe review`.
+3. Resolve material questions with the user, record the decisions in the plan, and review again. Begin coding after plan review approves the plan. If Vibe force-approves at its iteration limit, follow the review report and confirm the remaining questions with the user before coding.
 
-### 1. Code the step
+## Implement, check, and commit each step
 
-- Stay inside the step's expected file scope
-- Prefer editing existing files over creating new ones
-- One step at a time
+1. Give the Coding Agent the approved step, relevant rules, expected files, and check commands. In Vibe, generate the input with `vibe brief KEY --role coding --step N`.
+2. Implement only that step. Run the step checks and fix failures until they pass. In Vibe, use `vibe code KEY --step N` and record the handoff with `vibe handoff KEY --step N --text "…"`.
+3. The Lead validates the result and commits only the checked step. In Vibe, run `vibe commit KEY --step N` after the step check passes. Repeat for the remaining steps.
 
-### 2. Self-review the diff (before commit)
+Step checks cover the current change. Independent code review takes place in the next phase. If the task needs a broader scope, return to planning and confirm the revised scope before implementing it.
 
-Inspect the actual change set. Prefer `git diff` / changed-file list.
+## Loop 2 · Branch review, repair, re-review
 
-**Finding categories (fix over-engineering first)**
+After all steps are committed, give an independent reviewer the task, the plan, the applicable project rules, and the committed diff range. In Vibe, generate the brief with `vibe brief KEY --role branch-review`. The reviewer reports findings and leaves repairs to the implementation phase.
 
-| Category | Fail when… |
-|----------|------------|
-| `over-engineering` | Speculative interfaces/factories/managers/wrappers/base classes for one use case; unused extension points; many pure-new files for a small need |
-| `complexity` | Diff much larger than the step needs; single file doing too many jobs |
-| `dependency` | New dependency without proving existing ones cannot do the job |
-| `convention` | Ignores project rules/lint/tsconfig; large source change with no tests when the project has a test setup |
-| `scope` | Files outside the step's expected scope |
+Review the actual diff for:
 
-**YAGNI checklist (must all pass)**
+- **Correctness and integration.** Check acceptance criteria, edge cases, and interactions across steps.
+- **Scope and conventions.** Check that changes belong to the approved task and follow project rules.
+- **Complexity and dependencies.** Flag speculative abstractions, unused extension points, disproportionate rewrites, and dependencies that existing code can cover.
 
-- [ ] No speculative abstraction
-- [ ] No unused extension points / config / hooks
-- [ ] Minimal diff; prefer modify/delete over add
-- [ ] No unjustified new dependency
-- [ ] Only files needed for this step
+For each must-fix finding, record the file, related step, problem, and suggested change. Use `vibe fix` for repairs within the approved scope. Implement, check, and commit the repair, then re-review. Use the branch diff range in the review brief, from the parent of the first task step commit to the current HEAD.
 
-**External standards (optional, no plugin required):** if you can look up current library docs or design patterns, do so — then apply only what simplifies this task and does not conflict with project conventions. Never add a pattern just because it is modern.
+## Verify and prepare the PR draft
 
-**Approval rule:** pass only when findings are empty or trivial. If not passed → fix (over-engineering first) → re-review. Cap at ~3 rounds; then ask the user before committing with residual risk stated.
+Run the project's configured checks and record what ran, what failed, and what was skipped. In Vibe, dispatch a Verify Agent after the branch reviewer reports that no must-fix findings remain. The Verify Agent runs `vibe verify KEY` and reports missing project checks to the Lead. When a verification failure requires a code change, use `vibe fix` to add a repair step, implement, check, and commit it, then rerun verification.
 
-### 3. Output a code-review verdict
-
-```markdown
-## Code Review — Step N
-- Iteration: N
-- Passed: yes | no
-
-### Findings
-- [category] message (file if any)
-
-### Next
-- if no: fix → re-review
-- if yes: commit this step only
-```
-
-Do not commit while `Passed: no`.
-
-### 4. Commit the step
-
-Commit only that step's changes. Then move to the next step and repeat Loop 2.
-
----
-
-## After all steps
-
-1. Run the project's normal verification (lint / typecheck / tests) if available.
-2. Summarize what changed.
-3. **Stop.** Do not push or open a PR unless the user explicitly asks.
-
----
+After verification passes, summarize the change and its verification evidence. In Vibe, `vibe pr KEY` generates the local draft. Publishing a branch or remote PR requires explicit user authorization. Use `vibe resume KEY` when resuming an interrupted Vibe task.
 
 ## Progress checklist
 
-Copy and update as you go:
-
-```
-- [ ] Context gathered
-- [ ] Plan drafted
-- [ ] Plan review approved (Loop 1 done)
-- [ ] Step 1 coded → code-reviewed → committed
-- [ ] Step 2 coded → code-reviewed → committed
-- [ ] …
-- [ ] Verification run
-- [ ] Waiting for user before push/PR
-```
-
----
-
-## Anti-patterns
-
-- Skipping either loop "to save time"
-- Guessing through ambiguous requirements
-- Introducing abstractions for a hypothetical second use case
-- Expanding scope mid-step without re-planning
-- Auto push / auto PR after finishing
+- [ ] Task context and project rules gathered
+- [ ] Plan reviewed and material questions resolved
+- [ ] Every step checked and committed
+- [ ] Independent branch review passed for the current code
+- [ ] Task verification passed and coverage recorded
+- [ ] Local PR draft prepared
