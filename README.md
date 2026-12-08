@@ -45,6 +45,34 @@ Each task can carry the data the engineering AI framework asks for: the engineer
 
 Each new portable run retains the selected workflow, team, and skill texts and hashes under `history/<runId>/` in its task directory. Briefs include the skills for the assigned role and step. The design-coverage skill is for review, and the final-verification skill is for verify. Existing runs can continue from their earlier state and snapshots. The definitions describe role instructions and skill assignment. The TypeScript workflow still enforces transitions, authorization, and evidence checks.
 
+The [role cards](definitions/teams/delivery/roles.contract.md#role-cards) are part of the retained team contract. For frontend tasks, select any applicable specialty guidance:
+
+- [Frontend design system](definitions/skills/frontend-design-system/SKILL.md) covers shared component APIs, tokens, and state ownership.
+- [Accessibility](definitions/skills/accessibility/SKILL.md) covers semantics, keyboard interaction, focus, and state feedback.
+- [UI test strategy](definitions/skills/ui-test-strategy/SKILL.md) maps interaction states to checks and acceptance evidence.
+
+Append `--skill /absolute/path/to/definitions/skills/frontend-design-system/SKILL.md` to `vibe start --strict` to share that file across the task. Repeat `--skill` for additional files. In strict mode, use `--verify-skill` for a file needed exclusively in final verification. A project skill profile can assign repository-local skill files to specific roles in any portable run.
+
+### Project skills
+
+Add an optional `vibe.skills.json` at the target repository root to give specific roles project instructions and the files those instructions reference. For example, assign browser acceptance instructions and assets to final verification:
+
+```json
+{
+	"skills": [
+		{
+			"path": "skills/browser-acceptance/SKILL.md",
+			"roles": ["verify"],
+			"references": ["references/checklist.md", "assets/expected-page.png"]
+		}
+	]
+}
+```
+
+Use `lead`, `coding`, `plan-review`, `branch-review`, or `verify` for roles. The skill path is relative to the repository root. Each optional reference is relative to the skill's directory and must stay in the target repository, including after symlink resolution. Declare only the individual files the skill needs. The CLI reads the profile when starting a portable run, retains exact file bytes and hashes, and preserves relative links between each skill and its declared files. Matching briefs list the archived paths. Changes to the profile or its files take effect on the next run.
+
+Keep a project skill in one entry with all its applicable roles. If a file is selected by the profile, leave it out of `--skill` and `--verify-skill`. Configuring browser skills for `verify` keeps those instructions in the final verification brief.
+
 ## Portable team workflow (M1 implementation)
 
 [The Delivery team contract](definitions/teams/delivery/roles.contract.md) defines the versioned four-role contract and the host dispatch protocol. It binds to no agent product and needs no runtime setting: any host that can create a clean-context worker, report its ID, message it, wait for it and stop it can run it. Dispatch is host-mediated: `vibe dispatch` registers a worker the host created; it does not launch an agent process.
@@ -120,3 +148,9 @@ vibe brief PROJ-123 --role plan-review
 Register the reviewer with `vibe dispatch` as usual. Once the host signs the exact bytes of the worker's result JSON, import it with `vibe result PROJ-123 --from /absolute/result.json --signature /absolute/result.sig`. Reuse that reviewer session for later plan reviews and all rounds of `branch-review`. Register separate workers for coding and verification. If the reviewer is gone, stop it before recording a replacement with `vibe reviewer-replace PROJ-123 --session <new-reviewer-id> --reason "<reason>" --stopped`.
 
 All repository changes, including design-gap TODOs, go through coding dispatch. Use `vibe fix` to queue a follow-up within scope and `vibe extend` for a scope change. In strict mode, both reopen plan review for the new revision. The task directory retains versioned plans, review results, deviations, and checks. See the [strict mode contract](definitions/teams/delivery/roles.contract.md#strict-mode) for artifact paths, result fields, and host requirements.
+
+#### Acceptance trace for new strict runs
+
+Run `vibe context KEY` to get stable acceptance IDs for the imported Jira criteria. In the plan JSON, set `acceptanceIds` on the steps that own each criterion. A criterion may span multiple steps. Foundation steps may have no IDs. For a repair, use `vibe fix KEY --acceptance <id>` alongside the step's message and file scope.
+
+The reviewer records criterion coverage and the verify worker records the final result and evidence for each criterion. A passing result needs evidence for every criterion. Branch findings also record the trigger, impact, and evidence. The task directory retains each round's trace and the PR draft includes the current verification summary. See the [acceptance and evidence contract](definitions/teams/delivery/roles.contract.md#acceptance-and-evidence).

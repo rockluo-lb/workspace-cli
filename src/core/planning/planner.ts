@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { AppError } from '../shared/errors.js';
-import type { AIPlanInput, AIProvider, ExecutionPlan, ExecutionPlanDraft, PlanStep, VibeConfig } from '../shared/types.js';
+import type {
+	AIPlanInput,
+	AIProvider,
+	ExecutionPlan,
+	ExecutionPlanDraft,
+	PlanStep,
+	VibeConfig,
+} from '../shared/types.js';
 import { commitBody, renderBranchName, renderCommitMessage } from '../shared/validation.js';
 import { renderPlanMarkdown } from '../templates/plan-template.js';
 
@@ -23,6 +30,7 @@ const planDraftSchema = z.object({
 				title: z.string().min(1),
 				description: z.string().optional(),
 				rationale: z.string().optional(),
+				acceptanceIds: z.array(z.string().trim().min(1)).optional(),
 				expectedFiles: z.array(z.string()).optional(),
 				verifyCommands: z.array(z.string()).optional(),
 				commitMessage: z.string().optional(),
@@ -47,6 +55,7 @@ function normalizeStep(jiraKey: string, config: VibeConfig, step: Partial<PlanSt
 		title,
 		description: step.description?.trim() || `Implement ${title}.`,
 		rationale: step.rationale,
+		...(step.acceptanceIds && { acceptanceIds: step.acceptanceIds }),
 		expectedFiles: step.expectedFiles ?? [],
 		verifyCommands:
 			step.verifyCommands && step.verifyCommands.length > 0 ? step.verifyCommands : config.verify.stepCommands,

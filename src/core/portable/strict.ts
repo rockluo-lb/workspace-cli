@@ -19,7 +19,7 @@ export async function configureStrict(options?: StartTaskOptions): Promise<Stric
 		throw new Error('Strict start requires --issue, --lead-session, --host-enforced and --host-public-key');
 	const key = createPublicKey(await fs.readFile(options.hostPublicKey));
 	if (key.asymmetricKeyType !== 'ed25519') throw new Error('The strict host public key must be Ed25519');
-	return { hostPublicKey: key.export({ type: 'spki', format: 'pem' }).toString() };
+	return { hostPublicKey: key.export({ type: 'spki', format: 'pem' }).toString(), acceptanceTraceVersion: 1 };
 }
 
 export function authenticateResult(settings: StrictWorkflow, bytes: Buffer, signature?: Buffer) {

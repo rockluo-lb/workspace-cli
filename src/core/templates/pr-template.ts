@@ -1,3 +1,4 @@
+import { acceptanceMapping, renderAcceptanceOutcomes } from '../portable/acceptance.js';
 import type { PRBuildInput } from '../shared/types.js';
 
 export function renderPrMarkdown(input: PRBuildInput): string {
@@ -21,6 +22,11 @@ export function renderPrMarkdown(input: PRBuildInput): string {
 					.join('\n')
 			: '- Not run';
 
+	const criteria = acceptanceMapping(input.plan);
+	const acceptance =
+		criteria?.length && input.acceptance
+			? `\n## Acceptance verification\n\n${renderAcceptanceOutcomes(criteria, input.acceptance)}\n`
+			: '';
 	return `# ${input.issue.summary}
 
 Jira: \`${input.issue.key}\`
@@ -39,7 +45,7 @@ ${commits}
 
 ## Verification
 ${verify}
-
+${acceptance}
 ## PR Context
 - Repository: ${input.prContext?.repositoryFullName ?? 'unknown'}
 - Branch: ${input.prContext?.branchName ?? input.plan.branch}

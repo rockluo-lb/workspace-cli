@@ -1,3 +1,4 @@
+import { acceptanceMapping, renderAcceptanceMapping } from '../portable/acceptance.js';
 import type { ExecutionPlan } from '../shared/types.js';
 
 export function renderPlanMarkdown(plan: ExecutionPlan): string {
@@ -25,6 +26,8 @@ Commit:
 		})
 		.join('\n\n');
 
+	const criteria = acceptanceMapping(plan);
+	const acceptance = criteria?.length ? `\n## Acceptance criteria\n\n${renderAcceptanceMapping(criteria)}\n` : '';
 	return `# Execution Plan for ${plan.jiraKey}
 
 Branch: \`${plan.branch}\`
@@ -40,7 +43,7 @@ ${plan.risks.map((item) => `- ${item}`).join('\n') || '- None'}
 
 ## Decisions
 ${(plan.decisions ?? []).map((item) => `- ${item.question}\n  - ${item.answer} (${item.source === 'user' ? 'user' : 'lead default'})`).join('\n') || '- None'}
-
+${acceptance}
 ${steps}
 `;
 }

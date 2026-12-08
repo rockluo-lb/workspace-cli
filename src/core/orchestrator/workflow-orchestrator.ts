@@ -15,6 +15,7 @@ import {
 	renderHandoff,
 	saveLessons,
 } from '../memory/lessons.js';
+import { identifyCriteria, validateAcceptanceIds, validateAcceptancePlan } from '../portable/acceptance.js';
 import { issueImportSchema, materialSchema, readIssueImport } from '../portable/issue-import.js';
 import { completeCheckedCommit, configureStrict, readCommitIntent, recordCommitIntent } from '../portable/strict.js';
 import { PortableWorkflow } from '../portable/workflow.js';
@@ -46,6 +47,7 @@ import type {
 	LessonRecord,
 	PlanResult,
 	PlanStep,
+	PRBuildInput,
 	ProgressState,
 	PRResult,
 	ResumeResult,
@@ -231,7 +233,12 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		}
 		const baseSha = imported ? await simpleGit(this.deps.rootDir).revparse(['HEAD']) : undefined;
 		const definitions = imported
-			? await snapshotDefinitions(path.join(this.deps.stateRoot, 'tasks', jiraKey), runId, options)
+			? await snapshotDefinitions(
+					this.deps.rootDir,
+					path.join(this.deps.stateRoot, 'tasks', jiraKey),
+					runId,
+					options
+				)
 			: undefined;
 		const branch = renderBranchName(jiraKey, this.deps.config.branchPattern);
 		await this.deps.gitService.createBranch(branch);
@@ -392,8 +399,12 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		});
 
 		await this.deps.taskStore.saveRepoContext(jiraKey, repoContext);
+		const acceptanceCriteria = progress.portable?.strict?.acceptanceTraceVersion
+			? identifyCriteria(issue.acceptanceCriteria)
+			: undefined;
 		let content = renderContextMarkdown({
 			issue,
+			acceptanceCriteria,
 			repoContext,
 			figmaContexts,
 			confluencePages,
@@ -431,6 +442,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			reportPath,
 			repoContext,
 			warnings,
+			...(acceptanceCriteria && { acceptanceCriteria }),
 		};
 	}
 
@@ -477,6 +489,10 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				});
 		if (!plan.decisions?.length && previousPlan?.decisions?.length) {
 			plan.decisions = previousPlan.decisions;
+		}
+		if (progress.portable?.strict?.acceptanceTraceVersion) {
+			plan.acceptanceCriteria = identifyCriteria(issue.acceptanceCriteria);
+			validateAcceptancePlan(plan);
 		}
 		if (options?.draft) {
 			const missing: string[] = [];
@@ -937,9 +953,13 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			throw new AppError('VERIFY_FAILED', 'Task verification failed.');
 		}
 
-		const ready = updateTaskStatus(verifying, 'pr_ready');
-		await this.deps.taskStore.saveProgress(jiraKey, ready);
-		await this.deps.taskStore.appendLog(jiraKey, 'verify.log', `Task verification passed for ${jiraKey}`);
+		const waitsForAcceptance = progress.portable?.strict?.acceptanceTraceVersion;
+		if (!waitsForAcceptance)
+			await this.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(verifying, 'pr_ready'));
+		const outcome = waitsForAcceptance
+			? 'command checks passed; waiting for the signed acceptance result'
+			: 'passed';
+		await this.deps.taskStore.appendLog(jiraKey, 'verify.log', `Task verification ${outcome} for ${jiraKey}`);
 		return {
 			jiraKey,
 			reportPath,
@@ -971,10 +991,12 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				`Task ${jiraKey} is ${progress.status}, not pr_ready. Run \`vibe verify ${jiraKey}\` until it passes.`
 			);
 		}
+		let acceptance: PRBuildInput['acceptance'];
 		if (progress.portable) {
 			await this.portable.ensureIdle(jiraKey);
 			await this.portable.requirePass(jiraKey, 'branch-review');
-			await this.portable.requirePass(jiraKey, 'verify');
+			const verification = await this.portable.requirePass(jiraKey, 'verify');
+			if (verification.role === 'verify') acceptance = verification.acceptance;
 		}
 		const prContext =
 			!progress.portable && this.deps.config.github.repository
@@ -986,6 +1008,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			plan,
 			progress,
 			aiDisclosure: this.deps.config.pr.aiDisclosure,
+			acceptance,
 			prContext,
 		});
 		const reportPath = await this.deps.taskStore.writeReport(jiraKey, 'pr.md', content);
@@ -1198,6 +1221,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			throw new AppError('PLAN_INVALID', 'Pass at least one --file, --files-from or --from-diff.');
 		}
 		const stepId = Math.max(0, ...plan.steps.map((item) => item.id)) + 1;
+		const acceptanceIds = options.acceptanceIds ?? [];
+		validateAcceptanceIds(acceptanceIds, plan.acceptanceCriteria ?? [], `Step ${stepId}`);
 		const step: PlanStep = {
 			id: stepId,
 			title: `${label}: ${body}`,
@@ -1211,6 +1236,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			commitMessage,
 			status: 'pending',
 			origin: options.replan ? 'extend' : 'fix',
+			...(acceptanceIds.length > 0 && { acceptanceIds }),
 		};
 		plan.steps = [...plan.steps, step];
 		await this.deps.taskStore.savePlan(jiraKey, plan);

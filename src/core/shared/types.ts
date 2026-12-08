@@ -159,11 +159,33 @@ export interface RepoContext {
 	partial?: boolean;
 }
 
+export interface AcceptanceCriterion {
+	id: string;
+	text: string;
+}
+
+export interface AcceptanceMapping extends AcceptanceCriterion {
+	stepIds: number[];
+}
+
+export interface AcceptanceEvidence {
+	reference: string;
+	observation: string;
+}
+
+export interface AcceptanceOutcome {
+	id: string;
+	status: 'covered' | 'passed' | 'failed' | 'blocked' | 'not-covered';
+	evidence?: AcceptanceEvidence[];
+	reason?: string;
+}
+
 export interface PlanStep {
 	id: number;
 	title: string;
 	description: string;
 	rationale?: string;
+	acceptanceIds?: string[];
 	expectedFiles: string[];
 	verifyCommands: string[];
 	commitMessage: string;
@@ -187,6 +209,7 @@ export interface ExecutionPlan {
 	assumptions: string[];
 	risks: string[];
 	decisions?: PlanDecision[];
+	acceptanceCriteria?: AcceptanceCriterion[];
 	steps: PlanStep[];
 }
 
@@ -308,10 +331,11 @@ interface PinnedSource {
 export interface PortableDefinitions {
 	manifests: PinnedSource[];
 	documents: PinnedSource[];
-	skills: Array<PinnedSource & { roles: BriefRole[] }>;
+	skills: Array<PinnedSource & { roles: BriefRole[]; attachments?: PinnedSource[] }>;
 }
 export interface StrictWorkflow {
 	hostPublicKey: string;
+	acceptanceTraceVersion?: 1;
 	/** Source snapshots from strict tasks started before definition packaging. */
 	skills?: PinnedSource[];
 }
@@ -478,6 +502,7 @@ export interface LearnResult {
 export type StepType = 'feat' | 'refactor' | 'fix' | 'style';
 
 export interface AddStepOptions {
+	acceptanceIds?: string[];
 	/** Commit prefix and title label of the new step; defaults to `fix`. */
 	type?: StepType;
 	/** Scope expansion: the task returns to `planned` and the plan must pass `vibe review` again. */
@@ -528,6 +553,7 @@ export interface AdoptTaskResult {
 }
 
 export interface ContextResult {
+	acceptanceCriteria?: AcceptanceCriterion[];
 	jiraKey: string;
 	reportPath: string;
 	repoContext: RepoContext;
@@ -628,6 +654,7 @@ export interface DiffGuard {
 }
 
 export interface PRBuildInput {
+	acceptance?: AcceptanceOutcome[];
 	issue: JiraIssueContext;
 	links: ExternalLink[];
 	plan: ExecutionPlan;

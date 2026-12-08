@@ -6,6 +6,7 @@ import { approvedForBrief, latestHandoffByStep, loadLessons } from '../memory/le
 import { loadProjectRules } from '../repo/project-rules.js';
 import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
 import type { BriefOptions, ExecutionPlan, JiraIssueContext, ProgressState } from '../shared/types.js';
+import { acceptanceMapping, renderAcceptanceMapping } from './acceptance.js';
 import { hash, sharedSource, type Snapshot } from './artifacts.js';
 
 export async function assembleBrief(input: {
@@ -48,6 +49,12 @@ export async function assembleBrief(input: {
 			const id = `source-${sources.length + 1}`;
 			sources.push({ id, kind: 'rule', reference, snapshotPath, contentHash });
 			rules.push({ sourceId: id, required: true });
+		}
+		for (const skill of portable.definitions?.skills ?? []) {
+			if (!skill.roles.includes(options.role)) continue;
+			for (const attachment of skill.attachments ?? []) {
+				sources.push({ id: `source-${sources.length + 1}`, kind: 'attachment', ...attachment });
+			}
 		}
 	} else {
 		const contract = (await resolveDefinitions()).teamContract;
@@ -111,6 +118,9 @@ export async function assembleBrief(input: {
 	const checkSource = input.checkReportPath
 		? await source('decision', 'Plan diagnostic checks', await fs.readFile(input.checkReportPath, 'utf8'))
 		: undefined;
+	const acceptanceTrace = acceptanceMapping(plan)?.filter(
+		(criterion) => options.role !== 'coding' || criterion.stepIds.includes(options.stepId!)
+	);
 	const base = {
 		contractVersion: CONTRACT_VERSION,
 		briefVersion: CONTRACT_VERSION,
@@ -119,6 +129,7 @@ export async function assembleBrief(input: {
 		jiraKey: issue.key,
 		summary: issue.summary,
 		acceptanceCriteria: issue.acceptanceCriteria,
+		acceptanceTrace,
 		contextPath,
 		reportPath: path.join(attemptDir, 'report.md'),
 		repository: { root, baseSha: portable.baseSha, headSha: input.snapshot.headSha },
@@ -167,5 +178,22 @@ export function renderPortableBrief(brief: RoleBrief): string {
 	const reviewInstructions = brief.strict?.previousReviewPath
 		? ' Read the prior review receipt and explicitly close or carry forward its findings.'
 		: '';
-	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions} Use this brief and its referenced materials. Return open questions to lead. Write the report to ${brief.reportPath}; return role-result JSON separately.\n\n## Acceptance criteria\n${brief.acceptanceCriteria.map((item) => `- ${item}`).join('\n')}\n\n## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
+	const attachmentInstructions = brief.contextSources.some((source) => source.kind === 'attachment')
+		? ' Open skill-relative references from the retained skill location. Attachment snapshots may contain binary files. Use their listed snapshot paths.'
+		: '';
+	const acceptance = brief.acceptanceTrace
+		? renderAcceptanceMapping(brief.acceptanceTrace) || 'No acceptance criteria assigned to this step.'
+		: brief.acceptanceCriteria.map((item) => `- ${item}`).join('\n');
+	const acceptanceInstructions = !brief.acceptanceTrace
+		? ''
+		: brief.role === 'plan-review' || brief.role === 'branch-review'
+			? ' Return one acceptance outcome per criterion as covered, failed, blocked or not-covered. Covered requires evidence with a reference and observation, and other outcomes require a reason.'
+			: brief.role === 'verify'
+				? ' Return one acceptance outcome per criterion as passed, failed, blocked or not-covered. Passed requires evidence with a reference and observation, and other outcomes require a reason.'
+				: '';
+	const findingInstructions =
+		brief.acceptanceTrace && brief.role === 'branch-review'
+			? ' Include the trigger, impact, and concrete evidence for must-fix findings. When passing, give checked evidence and list any unreviewed scope explicitly.'
+			: '';
+	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions}${attachmentInstructions}${acceptanceInstructions}${findingInstructions} Use this brief and its referenced materials. Return open questions to lead. Write the report to ${brief.reportPath}; return role-result JSON separately.\n\n## Acceptance criteria\n${acceptance}\n\n## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
 }

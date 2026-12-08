@@ -14,7 +14,7 @@ export const runIdentitySchema = z.strictObject({
 
 export const contextSourceSchema = z.strictObject({
 	id: text,
-	kind: z.enum(['code', 'rule', 'issue', 'confluence', 'figma', 'lesson', 'decision', 'handoff']),
+	kind: z.enum(['code', 'rule', 'issue', 'confluence', 'figma', 'lesson', 'decision', 'handoff', 'attachment']),
 	/** file:line, issue key, URL, or lesson ID identifying the original material. */
 	reference: text,
 	/** Retained material and its digest, so a mutable URL/path alone is insufficient. */
@@ -26,6 +26,7 @@ const stepSchema = z.strictObject({
 	id: z.number().int().positive(),
 	title: text,
 	description: text,
+	acceptanceIds: z.array(text).optional(),
 	expectedFiles: z.array(text).min(1),
 	verifyCommands: z.array(text),
 	commitMessage: text,
@@ -35,6 +36,15 @@ const briefBase = runIdentitySchema.extend({
 	briefVersion: z.literal(CONTRACT_VERSION),
 	summary: text,
 	acceptanceCriteria: z.array(text),
+	acceptanceTrace: z
+		.array(
+			z.strictObject({
+				id: text,
+				text,
+				stepIds: z.array(z.number().int().positive()),
+			})
+		)
+		.optional(),
 	contextPath: text,
 	/** Destination for the role result; the dispatch envelope carries the brief path. */
 	reportPath: text,

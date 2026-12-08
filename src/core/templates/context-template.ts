@@ -1,7 +1,14 @@
-import type { ConfluencePageContext, FigmaDesignContext, JiraIssueContext, RepoContext } from '../shared/types.js';
+import type {
+	AcceptanceCriterion,
+	ConfluencePageContext,
+	FigmaDesignContext,
+	JiraIssueContext,
+	RepoContext,
+} from '../shared/types.js';
 
 export function renderContextMarkdown(input: {
 	issue: JiraIssueContext;
+	acceptanceCriteria?: AcceptanceCriterion[];
 	repoContext: RepoContext;
 	figmaContexts: FigmaDesignContext[];
 	confluencePages: ConfluencePageContext[];
@@ -36,12 +43,13 @@ export function renderContextMarkdown(input: {
 			].join('\n')
 		: '- Not collected';
 
+	const criteria = input.acceptanceCriteria?.map(({ id, text }) => `- **${id}** ${text}`).join('\n');
 	return `# Context for ${input.issue.key}
 
 ## Issue
 - Summary: ${input.issue.summary}
 - Labels: ${input.issue.labels.join(', ') || 'none'}
-- Acceptance Criteria: ${input.issue.acceptanceCriteria.join('; ') || 'none'}
+${criteria ? `\n### Acceptance criteria\n\n${criteria}` : `- Acceptance Criteria: ${input.issue.acceptanceCriteria.join('; ') || 'none'}`}
 
 ## Repo Context
 - Repo: ${input.repoContext.repoName}

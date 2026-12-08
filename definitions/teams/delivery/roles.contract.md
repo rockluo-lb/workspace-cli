@@ -59,6 +59,34 @@ Each result also carries `contractVersion`, `runId`, `attemptId`, `jiraKey`, `se
 
 `checks` (coding) and `commands` (verify) list each command with its exit code. `stdout` and `stderr` are optional: the CLI keeps the full output of its own runs in the attempt's `checks-*.json`, and acceptance compares command and exit code against that record.
 
+## Role cards
+
+Apply the card for the role in your brief. The reviewer card covers both the `plan-review` and `branch-review` stages when assigned. Use these cards and any selected skills within the brief's scope, project rules, and workflow gates. Route conflicts to lead. Return the artifacts and result fields required by the contract.
+
+### Lead
+
+- **Principle.** Make trade-offs explicit. Favor reversible decisions with small impact. Give changes with a wide impact or costly rollback more scrutiny.
+- **Method.** Start from the user outcome and current implementation. State what the plan optimizes, which trade-off it accepts, and what is outside scope. Reuse the project's conventions. For consequential decisions, compare viable options, identify affected callers and data, and describe how to roll back or recover.
+- **Output.** Record decisions and open questions in the plan or handoff and give each approved step a clear scope and check. Route feature implementation to coding. Apply the existing `vibe tweak` limits only where that path is available.
+
+### Coding
+
+- **Principle.** Match the project's stack and conventions. Work through the feature's normal entry points and preserve existing behavior outside the approved change.
+- **Method.** Read the applicable rules and inspect a comparable implementation before editing. Reuse established components and state ownership. For affected UI, account for applicable loading, empty, error and success states. Check semantics, accessible names, keyboard operation and focus at the changed interaction. Use lightweight checks appropriate to the step.
+- **Output.** Return the changed files, checks and handoff evidence for the assigned step. Send unclear requirements, design gaps and out-of-scope work to lead. Final browser acceptance and independent branch review stay with their assigned roles.
+
+### Reviewer
+
+- **Principle.** Prioritize correctness, user impact and concrete evidence. Review independently of the coding session.
+- **Method.** In plan review, trace each acceptance criterion to an owned step and a credible check. In branch review, trace the assigned diff through changed entry points and compare behavior with the plan, project rules and affected callers. Identify the trigger, consequence and location for each actionable issue. Reconcile earlier findings when the brief includes them.
+- **Output.** Classify required fixes as **blocking** and return them in the existing `findings` structure. Keep **should-fix** improvements and **nits** in the report when they are worth acting on. If there are no must-fix findings, say so directly and summarize what was checked and any coverage limits. Send repairs through lead to coding.
+
+### Verify
+
+- **Principle.** Verify observable behavior against the acceptance criteria. Each check should prove a specific outcome from a known starting state.
+- **Method.** Run the configured checks on the reviewed revision and exercise applicable success and failure paths. For an important new check, use an available safe negative control, such as an existing fixture with the expected behavior disabled, to confirm that the check can fail for the intended reason. Route any source changes required for a negative control through lead and coding, outside the reviewed checkout.
+- **Output.** Record the revision, environment, inputs, expected and observed outcomes, and evidence for completed checks. Report failures, skipped checks and blockers with the affected scope. Keep the reviewed checkout read-only.
+
 ## Context and brief semantics
 
 - `step` is an object for coding and `null` for task-level roles. Lead and branch review receive `steps`; verify receives `commands`.
@@ -147,6 +175,8 @@ Give each approved step one primary coding worker. Dispatch steps sequentially i
 
 Send the latest brief path and changed inputs on each new round. For workflow instructions and project rules, workers use the applicable retained sources referenced in the brief. Built-in and `--skill` documents are captured at start. The CLI hashes project rules when building a brief, so workers can reuse previously read content and open only new or changed snapshots. A fresh worker can recover the same inputs and prior review evidence from the task directory.
 
+The optional project profile `vibe.skills.json` selects project skills by role. A portable start pins each configured skill and its explicitly declared references. Matching briefs include the skill under rules and list the retained reference files in `contextSources` as attachments. Attachments can be binary. Resolve skill-relative links from the pinned skill path and use the listed snapshot paths when opening an attachment directly.
+
 The run pins the workflow, team and skills in `history/<runId>/definitions.json`. Each brief includes the selected skills for its role and uses their retained snapshots. The CLI owns state transitions and result validation. Archived plans, diagnostics, and content-addressed snapshots live in `history/<runId>/plans/`, `history/<runId>/plan-checks/`, and `history/<runId>/sources/`. Use `plan.md`, `reports/plan-check.md`, and `reports/review.md` to find the latest versions. Attempt directories under `attempts/<attemptId>/` retain the briefs, dispatches, accepted reports and receipts, signed results, and any cancellation records.
 
 In plan review, check design coverage by interaction state and record any gaps. Plan findings have an `id`, `problem` and `suggestedChange`. Branch findings use the same stable ID with the file and step details above. Use `resolvedFindingIds` to reconcile prior findings against the current plan or diff before passing the review. Use `deviations` entries with `id`, `expected`, `observed` and `disposition` for design or implementation deviations. Each entry can also include `source` and `evidence`. When browser acceptance is blocked, leave the specific affected checks and blocker visible in the verification record.
@@ -174,3 +204,32 @@ NODE
 ```
 
 Import the signed result with `vibe result KEY --from /absolute/result.json --signature /absolute/result.sig`. The CLI validates the signature against the configured public key and checks the attempt metadata and current snapshot. Host signing alone supplies proof of approval by the configured key. The host remains responsible for authenticating the actual worker and enforcing its role's permissions.
+
+### Acceptance and evidence
+
+New strict runs track criterion ownership and verification. Older strict runs and ordinary portable runs use their recorded contracts without the new evidence requirements.
+
+1. Run `vibe context KEY` to see the stable IDs alongside the imported Jira criterion text. IDs derive from the text and survive reordering. Exact duplicate criteria share one ID.
+2. Add `acceptanceIds: ["AC-…"]` to the responsible steps in the plan JSON. The plan must cover every ID. Several steps may own one criterion, and a step may have no acceptance IDs. Use the repeatable `--acceptance <id>` option on `vibe fix` or `vibe extend` to add ownership to a repair.
+3. Use the brief's `acceptanceTrace` as the current mapping. Coding sees the criteria assigned to its step. Plan review, branch review and verify each report the whole task's criteria.
+
+Add an `acceptance` array to each signed plan-review, branch-review and verify result. Return exactly one row per ID. Review statuses are `covered`, `failed`, `blocked` and `not-covered`. Verify uses `passed` in place of `covered`. Provide a `reason` for every failed, blocked or uncovered criterion. A covered or passed row must include evidence:
+
+```json
+{
+	"id": "AC-0123456789ab",
+	"status": "passed",
+	"evidence": [
+		{
+			"reference": "checks-…json / named check, or a retained final verification report",
+			"observation": "Observed the expected empty state after loading a customer with no applications."
+		}
+	]
+}
+```
+
+Plan evidence should point to the responsible step and acceptance approach. Branch evidence can cite the implementation, diff, or a prior retained review for unchanged scope. Verify evidence records the observed outcome from a check or final browser validation. A passing result requires every applicable criterion to be covered or passed for that stage. Final command checks must also pass before the signed verification can move the task to PR-ready.
+
+For each branch finding, include `trigger`, `impact`, and an `evidence` array alongside the existing ID, file, step, problem and suggested change. Use a concrete path and line or a recorded observation that allows the reviewer to locate the issue. A passing branch review includes a nonempty `checked` evidence array and an explicit `unreviewed` string array, empty when there is no unreviewed scope. Record an unreviewed acceptance criterion as `not-covered` or `blocked`.
+
+Review and verify attempt directories retain `acceptance.md`. Branch attempts also retain `branch-review-evidence.md`. The signed JSON remains the authoritative receipt. `reports/acceptance.md` shows the most recently accepted verification attempt, including failed or blocked results. The PR draft reads the current passing receipt.

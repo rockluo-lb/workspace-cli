@@ -16,6 +16,13 @@ import type {
 } from '../shared/types.js';
 import { assertValidJiraKey } from '../shared/validation.js';
 import { assertTaskTransition } from '../state/state-machine.js';
+import {
+	renderAcceptanceOutcomes,
+	renderBranchReviewEvidence,
+	validateAcceptancePlan,
+	validateAcceptanceResult,
+	validateBranchReviewEvidence,
+} from './acceptance.js';
 import { hash, retainBytes, retainFile, sameSnapshot, snapshot, writeOnce, type Snapshot } from './artifacts.js';
 import { assembleBrief, renderPortableBrief } from './brief.js';
 import { authenticateResult, readCommitIntent } from './strict.js';
@@ -110,12 +117,18 @@ export class PortableWorkflow {
 				`Dispatch plan-review for the current plan: vibe brief ${key} --role plan-review`
 			);
 		const { brief } = await this.envelope(key, latest.result.attemptId);
+		if (progress.portable!.strict?.acceptanceTraceVersion && latest.result.role === 'plan-review')
+			validateAcceptanceResult(latest.result, this.acceptanceTrace(brief));
 		const contextVersion = codingBrief?.strict?.contextVersion ?? (await this.strictContextVersion(key, plan));
 		if (
 			brief.strict?.contextVersion !== contextVersion ||
 			brief.strict?.issueVersion !== (await this.issueVersion(key))
 		)
 			throw new AppError('PLAN_NOT_APPROVED', `Plan evidence changed: vibe brief ${key} --role plan-review`);
+	}
+	private acceptanceTrace(brief: RoleBrief) {
+		if (!brief.acceptanceTrace) throw new Error('The attempt brief needs the current acceptance trace');
+		return brief.acceptanceTrace;
 	}
 	private attemptDir(key: string, id: string) {
 		if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Invalid attempt ID');
@@ -165,6 +178,7 @@ export class PortableWorkflow {
 		await this.ensureIdle(key);
 		if (!current.clean) throw new Error('Start each portable attempt from a clean worktree');
 		const strict = progress.portable!.strict;
+		if (strict?.acceptanceTraceVersion) validateAcceptancePlan(plan);
 		if (options.role === 'plan-review' && !strict) throw new Error('Plan-review briefs require a strict task');
 		if (strict && options.role !== 'plan-review' && options.role !== 'lead')
 			await this.requirePlanPass(key, progress, plan, current);
@@ -419,7 +433,13 @@ export class PortableWorkflow {
 					'Review must identify each finding and explicitly carry forward or resolve prior open findings'
 				);
 		}
+		if (
+			strict?.acceptanceTraceVersion &&
+			(result.role === 'plan-review' || result.role === 'branch-review' || result.role === 'verify')
+		)
+			validateAcceptanceResult(result, this.acceptanceTrace(brief));
 		if (result.role === 'branch-review') {
+			if (strict?.acceptanceTraceVersion) validateBranchReviewEvidence(result);
 			if (
 				brief.role !== 'branch-review' ||
 				result.baseSha !== brief.reviewBaseSha ||
@@ -477,6 +497,35 @@ export class PortableWorkflow {
 				acceptedAt: new Date().toISOString(),
 			} satisfies Receipt);
 		}
+		if (strict?.acceptanceTraceVersion) {
+			if (result.role === 'plan-review' || result.role === 'branch-review' || result.role === 'verify') {
+				const criteria = this.acceptanceTrace(brief);
+				const traceReport = `# Acceptance trace · ${result.role}\n\nAttempt: ${result.attemptId}\n\nRevision: \`${current.headSha}\`\n\n${renderAcceptanceOutcomes(criteria, result.acceptance ?? [])}\n`;
+				await retainBytes(Buffer.from(traceReport), path.join(dir, 'acceptance.md'));
+				if (result.role === 'verify') {
+					await this.deps.taskStore.writeReport(key, 'acceptance.md', traceReport);
+					const status = result.verdict === 'pass' ? 'pr_ready' : 'failed';
+					if (progress.status !== status) {
+						assertTaskTransition(progress.status, status);
+						await this.deps.taskStore.saveProgress(key, {
+							...progress,
+							status,
+							lastError: status === 'failed' ? `Acceptance verification ${result.verdict}.` : undefined,
+							statusHistory: [
+								...(progress.statusHistory ?? []),
+								{ status, at: new Date().toISOString() },
+							],
+						});
+					}
+				}
+			}
+			if (result.role === 'branch-review') {
+				await retainBytes(
+					Buffer.from(renderBranchReviewEvidence(result)),
+					path.join(dir, 'branch-review-evidence.md')
+				);
+			}
+		}
 		if (strict && result.role === 'plan-review') {
 			await this.deps.taskStore.writeReport(
 				key,
@@ -524,7 +573,7 @@ export class PortableWorkflow {
 						: 'TASK_NOT_VERIFIED',
 				`A current passing ${role} result is required. Build a brief, dispatch the role and accept its result.`
 			);
-		roleResultSchema.parse(latest.result);
+		const result = roleResultSchema.parse(latest.result);
 		const { brief } = await this.envelope(key, latest.result.attemptId);
 		if (progress.portable!.strict) {
 			if (role === 'coding') {
@@ -536,6 +585,14 @@ export class PortableWorkflow {
 				);
 			}
 		}
+		if (
+			progress.portable!.strict?.acceptanceTraceVersion &&
+			(result.role === 'branch-review' || result.role === 'verify')
+		) {
+			validateAcceptanceResult(result, this.acceptanceTrace(brief));
+			if (result.role === 'branch-review') validateBranchReviewEvidence(result);
+		}
+		return result;
 	}
 	private async receipts(key: string) {
 		const receipts: Receipt[] = [];

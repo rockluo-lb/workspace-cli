@@ -16,8 +16,27 @@ const resultBase = runIdentitySchema.extend({
 	openQuestions: z.array(text),
 });
 
+const evidenceSchema = z.strictObject({ reference: text, observation: text });
+const outcomeFields = { id: text, reason: text.optional(), evidence: z.array(evidenceSchema).optional() };
+const reviewAcceptance = z
+	.array(
+		z.strictObject({
+			...outcomeFields,
+			status: z.enum(['covered', 'failed', 'blocked', 'not-covered']),
+		})
+	)
+	.optional();
+const verifyAcceptance = z
+	.array(
+		z.strictObject({
+			...outcomeFields,
+			status: z.enum(['passed', 'failed', 'blocked', 'not-covered']),
+		})
+	)
+	.optional();
 const findingFields = { problem: text, suggestedChange: text };
 const reviewFields = {
+	acceptance: reviewAcceptance,
 	verdict: z.enum(['pass', 'fail', 'blocked']),
 	resolvedFindingIds: z.array(text).optional(),
 	deviations: z
@@ -59,6 +78,8 @@ export const roleResultSchema = z
 		resultBase.extend({
 			role: z.literal('branch-review'),
 			...reviewFields,
+			checked: z.array(evidenceSchema).optional(),
+			unreviewed: z.array(text).optional(),
 			baseSha: text,
 			headSha: text,
 			findings: z.array(
@@ -66,12 +87,16 @@ export const roleResultSchema = z
 					file: text,
 					step: z.number().int().positive(),
 					id: text.optional(),
+					trigger: text.optional(),
+					impact: text.optional(),
+					evidence: z.array(evidenceSchema).optional(),
 					...findingFields,
 				})
 			),
 		}),
 		resultBase.extend({
 			role: z.literal('verify'),
+			acceptance: verifyAcceptance,
 			verdict: z.enum(['pass', 'fail', 'blocked']),
 			headSha: text,
 			commands: z.array(commandSchema),

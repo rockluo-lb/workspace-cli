@@ -7,6 +7,7 @@ import { printValue } from '../runtime.js';
 interface StepOptions {
 	message: string;
 	file: string[];
+	acceptance: string[];
 	filesFrom?: string;
 	fromDiff?: boolean;
 	type?: StepType;
@@ -19,6 +20,12 @@ function addStepOptions(command: Command, defaultType: StepType): Command {
 		.option('--file <path>', 'File or glob the step may change (repeat for several)', collect, [] as string[])
 		.option('--files-from <path>', 'Text file listing one file or glob per line')
 		.option('--from-diff', 'Add every file currently changed in the worktree')
+		.option(
+			'--acceptance <id>',
+			'Acceptance criterion assigned to this strict repair step (repeatable)',
+			collect,
+			[] as string[]
+		)
 		.addOption(new Option('--type <type>', 'Commit prefix of the step').choices(STEP_TYPES).default(defaultType))
 		.option('--description <text>', 'Step description for the brief and plan');
 }
@@ -32,6 +39,7 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 			const result = await app.orchestrator.addFixStep(jiraKey, options.message, files, {
 				type: options.type,
 				description: options.description,
+				acceptanceIds: options.acceptance,
 				fromDiff: options.fromDiff,
 			});
 			printValue('Add Step', result);
@@ -45,6 +53,7 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 			const result = await app.orchestrator.addFixStep(jiraKey, options.message, files, {
 				type: options.type,
 				description: options.description,
+				acceptanceIds: options.acceptance,
 				fromDiff: options.fromDiff,
 				replan: true,
 			});
