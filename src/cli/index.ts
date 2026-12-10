@@ -13,6 +13,7 @@ import { registerContextCommand } from './commands/context.js';
 import { registerDispatchCommands } from './commands/dispatch.js';
 import { registerDoneCommand } from './commands/done.js';
 import { registerFixCommand } from './commands/fix.js';
+import { registerGroupCommand } from './commands/group.js';
 import { registerHandoffCommand } from './commands/handoff.js';
 import { registerLearnCommand } from './commands/learn.js';
 import { registerMemoryCommand } from './commands/memory.js';
@@ -54,6 +55,7 @@ async function main(): Promise<void> {
 	registerDoneCommand(program, getApp);
 	registerVerifyCommand(program, getApp);
 	registerFixCommand(program, getApp);
+	registerGroupCommand(program, getApp);
 	registerPrCommand(program, getApp);
 	registerProductivityCommands(program, getApp);
 	registerResumeCommand(program, getApp);

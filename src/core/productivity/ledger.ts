@@ -1,5 +1,6 @@
 import fs from 'fs-extra';
 import path from 'node:path';
+import { TaskGroupStore, type TaskGroup } from '../group/task-group.js';
 import { AppError } from '../shared/errors.js';
 import type {
 	ActualRecord,
@@ -13,6 +14,7 @@ import type {
 	VarianceReason,
 	WorkflowOrchestratorDeps,
 } from '../shared/types.js';
+import { FileTaskStore } from '../state/task-store.js';
 
 export const ESTIMATE_ROLES = ['dev', 'qa'] as const;
 export const CONFIDENCE_LEVELS = ['low', 'medium', 'high'] as const;
@@ -35,6 +37,19 @@ const PHASES: Array<{ phase: string; statuses: TaskStatus[] }> = [
 	{ phase: 'Phase 3 — Development & Verification', statuses: ['coding', 'code_review'] },
 	{ phase: 'Phase 4 — Code Review & QA Handover', statuses: ['verifying', 'pr_ready'] },
 ];
+const STATUS_ORDER: TaskStatus[] = [
+	'initialized',
+	'context_ready',
+	'planned',
+	'reviewing',
+	'plan_approved',
+	'coding',
+	'code_review',
+	'failed',
+	'verifying',
+	'pr_ready',
+	'aborted',
+];
 const IMPLEMENTATION_STATUSES: TaskStatus[] = ['coding', 'code_review', 'verifying', 'pr_ready'];
 /** Above this gap between actual and AI-assisted estimate, a variance reason is required. */
 const VARIANCE_TOLERANCE = 0.2;
@@ -45,6 +60,8 @@ const NOTES = [
 	'Agent execution time is recorded separately and never counted as human hours.',
 	'Tasks whose data is partial or missing are excluded from team saving rates.',
 ];
+const GROUP_NOTE =
+	'Grouped ticket: one estimate covers every repository, and actual hours are the sum of each repository’s reported hours.';
 
 export interface EstimateInput {
 	role: EstimateRole;
@@ -71,6 +88,8 @@ export type DataCompleteness = 'complete' | 'partial' | 'missing';
 
 export interface ProductivityRecord {
 	jiraKey: string;
+	/** Repository name, or the member repositories joined with `+` for a grouped ticket. */
+	repository: string;
 	asOf: string;
 	closed: boolean;
 	status: TaskStatus;
@@ -88,7 +107,7 @@ export interface ProductivityRecord {
 		estimatedSavingHours: number | null;
 		varianceVsAiEstimateHours: number | null;
 	}>;
-	phases: Array<{ phase: string; elapsedHours: number }>;
+	phases: Array<{ phase: string; elapsedHours: number; repository: string }>;
 	agentExecution: { hours: number | null; source: 'recorded' | 'declared' | 'none' };
 	rework: {
 		followUpSteps: number;
@@ -100,7 +119,23 @@ export interface ProductivityRecord {
 		branchReviewRounds: number | null;
 		failedBranchReviews: number | null;
 	};
+	group?: {
+		id: string;
+		members: Array<{
+			repository: string;
+			status: TaskStatus | 'missing';
+			closed: boolean;
+			actuals: ActualRecord[];
+		}>;
+	};
+	warnings: string[];
 	notes: string[];
+}
+
+interface TaskSource {
+	store: Pick<FileTaskStore, 'loadProgress' | 'loadPlan'>;
+	stateRoot: string;
+	repository: string;
 }
 
 function hoursBetween(from: string, to: string): number {
@@ -115,6 +150,10 @@ function assertHours(name: string, value: number): void {
 	if (!Number.isFinite(value) || value < 0 || value > 2000) {
 		throw new AppError('PLAN_INVALID', `${name} must be a number of hours between 0 and 2000.`);
 	}
+}
+
+function hasHours(actual: ActualRecord | null | undefined): actual is ActualRecord & { hours: number } {
+	return typeof actual?.hours === 'number';
 }
 
 function csvCell(value: unknown): string {
@@ -136,6 +175,7 @@ const CSV_HEADER = [
 	'Elapsed Hours',
 	'Agent Execution Hours',
 	'Data Completeness',
+	'Repository',
 ];
 
 export function recordToCsvRows(record: ProductivityRecord): string[][] {
@@ -154,6 +194,7 @@ export function recordToCsvRows(record: ProductivityRecord): string[][] {
 		undefined,
 		role.role === 'dev' ? record.agentExecution.hours : undefined,
 		record.dataCompleteness,
+		record.repository,
 	]);
 	for (const phase of record.phases) {
 		rows.push([
@@ -170,6 +211,7 @@ export function recordToCsvRows(record: ProductivityRecord): string[][] {
 			phase.elapsedHours,
 			undefined,
 			record.dataCompleteness,
+			phase.repository,
 		]);
 	}
 	return rows.map((row) => row.map(csvCell));
@@ -180,15 +222,44 @@ export function toCsv(records: ProductivityRecord[]): string {
 	return `${lines.map((line) => line.join(',')).join('\n')}\n`;
 }
 
+function roleSummary(role: EstimateRole, estimates: EstimateRecord[], actual: ActualRecord | null) {
+	const own = estimates.filter((item) => item.role === role);
+	const latest = own.at(-1) ?? null;
+	return {
+		role,
+		original: own.find((item) => item.kind === 'original') ?? null,
+		latest,
+		revisions: own.filter((item) => item.kind === 'revised').length,
+		actual,
+		estimatedSavingHours: latest ? round(latest.withoutAiHours - latest.withAiHours) : null,
+		varianceVsAiEstimateHours: latest && hasHours(actual) ? round(actual.hours - latest.withAiHours) : null,
+	};
+}
+
+function rolesIn(estimates: EstimateRecord[], actuals: ActualRecord[]): EstimateRole[] {
+	return ESTIMATE_ROLES.filter(
+		(role) =>
+			role === 'dev' || estimates.some((item) => item.role === role) || actuals.some((item) => item.role === role)
+	);
+}
+
 /**
  * Per-task productivity record aligned with the engineering framework: engineer estimates,
  * reported actual hours, variance reasons, phase timing, agent time and rework signals.
+ * A ticket worked on in several repositories is estimated once on its group and reported once.
  */
 export class ProductivityLedger {
-	constructor(private readonly deps: WorkflowOrchestratorDeps) {}
+	constructor(
+		private readonly deps: WorkflowOrchestratorDeps,
+		private readonly groups = new TaskGroupStore()
+	) {}
 
-	private taskDir(jiraKey: string): string {
-		return path.join(this.deps.stateRoot, 'tasks', jiraKey);
+	private get local(): TaskSource {
+		return {
+			store: this.deps.taskStore,
+			stateRoot: this.deps.stateRoot,
+			repository: path.basename(this.deps.rootDir),
+		};
 	}
 
 	private async load(jiraKey: string): Promise<{ progress: ProgressState; plan: ExecutionPlan | null }> {
@@ -202,12 +273,16 @@ export class ProductivityLedger {
 		if (progress.status === 'aborted') throw new AppError('STATE_CORRUPTED', `Task ${jiraKey} is aborted.`);
 		assertHours('--without-ai', input.withoutAiHours);
 		assertHours('--with-ai', input.withAiHours);
+		const group = progress.group ? await this.groups.require(progress.group) : null;
 		const productivity = progress.productivity ?? { estimates: [], actuals: [] };
-		const original = productivity.estimates.find((item) => item.role === input.role && item.kind === 'original');
+		const estimates = group ? group.estimates : productivity.estimates;
+		const original = estimates.find((item) => item.role === input.role && item.kind === 'original');
 		if (original && !input.revise) {
 			throw new AppError(
 				'PLAN_INVALID',
-				`The original ${input.role} estimate is kept as recorded. Record a change with --revise --reason <why>.`
+				group
+					? `Ticket ${jiraKey} already has a ${input.role} estimate for every repository in group ${group.id}${original.recordedIn ? `, recorded in ${original.recordedIn}` : ''}. Do not estimate it again; record a change with --revise --reason <why>.`
+					: `The original ${input.role} estimate is kept as recorded. Record a change with --revise --reason <why>.`
 			);
 		}
 		if (input.revise && !original) {
@@ -226,22 +301,61 @@ export class ProductivityLedger {
 			...(input.revise ? { reason: input.reason!.trim() } : {}),
 			at: new Date().toISOString(),
 			beforeImplementation: progress.commits.length === 0 && !IMPLEMENTATION_STATUSES.includes(progress.status),
+			recordedIn: this.local.repository,
 		};
-		progress.productivity = { ...productivity, estimates: [...productivity.estimates, record] };
-		await this.deps.taskStore.saveProgress(jiraKey, progress);
+		if (group) {
+			group.estimates.push(record);
+			await this.groups.save(group);
+		} else {
+			progress.productivity = { ...productivity, estimates: [...productivity.estimates, record] };
+			await this.deps.taskStore.saveProgress(jiraKey, progress);
+		}
 		await this.deps.taskStore.appendLog(
 			jiraKey,
 			'productivity.log',
-			`${record.kind} ${record.role} estimate: without AI ${record.withoutAiHours}h, with AI ${record.withAiHours}h, confidence ${record.confidence}`
+			`${record.kind} ${record.role} estimate${group ? ` for group ${group.id}` : ''}: without AI ${record.withoutAiHours}h, with AI ${record.withAiHours}h, confidence ${record.confidence}`
 		);
 		return {
 			jiraKey,
+			...(group && { group: group.id }),
 			estimate: record,
 			estimatedSavingHours: round(record.withoutAiHours - record.withAiHours),
 			...(record.beforeImplementation
 				? {}
 				: { warning: 'Recorded after implementation started; this task will not count toward saving rates.' }),
 		};
+	}
+
+	/** Moves this task's own estimates onto its group; an estimate the group already has is dropped, not doubled. */
+	async moveEstimatesToGroup(jiraKey: string, groupId: string) {
+		const { progress } = await this.load(jiraKey);
+		const group = await this.groups.require(groupId);
+		const own = progress.productivity?.estimates ?? [];
+		const warnings: string[] = [];
+		let moved = 0;
+		for (const role of ESTIMATE_ROLES) {
+			const records = own.filter((item) => item.role === role);
+			if (records.length === 0) continue;
+			const existing = group.estimates.find((item) => item.role === role && item.kind === 'original');
+			if (existing) {
+				warnings.push(
+					`The ${role} estimate recorded in ${this.local.repository} was dropped: group ${groupId} already has one${existing.recordedIn ? ` from ${existing.recordedIn}` : ''}, and the ticket is estimated once.`
+				);
+				continue;
+			}
+			group.estimates.push(
+				...records.map((item) => ({ ...item, recordedIn: item.recordedIn ?? this.local.repository }))
+			);
+			moved += records.length;
+		}
+		if (own.length > 0) {
+			await this.groups.save(group);
+			await this.deps.taskStore.saveProgress(jiraKey, {
+				...progress,
+				productivity: { ...progress.productivity!, estimates: [] },
+			});
+		}
+		return { moved, warnings };
 	}
 
 	async close(jiraKey: string, input: CloseInput) {
@@ -254,13 +368,19 @@ export class ProductivityLedger {
 			throw new AppError('PLAN_INVALID', 'Variance reason `other` needs --note.');
 		}
 		const productivity = progress.productivity ?? { estimates: [], actuals: [] };
-		const latest = productivity.estimates.filter((item) => item.role === input.role).at(-1);
-		if (latest && input.hours !== null && input.varianceReasons.length === 0) {
-			const gap = Math.abs(input.hours - latest.withAiHours);
+		const group = progress.group ? await this.groups.require(progress.group) : null;
+		const latest = (group ? group.estimates : productivity.estimates)
+			.filter((item) => item.role === input.role)
+			.at(-1);
+		// For a grouped ticket the estimate covers every repository, so compare once all of them report hours.
+		const total =
+			input.hours === null ? null : group ? await this.groupTotal(group, input.role, input.hours) : input.hours;
+		if (latest && total !== null && input.varianceReasons.length === 0) {
+			const gap = Math.abs(total - latest.withAiHours);
 			if (gap > Math.max(1, latest.withAiHours * VARIANCE_TOLERANCE)) {
 				throw new AppError(
 					'PLAN_INVALID',
-					`Actual ${input.hours}h differs from the AI-assisted estimate ${latest.withAiHours}h by more than ${VARIANCE_TOLERANCE * 100}%. Add --variance <reason> (${VARIANCE_REASONS.join(', ')}).`
+					`Actual ${total}h${group ? ' across the group' : ''} differs from the AI-assisted estimate ${latest.withAiHours}h by more than ${VARIANCE_TOLERANCE * 100}%. Add --variance <reason> (${VARIANCE_REASONS.join(', ')}).`
 				);
 			}
 		}
@@ -290,11 +410,28 @@ export class ProductivityLedger {
 		return this.report(jiraKey);
 	}
 
+	/** Sum of every member's hours for a role with this repository's new value, or null until all have reported. */
+	private async groupTotal(group: TaskGroup, role: EstimateRole, ownHours: number): Promise<number | null> {
+		let total = 0;
+		for (const member of group.members) {
+			if (path.resolve(member.root) === path.resolve(this.deps.rootDir)) {
+				total += ownHours;
+				continue;
+			}
+			const progress = await new FileTaskStore(member.stateDir).loadProgress(group.jiraKey);
+			const actual = progress?.productivity?.actuals.find((item) => item.role === role);
+			if (!hasHours(actual)) return null;
+			total += actual.hours;
+		}
+		return round(total);
+	}
+
 	private async agentExecution(
+		source: TaskSource,
 		jiraKey: string,
 		progress: ProgressState
 	): Promise<ProductivityRecord['agentExecution']> {
-		const attempts = path.join(this.taskDir(jiraKey), 'attempts');
+		const attempts = path.join(source.stateRoot, 'tasks', jiraKey, 'attempts');
 		let hours = 0;
 		let recorded = 0;
 		for (const id of (await fs.pathExists(attempts)) ? await fs.readdir(attempts) : []) {
@@ -319,8 +456,8 @@ export class ProductivityLedger {
 			: { hours: null, source: 'none' };
 	}
 
-	private async branchReviews(jiraKey: string): Promise<{ rounds: number; failed: number } | null> {
-		const attempts = path.join(this.taskDir(jiraKey), 'attempts');
+	private async branchReviews(source: TaskSource, jiraKey: string) {
+		const attempts = path.join(source.stateRoot, 'tasks', jiraKey, 'attempts');
 		if (!(await fs.pathExists(attempts))) return null;
 		let rounds = 0;
 		let failed = 0;
@@ -335,8 +472,12 @@ export class ProductivityLedger {
 		return { rounds, failed };
 	}
 
-	async build(jiraKey: string): Promise<ProductivityRecord> {
-		const { progress, plan } = await this.load(jiraKey);
+	/** One repository's record. For a grouped task the estimate fields stay empty: they belong to the group record. */
+	private async buildTask(source: TaskSource, jiraKey: string): Promise<ProductivityRecord> {
+		const progress = await source.store.loadProgress(jiraKey);
+		if (!progress)
+			throw new AppError('STATE_CORRUPTED', `Progress not found for ${jiraKey} in ${source.repository}`);
+		const plan = await source.store.loadPlan(jiraKey);
 		const productivity = progress.productivity ?? { estimates: [], actuals: [] };
 		const asOf = productivity.closedAt ?? new Date().toISOString();
 		const history = progress.statusHistory ?? [];
@@ -351,43 +492,24 @@ export class ProductivityLedger {
 		const phases = PHASES.map(({ phase, statuses }) => ({
 			phase,
 			elapsedHours: round(statuses.reduce((sum, status) => sum + (elapsed.get(status) ?? 0), 0)),
+			repository: source.repository,
 		}));
 
-		const roles = ESTIMATE_ROLES.filter(
-			(role) =>
-				role === 'dev' ||
-				productivity.estimates.some((item) => item.role === role) ||
-				productivity.actuals.some((item) => item.role === role)
-		).map((role) => {
-			const estimates = productivity.estimates.filter((item) => item.role === role);
-			const original = estimates.find((item) => item.kind === 'original') ?? null;
-			const latest = estimates.at(-1) ?? null;
-			const actual = productivity.actuals.find((item) => item.role === role) ?? null;
-			return {
-				role,
-				original,
-				latest,
-				revisions: estimates.filter((item) => item.kind === 'revised').length,
-				actual,
-				estimatedSavingHours: latest ? round(latest.withoutAiHours - latest.withAiHours) : null,
-				varianceVsAiEstimateHours:
-					latest && actual?.hours !== null && actual?.hours !== undefined
-						? round(actual.hours - latest.withAiHours)
-						: null,
-			};
-		});
+		const estimates = progress.group ? [] : productivity.estimates;
+		const roles = rolesIn(estimates, productivity.actuals).map((role) =>
+			roleSummary(role, estimates, productivity.actuals.find((item) => item.role === role) ?? null)
+		);
 		const estimated = roles.filter((role) => role.latest);
-		const complete =
-			estimated.length > 0 &&
-			estimated.every((role) => role.actual?.hours !== null && role.actual?.hours !== undefined);
-		const anyData = productivity.estimates.length > 0 || productivity.actuals.length > 0;
+		const complete = estimated.length > 0 && estimated.every((role) => hasHours(role.actual));
+		const anyData = estimates.length > 0 || productivity.actuals.length > 0;
 		const dataCompleteness: DataCompleteness = complete ? 'complete' : anyData ? 'partial' : 'missing';
 
 		const steps = plan?.steps ?? [];
 		const count = (origin: string) => steps.filter((step) => step.origin === origin).length;
-		const reviews = await this.branchReviews(jiraKey);
+		const reviews = await this.branchReviews(source, jiraKey);
 		return {
 			jiraKey,
+			repository: source.repository,
 			asOf,
 			closed: Boolean(productivity.closedAt),
 			status: progress.status,
@@ -398,7 +520,7 @@ export class ProductivityLedger {
 			skillsUsed: [...new Set(['vibe-workflow', ...(productivity.skillsUsed ?? [])])].sort(),
 			roles,
 			phases,
-			agentExecution: await this.agentExecution(jiraKey, progress),
+			agentExecution: await this.agentExecution(source, jiraKey, progress),
 			rework: {
 				followUpSteps: count('fix'),
 				tweaks: count('tweak'),
@@ -411,29 +533,200 @@ export class ProductivityLedger {
 				branchReviewRounds: reviews?.rounds ?? null,
 				failedBranchReviews: reviews?.failed ?? null,
 			},
-			notes: NOTES,
+			...(progress.group && {
+				group: {
+					id: progress.group,
+					members: [
+						{
+							repository: source.repository,
+							status: progress.status,
+							closed: Boolean(productivity.closedAt),
+							actuals: productivity.actuals,
+						},
+					],
+				},
+			}),
+			warnings: [],
+			notes: progress.group ? [...NOTES, GROUP_NOTE] : NOTES,
 		};
 	}
 
-	/** Writes `productivity-record.json` and `.csv` into the task's reports directory. */
-	async report(jiraKey: string) {
-		const record = await this.build(jiraKey);
-		const jsonPath = await this.deps.taskStore.writeReport(
-			jiraKey,
-			'productivity-record.json',
-			`${JSON.stringify(record, null, 2)}\n`
-		);
-		const csvPath = await this.deps.taskStore.writeReport(jiraKey, 'productivity-record.csv', toCsv([record]));
-		return { jiraKey, jsonPath, csvPath, record };
+	async build(jiraKey: string): Promise<ProductivityRecord> {
+		return this.buildTask(this.local, jiraKey);
 	}
 
-	/** Combines every task in this workspace into one CSV and JSON file for team reporting. */
+	/** One record for the whole ticket: the group's estimate against the sum of every repository's hours. */
+	async buildGroup(groupId: string): Promise<ProductivityRecord> {
+		const group = await this.groups.require(groupId);
+		const members: Array<{ repository: string; record: ProductivityRecord | null; actuals: ActualRecord[] }> = [];
+		for (const member of group.members) {
+			const store = new FileTaskStore(member.stateDir);
+			const progress = await store.loadProgress(group.jiraKey);
+			members.push({
+				repository: member.repository,
+				record: progress
+					? await this.buildTask(
+							{ store, stateRoot: member.stateDir, repository: member.repository },
+							group.jiraKey
+						)
+					: null,
+				actuals: progress?.productivity?.actuals ?? [],
+			});
+		}
+		const records = members.flatMap((member) => (member.record ? [member.record] : []));
+		const warnings = members
+			.filter((member) => !member.record)
+			.map((member) => `${member.repository} has no task state for ${group.jiraKey}.`);
+
+		const allActuals = members.flatMap((member) => member.actuals);
+		const roles = rolesIn(group.estimates, allActuals).map((role) => {
+			const perMember = members.map((member) => member.actuals.find((item) => item.role === role));
+			const reported = perMember.filter(hasHours);
+			const actual: ActualRecord | null =
+				reported.length === 0
+					? null
+					: {
+							role,
+							// The sum only stands for the ticket once every repository has reported hours.
+							hours:
+								reported.length === members.length
+									? round(reported.reduce((sum, item) => sum + item.hours, 0))
+									: null,
+							varianceReasons: [...new Set(perMember.flatMap((item) => item?.varianceReasons ?? []))],
+							...(perMember.some((item) => item?.note) && {
+								note: perMember.flatMap((item) => (item?.note ? [item.note] : [])).join(' | '),
+							}),
+							at: perMember
+								.map((item) => item?.at ?? '')
+								.sort()
+								.at(-1)!,
+						};
+			return roleSummary(role, group.estimates, actual);
+		});
+		const estimated = roles.filter((role) => role.latest);
+		const complete = estimated.length > 0 && estimated.every((role) => hasHours(role.actual));
+		const anyData = group.estimates.length > 0 || allActuals.length > 0;
+		const dataCompleteness: DataCompleteness = complete ? 'complete' : anyData ? 'partial' : 'missing';
+		if (!complete && estimated.length > 0) {
+			const waiting = members
+				.filter(
+					(member) =>
+						!estimated.every((role) => hasHours(member.actuals.find((item) => item.role === role.role)))
+				)
+				.map((member) => member.repository);
+			if (waiting.length > 0) warnings.push(`Waiting for actual hours from: ${waiting.join(', ')}.`);
+		}
+
+		const sum = (pick: (record: ProductivityRecord) => number) =>
+			records.reduce((total, record) => total + pick(record), 0);
+		const optionalSum = (pick: (record: ProductivityRecord) => number | null) => {
+			const values = records.map(pick).filter((value): value is number => value !== null);
+			return values.length > 0 ? values.reduce((total, value) => total + value, 0) : null;
+		};
+		const agentSources = new Set(records.map((record) => record.agentExecution.source));
+		const agentHours = optionalSum((record) => record.agentExecution.hours);
+		const modes = [...new Set(records.map((record) => record.aiUsageMode))];
+		const statuses = records.map((record) => record.status);
+		return {
+			jiraKey: group.jiraKey,
+			repository: group.members.map((member) => member.repository).join('+'),
+			asOf:
+				records
+					.map((record) => record.asOf)
+					.sort()
+					.at(-1) ?? new Date().toISOString(),
+			closed: records.length === group.members.length && records.every((record) => record.closed),
+			status: STATUS_ORDER.find((status) => statuses.includes(status)) ?? 'initialized',
+			dataCompleteness,
+			eligibleForSavingRate:
+				dataCompleteness === 'complete' && estimated.every((role) => role.original?.beforeImplementation),
+			aiUsageMode: modes.length === 1 ? modes[0]! : 'agent-led',
+			skillsUsed: [...new Set(records.flatMap((record) => record.skillsUsed))].sort(),
+			roles,
+			phases: records.flatMap((record) => record.phases),
+			agentExecution: {
+				hours: agentHours === null ? null : round(agentHours),
+				source: agentSources.has('recorded') ? 'recorded' : agentSources.has('declared') ? 'declared' : 'none',
+			},
+			rework: {
+				followUpSteps: sum((record) => record.rework.followUpSteps),
+				tweaks: sum((record) => record.rework.tweaks),
+				scopeExtensions: sum((record) => record.rework.scopeExtensions),
+				externalCommits: sum((record) => record.rework.externalCommits),
+				planReviewRounds: sum((record) => record.rework.planReviewRounds),
+				failedVerifications: sum((record) => record.rework.failedVerifications),
+				branchReviewRounds: optionalSum((record) => record.rework.branchReviewRounds),
+				failedBranchReviews: optionalSum((record) => record.rework.failedBranchReviews),
+			},
+			group: {
+				id: group.id,
+				members: members.map((member) => ({
+					repository: member.repository,
+					status: member.record?.status ?? 'missing',
+					closed: member.record?.closed ?? false,
+					actuals: member.actuals,
+				})),
+			},
+			warnings,
+			notes: [...NOTES, GROUP_NOTE],
+		};
+	}
+
+	/**
+	 * Writes `productivity-record.json` and `.csv` into the task's reports directory. A grouped task gets
+	 * the ticket-level group record, which is also written to the group's directory.
+	 */
+	async report(jiraKey: string) {
+		const { progress } = await this.load(jiraKey);
+		const record = progress.group ? await this.buildGroup(progress.group) : await this.build(jiraKey);
+		const json = `${JSON.stringify(record, null, 2)}\n`;
+		const csv = toCsv([record]);
+		const jsonPath = await this.deps.taskStore.writeReport(jiraKey, 'productivity-record.json', json);
+		const csvPath = await this.deps.taskStore.writeReport(jiraKey, 'productivity-record.csv', csv);
+		if (progress.group) {
+			const dir = this.groups.dir(progress.group);
+			await fs.ensureDir(dir);
+			await fs.writeFile(path.join(dir, 'productivity-record.json'), json, 'utf8');
+			await fs.writeFile(path.join(dir, 'productivity-record.csv'), csv, 'utf8');
+		}
+		return { jiraKey, ...(progress.group && { group: progress.group }), jsonPath, csvPath, record };
+	}
+
+	/** Other workspaces that hold a task for the same ticket outside any group. */
+	private async ungroupedElsewhere(jiraKey: string): Promise<string[]> {
+		const workspaces = path.dirname(this.deps.stateRoot);
+		const found: string[] = [];
+		for (const name of (await fs.pathExists(workspaces)) ? await fs.readdir(workspaces) : []) {
+			const dir = path.join(workspaces, name);
+			if (path.resolve(dir) === path.resolve(this.deps.stateRoot)) continue;
+			const progress = await new FileTaskStore(dir).loadProgress(jiraKey).catch(() => null);
+			if (progress && !progress.group && progress.status !== 'aborted') found.push(name);
+		}
+		return found;
+	}
+
+	/** Combines every task in this workspace into one CSV and JSON file; a grouped ticket appears once. */
 	async reportAll() {
 		const tasksDir = path.join(this.deps.stateRoot, 'tasks');
 		const records: ProductivityRecord[] = [];
+		const seenGroups = new Set<string>();
 		for (const key of (await fs.pathExists(tasksDir)) ? (await fs.readdir(tasksDir)).sort() : []) {
-			if (!(await fs.pathExists(path.join(tasksDir, key, 'progress.json')))) continue;
-			records.push(await this.build(key));
+			const progress = await this.deps.taskStore.loadProgress(key);
+			if (!progress) continue;
+			if (progress.group) {
+				if (seenGroups.has(progress.group)) continue;
+				seenGroups.add(progress.group);
+				records.push(await this.buildGroup(progress.group));
+				continue;
+			}
+			const record = await this.build(key);
+			const elsewhere = await this.ungroupedElsewhere(key);
+			if (elsewhere.length > 0) {
+				record.warnings.push(
+					`${key} is also started in ${elsewhere.join(', ')} without a group, so its estimate may be counted more than once. Run vibe group ${key} --join <id> in each repository.`
+				);
+			}
+			records.push(record);
 		}
 		const dir = path.join(this.deps.stateRoot, 'reports');
 		await fs.ensureDir(dir);
@@ -449,6 +742,9 @@ export class ProductivityLedger {
 			partial: byCompleteness('partial'),
 			missing: byCompleteness('missing'),
 			eligibleForSavingRate: records.filter((record) => record.eligibleForSavingRate).length,
+			duplicateEstimateRisk: records.filter((record) =>
+				record.warnings.some((item) => item.includes('without a group'))
+			).length,
 			csvPath,
 			jsonPath,
 		};

@@ -77,6 +77,7 @@ The agent that receives the user's first message is the lead for the whole task.
 
 - runs `vibe start`, `vibe brief`, `vibe commit`, `vibe fix`, `vibe extend`, `vibe tweak`, `vibe sync`, `vibe pr`, `vibe estimate`, `vibe close`, `vibe report`, `vibe resume`, `vibe scope`, and `vibe abort`
 - asks the user for the two estimates once the plan is approved and before the first coding step, and for actual hours when the task is done. Hours are the engineer's judgment: never fill them in from agent timings, never guess them, and record `na` when the user cannot say
+- when one ticket touches several repositories, starts every one of them with the same `--group <id>` (usually the Jira key), or joins already started tasks with `vibe group <JIRA_KEY> --join <id>`. The ticket is then estimated once, decisions answered in one repository are not asked again in another, and the ticket is reported once
 - decides when to dispatch sub-agents, picks each sub-agent's model and reasoning effort by task complexity, never above its own model and reasoning effort, and writes their prompts
 - is the only agent that asks the user questions. Sub-agents return open questions to the lead instead of guessing
 - reads each sub-agent's result and the reports under `reports/` before moving to the next phase
@@ -284,14 +285,20 @@ Print this prerequisite guide. Coding and branch review sub-agents read their br
 2. Ensures git worktree is clean
 3. Fetches the Jira issue, its links (Figma, Confluence), and comments
 4. When the issue reads like a cross-repo port, stops until `--confirm-target` is passed. Optional `--source <path>` records a read-only reference repository
-5. Creates a feature branch from `branchPattern` (default: `feat/<JIRA_KEY>`)
+5. Creates a feature branch from `branchPattern` (default: `feat/<JIRA_KEY>`), cut from `--base` when given, otherwise from the current branch
 6. Prints the write target, base branch, and feature branch, then saves issue data and links
 
 **Usage:**
 
 ```bash
 vibe start PROJ-123
+vibe start PROJ-123 --base origin/feat/PROJ-100          # cut from a branch the user named
+vibe start PROJ-123 --base origin/feat/PROJ-100 --group PROJ-123   # one ticket in several repositories
 ```
+
+**`--base <branch>`:** pass the branch the user names as the base. It is checked on the remote before anything else, and fetched fresh, so a stale local tracking ref of a branch deleted on the remote is never used. When the branch is not on the remote, start fails with `BASE_NOT_FOUND` and lists similar remote branches (shared name parts, nearest ticket number). Ask the user which one to use; never pick one yourself. A branch that exists only locally is accepted with a warning that the PR has no remote target. The remote branch is recorded as the PR target.
+
+**`--group <id>`:** see [`vibe group`](#vibe-group-jira_key---join-id).
 
 ---
 
@@ -687,6 +694,18 @@ vibe fix PROJ-123 --type refactor --message "extract shared fee module" --file '
 - Agent execution time is reported separately and never counted as human hours
 - Data completeness is `complete` (every estimated role has actual hours), `partial` or `missing`. Only complete records with an original estimate made before implementation are marked `eligibleForSavingRate`
 - Rework signals: follow-up `fix` steps, tweaks, scope extensions, commits recorded by `vibe sync`, plan review rounds, failed verifications and (portable tasks) branch review rounds
+- A grouped ticket is reported once, with a `Repository` column naming each member; see [`vibe group`](#vibe-group-jira_key---join-id)
+
+### `vibe group <JIRA_KEY> [--join <id>]`
+
+**Purpose:** Keep one ticket consistent across the repositories it touches. Each repository still has its own vibe task, branch, plan, steps, review and PR; the group shares what belongs to the ticket.
+
+- `--join <id>` puts an already started task into the group (created on first use; one group covers one Jira key). Its own estimate moves to the group, or is dropped with a warning when the group already has one, so the ticket is never estimated twice
+- Without `--join`, it exchanges decisions with the group and lists every member repository with its branch, base, status and commit count. Run it before planning in a repository that joined later, and before `vibe review` when another repository answered new questions
+- `vibe plan` in a grouped task does the same exchange automatically: decisions recorded in this plan are added to the group, and the group's answers fill questions this plan has not answered. When this plan answers a question differently, the plan keeps its answer and the result warns about the conflict. Ask the user which answer is right for the ticket instead of picking one
+- `vibe estimate` in a grouped task records the ticket's estimate on the group. A second original estimate from another repository is refused; record a change with `--revise --reason <why>`
+- `vibe close` records each repository's own actual hours. The variance check compares the sum across the group with the estimate once every repository has reported
+- `vibe report` in any member writes the ticket-level record (the group's estimate against the summed hours, every repository's phases); `vibe report --all` lists a grouped ticket once and warns about tickets started in other workspaces without a group
 
 ### `vibe adopt <JIRA_KEY>`
 

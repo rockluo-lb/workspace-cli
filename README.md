@@ -33,7 +33,7 @@ vibe verify PROJ-123
 vibe pr PROJ-123
 ```
 
-Other commands: `skill`, `adopt`, `show`, `brief`, `handoff`, `scope`, `code-review`, `done`, `fix`, `extend`, `tweak`, `sync`, `estimate`, `close`, `report`, `learn`, `memory`, `resume`, `abort`, `clean`.
+Other commands: `skill`, `adopt`, `show`, `brief`, `handoff`, `scope`, `code-review`, `done`, `fix`, `extend`, `tweak`, `sync`, `group`, `estimate`, `close`, `report`, `learn`, `memory`, `resume`, `abort`, `clean`.
 
 ## Productivity records
 
@@ -154,3 +154,13 @@ All repository changes, including design-gap TODOs, go through coding dispatch. 
 Run `vibe context KEY` to get stable acceptance IDs for the imported Jira criteria. In the plan JSON, set `acceptanceIds` on the steps that own each criterion. A criterion may span multiple steps. Foundation steps may have no IDs. For a repair, use `vibe fix KEY --acceptance <id>` alongside the step's message and file scope.
 
 The reviewer records criterion coverage and the verify worker records the final result and evidence for each criterion. A passing result needs evidence for every criterion. Branch findings also record the trigger, impact, and evidence. The task directory retains each round's trace and the PR draft includes the current verification summary. See the [acceptance and evidence contract](definitions/teams/delivery/roles.contract.md#acceptance-and-evidence).
+
+## One ticket in several repositories
+
+Start each repository with the same group, cutting from the base the user named:
+
+```bash
+vibe start PROJ-123 --base origin/feat/PROJ-100 --group PROJ-123
+```
+
+`--base` is checked on the remote and lists similar branches when it is missing. Already started tasks join with `vibe group PROJ-123 --join PROJ-123`. A group shares the user's decisions between the repositories' plans, keeps a single estimate for the ticket, sums each repository's actual hours, and reports the ticket once. Group state lives under `groups/<id>/` in the vibe state directory.

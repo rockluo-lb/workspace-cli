@@ -107,10 +107,15 @@ export class SimpleGitService implements LocalGitService {
 		await this.git.pull('origin', baseBranch);
 	}
 
-	async createBranch(branchName: string): Promise<void> {
+	async createBranch(branchName: string, startPoint?: string): Promise<void> {
 		const branch = await this.git.branchLocal();
 		if (branch.all.includes(branchName)) {
 			throw new AppError('BRANCH_ALREADY_EXISTS', `Branch already exists: ${branchName}`);
+		}
+		if (startPoint) {
+			// --no-track keeps the task branch from tracking its base, so a push never targets the base.
+			await this.git.raw(['checkout', '--no-track', '-b', branchName, startPoint]);
+			return;
 		}
 		await this.git.checkoutLocalBranch(branchName);
 	}

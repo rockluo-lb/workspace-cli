@@ -37,7 +37,9 @@ export type AppErrorCode =
 	| 'STEPS_NOT_COMMITTED'
 	| 'TASK_NOT_VERIFIED'
 	| 'PLAN_INVALID'
-	| 'STEP_NOT_CHECKED';
+	| 'STEP_NOT_CHECKED'
+	| 'BASE_NOT_FOUND'
+	| 'GROUP_CONFLICT';
 
 export interface ExternalLink {
 	type: LinkType;
@@ -297,6 +299,8 @@ export interface EstimateRecord {
 	at: string;
 	/** False when the original estimate was recorded after implementation started. */
 	beforeImplementation: boolean;
+	/** Repository where the estimate was recorded; matters for a ticket grouped across repositories. */
+	recordedIn?: string;
 }
 
 /** Human working hours as reported by the engineer; `null` when they could not say (N/A). */
@@ -364,6 +368,12 @@ export interface ProgressState {
 	lastRiskScore?: number;
 	targetRoot?: string;
 	sourceRoot?: string;
+	/** The ref the task branch was cut from when `--base` was given. */
+	baseRef?: string;
+	/** Remote branch the PR targets, when the base exists on the remote. */
+	baseRemoteBranch?: string;
+	/** Cross-repository group this task belongs to. */
+	group?: string;
 }
 
 export interface VibeConfig {
@@ -419,9 +429,14 @@ export interface StartTaskResult {
 	targetRoot: string;
 	sourceRoot?: string;
 	confirmation: string;
+	group?: string;
 }
 
 export interface StartTaskOptions {
+	/** Branch to cut the task branch from; checked against the remote before use. */
+	base?: string;
+	/** Cross-repository group for one Jira ticket worked on in several repositories. */
+	group?: string;
 	strict?: boolean;
 	hostEnforced?: boolean;
 	hostPublicKey?: string;
@@ -564,6 +579,27 @@ export interface PlanResult {
 	jiraKey: string;
 	plan: ExecutionPlan;
 	reportPath: string;
+	group?: { id: string; pushed: number; pulled: number };
+	warnings?: string[];
+}
+
+export interface GroupResult {
+	jiraKey: string;
+	group: string;
+	members: Array<{
+		repository: string;
+		root: string;
+		branch: string;
+		baseRef?: string;
+		status: TaskStatus | 'missing';
+		commits: number;
+	}>;
+	decisions: number;
+	pushed: number;
+	pulled: number;
+	estimates: number;
+	warnings: string[];
+	nextAction: string;
 }
 
 export type OpenQuestionCategory = 'divergence' | 'scope' | 'design' | 'verification' | 'context';
@@ -764,7 +800,8 @@ export interface LocalGitService {
 	ensureCleanWorktree(): Promise<void>;
 	checkoutBaseBranch(baseBranch: string): Promise<void>;
 	pullBaseBranch(baseBranch: string): Promise<void>;
-	createBranch(branchName: string): Promise<void>;
+	/** Creates and checks out the branch, from `startPoint` when given, otherwise from HEAD. */
+	createBranch(branchName: string, startPoint?: string): Promise<void>;
 	getDiffFiles(): Promise<string[]>;
 	getDiffStat(): Promise<DiffStat[]>;
 	addFiles(files: string[]): Promise<void>;
@@ -818,6 +855,8 @@ export interface WorkflowOrchestrator {
 	addFixStep(jiraKey: string, message: string, files: string[], options?: AddStepOptions): Promise<FixStepResult>;
 	tweakTask(jiraKey: string, message: string, options?: { type?: StepType }): Promise<TweakResult>;
 	syncTask(jiraKey: string): Promise<SyncResult>;
+	joinGroup(jiraKey: string, groupId: string): Promise<GroupResult>;
+	syncGroup(jiraKey: string): Promise<GroupResult>;
 	adoptTask(jiraKey: string): Promise<AdoptTaskResult>;
 	buildBrief(jiraKey: string, options: BriefOptions): Promise<BriefResult>;
 	recordHandoff(jiraKey: string, stepId: number, text: string): Promise<HandoffResult>;

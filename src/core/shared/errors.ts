@@ -19,6 +19,8 @@ const EXIT_CODES: Record<AppErrorCode, number> = {
 	TASK_NOT_VERIFIED: 4,
 	PLAN_INVALID: 2,
 	STEP_NOT_CHECKED: 5,
+	BASE_NOT_FOUND: 4,
+	GROUP_CONFLICT: 4,
 };
 
 export class AppError extends Error {

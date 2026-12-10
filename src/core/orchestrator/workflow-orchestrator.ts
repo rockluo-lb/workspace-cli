@@ -6,6 +6,14 @@ import { snapshotDefinitions } from '../definitions/snapshot.js';
 import { shellQuote } from '../execution/files-placeholder.js';
 import { resolveScopeFiles } from '../execution/scope-files.js';
 import { prepareCommands } from '../execution/test-scope.js';
+import { resolveBaseRef } from '../git/base-ref.js';
+import {
+	assertGroupId,
+	decisionsForPlan,
+	mergeDecisions,
+	TaskGroupStore,
+	type GroupMember,
+} from '../group/task-group.js';
 import {
 	approvedForBrief,
 	candidatesFromTask,
@@ -41,6 +49,7 @@ import type {
 	ExecutionPlanDraft,
 	ExternalLink,
 	FixStepResult,
+	GroupResult,
 	HandoffResult,
 	JiraIssueContext,
 	LearnResult,
@@ -175,9 +184,39 @@ function commentBodyLinks(body: string): ExternalLink[] {
 export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 	readonly portable: PortableWorkflow;
 	readonly productivity: ProductivityLedger;
+	readonly groups = new TaskGroupStore();
 	constructor(private readonly deps: WorkflowOrchestratorDeps) {
 		this.portable = new PortableWorkflow(deps);
-		this.productivity = new ProductivityLedger(deps);
+		this.productivity = new ProductivityLedger(deps, this.groups);
+	}
+
+	private groupMember(progress: ProgressState): Omit<GroupMember, 'joinedAt'> {
+		return {
+			repository: path.basename(this.deps.rootDir),
+			root: this.deps.rootDir,
+			stateDir: this.deps.stateRoot,
+			branch: progress.branch,
+			...(progress.baseRef && { baseRef: progress.baseRef }),
+		};
+	}
+
+	/**
+	 * Shares decisions both ways between this repository's plan and its group:
+	 * local answers are added to the group, and answers from other repositories fill unanswered questions here.
+	 */
+	private async exchangeDecisions(jiraKey: string, groupId: string, plan: ExecutionPlan) {
+		const group = await this.groups.require(groupId);
+		const { added, conflicts } = mergeDecisions(group, plan.decisions ?? [], path.basename(this.deps.rootDir));
+		const { decisions, pulled } = decisionsForPlan(group, plan.decisions ?? []);
+		plan.decisions = decisions;
+		await this.groups.save(group);
+		if (added + pulled > 0)
+			await this.deps.taskStore.appendLog(
+				jiraKey,
+				'group.log',
+				`Group ${groupId}: shared ${added} decision(s), received ${pulled}`
+			);
+		return { group, pushed: added, pulled, conflicts };
 	}
 
 	async startTask(jiraKey: string, options?: StartTaskOptions): Promise<StartTaskResult> {
@@ -186,7 +225,10 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		await this.deps.gitService.ensureCleanWorktree();
 		const initialBranch = await this.deps.gitService.getCurrentBranch();
 		const fallbackBaseBranch = this.deps.config.baseBranch;
-		const baseBranch = initialBranch || fallbackBaseBranch;
+		// Resolve an explicit base before any Jira call, so a wrong base fails fast with candidates.
+		const resolvedBase = options?.base ? await resolveBaseRef(this.deps.rootDir, options.base) : undefined;
+		const baseBranch = resolvedBase?.ref ?? (initialBranch || fallbackBaseBranch);
+		if (options?.group) assertGroupId(options.group);
 
 		const existing = await this.deps.taskStore.loadProgress(jiraKey);
 		if (existing?.portable?.strict && existing.status !== 'aborted')
@@ -211,7 +253,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const comments = imported ? [] : await this.deps.tools.jira.getIssueComments(jiraKey);
 		const commentLinks = comments.flatMap((comment) => commentBodyLinks(comment.body));
 		const links = mergeLinks(issue, directLinks, commentLinks);
-		const warnings: string[] = [];
+		const warnings: string[] = [...(resolvedBase?.warnings ?? [])];
 
 		for (const link of links.filter((item) => item.type === 'figma')) {
 			try {
@@ -227,11 +269,13 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			}
 		}
 
-		if (!initialBranch) {
+		if (!initialBranch && !resolvedBase) {
 			await this.deps.gitService.checkoutBaseBranch(baseBranch);
 			await this.deps.gitService.pullBaseBranch(baseBranch);
 		}
-		const baseSha = imported ? await simpleGit(this.deps.rootDir).revparse(['HEAD']) : undefined;
+		const baseSha = imported
+			? (resolvedBase?.sha ?? (await simpleGit(this.deps.rootDir).revparse(['HEAD'])))
+			: undefined;
 		const definitions = imported
 			? await snapshotDefinitions(
 					this.deps.rootDir,
@@ -241,7 +285,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				)
 			: undefined;
 		const branch = renderBranchName(jiraKey, this.deps.config.branchPattern);
-		await this.deps.gitService.createBranch(branch);
+		await this.deps.gitService.createBranch(branch, resolvedBase?.ref);
 		const currentBranch = await this.deps.gitService.getCurrentBranch();
 
 		await this.deps.taskStore.saveIssue(jiraKey, issue);
@@ -268,8 +312,14 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			statusHistory: [{ status: 'initialized', at: new Date().toISOString() }],
 			targetRoot: this.deps.rootDir,
 			sourceRoot: options?.sourceRoot,
+			...(resolvedBase && {
+				baseRef: resolvedBase.ref,
+				...(resolvedBase.remoteBranch && { baseRemoteBranch: resolvedBase.remoteBranch }),
+			}),
+			...(options?.group && { group: options.group }),
 		};
 		await this.deps.taskStore.saveProgress(jiraKey, progress);
+		if (options?.group) await this.groups.join(options.group, jiraKey, this.groupMember(progress));
 		await this.deps.taskStore.appendLog(
 			jiraKey,
 			'start.log',
@@ -284,8 +334,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		}
 		const confirmation = [
 			`Target repository: ${this.deps.rootDir}`,
-			`Base branch: ${baseBranch}`,
+			`Base branch: ${baseBranch}${resolvedBase?.remoteBranch ? ` (PR target: ${resolvedBase.remoteBranch})` : ''}`,
 			`Feature branch: ${branch}`,
+			...(options?.group ? [`Group: ${options.group}`] : []),
 			options?.sourceRoot
 				? `Source repository (read-only): ${options.sourceRoot}`
 				: 'Source repository: none (current repo is the write target)',
@@ -302,6 +353,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			targetRoot: this.deps.rootDir,
 			sourceRoot: options?.sourceRoot,
 			confirmation,
+			...(options?.group && { group: options.group }),
 		};
 	}
 
@@ -509,6 +561,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			}
 		}
 
+		const shared = progress.group ? await this.exchangeDecisions(jiraKey, progress.group, plan) : undefined;
 		await this.deps.taskStore.savePlan(jiraKey, plan);
 		const reportPath = await this.savePlanReport(jiraKey, progress, plan);
 		const rebased =
@@ -521,6 +574,93 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			jiraKey,
 			plan,
 			reportPath,
+			...(shared && {
+				group: { id: shared.group.id, pushed: shared.pushed, pulled: shared.pulled },
+				...(shared.conflicts.length > 0 && {
+					warnings: shared.conflicts.map(
+						(conflict) => `Group decision conflict, kept this repository's answer: ${conflict}`
+					),
+				}),
+			}),
+		};
+	}
+
+	/** Puts an already started task into a cross-repository group for its ticket. */
+	async joinGroup(jiraKey: string, groupId: string): Promise<GroupResult> {
+		assertGroupId(groupId);
+		const progress = requireValue(
+			await this.deps.taskStore.loadProgress(jiraKey),
+			'STATE_CORRUPTED',
+			`Progress not found for ${jiraKey}`
+		);
+		if (progress.portable) await this.portable.ensureIdle(jiraKey);
+		if (progress.group && progress.group !== groupId) {
+			throw new AppError('GROUP_CONFLICT', `Task ${jiraKey} already belongs to group ${progress.group}.`);
+		}
+		await this.groups.join(groupId, jiraKey, this.groupMember(progress));
+		await this.deps.taskStore.saveProgress(jiraKey, { ...progress, group: groupId });
+		const moved = await this.productivity.moveEstimatesToGroup(jiraKey, groupId);
+		const synced = await this.syncGroup(jiraKey);
+		return { ...synced, warnings: [...moved.warnings, ...synced.warnings] };
+	}
+
+	/** Exchanges decisions with the group and reports every member repository's state. */
+	async syncGroup(jiraKey: string): Promise<GroupResult> {
+		const progress = requireValue(
+			await this.deps.taskStore.loadProgress(jiraKey),
+			'STATE_CORRUPTED',
+			`Progress not found for ${jiraKey}`
+		);
+		if (!progress.group) {
+			throw new AppError(
+				'GROUP_CONFLICT',
+				`Task ${jiraKey} is not in a group. Join one with \`vibe group ${jiraKey} --join <id>\`.`
+			);
+		}
+		if (progress.portable) await this.portable.ensureIdle(jiraKey);
+		const plan = await this.deps.taskStore.loadPlan(jiraKey);
+		let pushed = 0;
+		let pulled = 0;
+		let conflicts: string[] = [];
+		let group = await this.groups.require(progress.group);
+		if (plan) {
+			const shared = await this.exchangeDecisions(jiraKey, progress.group, plan);
+			({ group, pushed, pulled, conflicts } = shared);
+			if (pulled > 0) {
+				await this.deps.taskStore.savePlan(jiraKey, plan);
+				await this.savePlanReport(jiraKey, progress, plan);
+			}
+		}
+		const members = await Promise.all(
+			group.members.map(async (member) => {
+				const file = path.join(member.stateDir, 'tasks', group.jiraKey, 'progress.json');
+				const state = (await fs.pathExists(file)) ? ((await fs.readJson(file)) as ProgressState) : null;
+				const status: TaskStatus | 'missing' = state?.status ?? 'missing';
+				return {
+					repository: member.repository,
+					root: member.root,
+					branch: member.branch,
+					...(member.baseRef && { baseRef: member.baseRef }),
+					status,
+					commits: state?.commits.length ?? 0,
+				};
+			})
+		);
+		return {
+			jiraKey,
+			group: group.id,
+			members,
+			decisions: group.decisions.length,
+			pushed,
+			pulled,
+			estimates: group.estimates.length,
+			warnings: conflicts.map(
+				(conflict) => `Group decision conflict, kept this repository's answer: ${conflict}`
+			),
+			nextAction:
+				pulled > 0 && plan && !plan.steps.some((step) => step.status === 'committed')
+					? `vibe review ${jiraKey}`
+					: (await this.resumeTask(jiraKey)).nextAction,
 		};
 	}
 
@@ -931,7 +1071,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		await this.deps.taskStore.saveProgress(jiraKey, verifying);
 
 		const branchFiles = await this.deps.gitService.listChangedFiles(
-			branchDiffRange(progress, this.deps.config.baseBranch)
+			branchDiffRange(progress, progress.baseRef ?? this.deps.config.baseBranch)
 		);
 		const results = await this.deps.verifyService.run(
 			progress.portable
@@ -1387,7 +1527,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		}
 		const base =
 			progress.portable?.baseSha ??
-			(progress.commits[0] ? `${progress.commits[0].sha}^` : this.deps.config.baseBranch);
+			(progress.commits[0] ? `${progress.commits[0].sha}^` : (progress.baseRef ?? this.deps.config.baseBranch));
 		const known = new Set(progress.commits.map((commit) => commit.sha));
 		const log = await git.raw(['log', '--reverse', '--pretty=format:%H%x09%s', `${base}..HEAD`]);
 		const external = log
@@ -1576,7 +1716,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 
 		const files = step ? step.expectedFiles : plan.steps.flatMap((item) => item.expectedFiles);
 		const rules = await loadProjectRules(this.deps.rootDir, files);
-		const diffRange = branchDiffRange(progress, this.deps.config.baseBranch);
+		const diffRange = branchDiffRange(progress, progress.baseRef ?? this.deps.config.baseBranch);
 		const name = step ? `step-${step.id}-${options.role}-brief.md` : `${options.role}-brief.md`;
 		const contextPath = path.join(this.deps.stateRoot, 'tasks', jiraKey, 'reports', 'context.md');
 		const handoffLog = (await this.deps.taskStore.readLog(jiraKey, 'handoff.md')) ?? '';
