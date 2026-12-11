@@ -21,6 +21,7 @@ const EXIT_CODES: Record<AppErrorCode, number> = {
 	STEP_NOT_CHECKED: 5,
 	BASE_NOT_FOUND: 4,
 	GROUP_CONFLICT: 4,
+	STATE_ROOT_INVALID: 4,
 };
 
 export class AppError extends Error {

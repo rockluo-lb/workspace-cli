@@ -74,7 +74,13 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					skillFiles: options.skill,
 					verifySkillFiles: options.verifySkill,
 				});
-				printValue('Start Task', result);
+				printValue('Start Task', {
+					...result,
+					stateRoot: app.stateBase.baseDir,
+					stateRootStatus: app.stateBase.created
+						? 'created on this first start; every later start reuses it'
+						: `already present; kept its ${app.stateBase.existingWorkspaces.length} workspace director(ies) untouched`,
+				});
 			}
 		);
 }

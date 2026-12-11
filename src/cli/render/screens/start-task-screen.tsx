@@ -17,6 +17,8 @@ export function StartTaskScreen({ result }: { result: StartTaskResult }) {
 			</Section>
 			<Section title="Workspace">
 				<KV label="Task Dir" value={result.taskDir} />
+				{result.stateRoot ? <KV label="State Root" value={result.stateRoot} /> : null}
+				{result.stateRootStatus ? <KV label="Root Status" value={result.stateRootStatus} /> : null}
 			</Section>
 			{result.planningSkills?.length ? (
 				<Section title="Planning Skills">

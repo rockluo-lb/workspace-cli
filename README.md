@@ -1,6 +1,6 @@
 # Vibe Flow CLI
 
-Jira-driven, step-based vibe coding workflow CLI. Run commands from the repository you want to change. Task state is stored under `~/.vibe/`.
+Jira-driven, step-based vibe coding workflow CLI. Run commands from the repository you want to change. All task state lives outside the repository, under `~/.vibe/`, which the host agent creates and manages; contributing to this project only ever commits source.
 
 ## Usage
 

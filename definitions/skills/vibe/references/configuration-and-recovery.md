@@ -4,15 +4,15 @@ Use `vibe resume KEY` first for an interrupted task. Follow the active worker, c
 
 ## State Management
 
-Vibe-cli keeps all state outside the repository. The user state directory is `~/.vibe/` on every platform. Shared conventions live at `~/.vibe/lessons.json`. Each repository has its own directory under that:
+Vibe-cli keeps all state outside the repository, at `~/.vibe/`. That directory belongs to the host agent, which creates and manages it; no other platform directory is read, so a machine that only has an older `~/Library/Application Support/vibe-cli`, `$XDG_STATE_HOME/vibe-cli` or `%APPDATA%\vibe-cli` starts clean at `~/.vibe`. Shared conventions live at `~/.vibe/lessons.json`. Each repository has its own directory under that:
 
 `~/.vibe/workspaces/<repo>-<hash>/`
 
 - `<repo>` is the lowercased repository folder name; `<hash>` is the first 12 hex characters of the SHA-1 of the repository's absolute path
-- Setting `VIBE_STATE_ROOT` replaces `~/.vibe` with that directory
-- If `~/.vibe` does not exist yet and the previous platform directory does, vibe keeps using that previous directory. Create `~/.vibe` (or move the old directory there) to switch. The previous directories are `~/Library/Application Support/vibe-cli` on macOS, `${XDG_STATE_HOME:-~/.local/state}/vibe-cli` on Linux, and `%APPDATA%\vibe-cli` on Windows
+- Setting `VIBE_STATE_ROOT` replaces `~/.vibe` with that directory. Tests use it to keep runs isolated
 - The fastest way to find a task: every `vibe context`, `vibe plan`, `vibe review`, and `vibe code-review` result prints a `reportPath` inside `<state dir>/tasks/<JIRA_KEY>/`
 - A `.vibe/` directory inside a repository is legacy and no longer used. It is not `~/.vibe`
+- The first `vibe start` in a repository also initializes the root: it checks whether `~/.vibe` exists and creates it only when missing. An existing root is never emptied or replaced, so the Jira-named task directories already inside it survive; later starts just reuse it. A path occupied by a file fails with `STATE_ROOT_INVALID` instead of being overwritten
 
 The workspace config is `<state dir>/config.json`. Each task lives in `<state dir>/tasks/<JIRA_KEY>/`. Portable tasks add attempt histories under `attempts/` and strict tasks also retain plan revisions and review diagnostics under `history/<runId>/`. The shared files include the following.
 

@@ -39,7 +39,8 @@ export type AppErrorCode =
 	| 'PLAN_INVALID'
 	| 'STEP_NOT_CHECKED'
 	| 'BASE_NOT_FOUND'
-	| 'GROUP_CONFLICT';
+	| 'GROUP_CONFLICT'
+	| 'STATE_ROOT_INVALID';
 
 export interface ExternalLink {
 	type: LinkType;
@@ -466,6 +467,10 @@ export interface StartTaskResult {
 	confirmation: string;
 	group?: string;
 	planningSkills?: Array<{ id: string; snapshotPath: string }>;
+	/** State root after the initialization check; the CLI adds it so the first task reports what it created. */
+	stateRoot?: string;
+	/** Whether this run created the state root or reused an existing one. */
+	stateRootStatus?: string;
 }
 
 export interface StartTaskOptions {

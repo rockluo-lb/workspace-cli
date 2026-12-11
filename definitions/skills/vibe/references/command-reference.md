@@ -21,6 +21,14 @@ Print this prerequisite guide. Coding and branch review sub-agents read their br
 5. Creates a feature branch from `branchPattern` (default: `feat/<JIRA_KEY>`), cut from `--base` when given, otherwise from the current branch
 6. Prints the write target, base branch, and feature branch, then saves issue data and links
 
+**State root:** the first `vibe start` also initializes `~/.vibe/`, the directory the host agent owns. It holds one `workspaces/<repo>-<hash>/` directory per repository, the shared `lessons.json`, and every Jira-named task directory already inside it. Initialization checks before it creates:
+
+- Root missing: created, and the result says `stateRootStatus: 'created on this first start'`
+- Root already there: nothing is created, emptied or replaced, and the result reports it as `already present` with how many workspace directories it kept. Later `vibe start` runs therefore never touch existing task data
+- Path occupied by something that is not a directory: `vibe start` fails with `STATE_ROOT_INVALID` (exit code 4) and says how to move it away or point `VIBE_STATE_ROOT` elsewhere. Vibe never replaces it
+
+There is no separate init command: `vibe start` is the only entry point that creates the root, and every other command reuses whatever is already there.
+
 **Usage:**
 
 ```bash
@@ -452,6 +460,8 @@ Abort a task. It can be restarted with `vibe start`.
 
 ---
 
-### `vibe clean`
+### `vibe clean [--force]`
 
-Clear this workspace's local vibe state only when requested. Source files, branches, and remotes are unaffected.
+Clear this workspace's local vibe state only when requested. Source files, branches, and remotes are unaffected, and `~/.vibe/lessons.json` is kept because lessons are shared across repositories.
+
+Without `--force` it is a dry run: it prints the state directory and its top-level entries and deletes nothing. With `--force` it removes `<state dir>/workspaces/<repo>-<hash>/` only, not the whole `~/.vibe` root, so other repositories and the shared lessons survive.

@@ -9,7 +9,7 @@ describe('ink renderer', () => {
 			baseBranch: 'latest',
 			branch: 'feat/CRMCN-1234',
 			currentBranch: 'feat/CRMCN-1234',
-			taskDir: '/Users/test/Library/Application Support/vibe-cli/workspaces/demo-123/tasks/CRMCN-1234',
+			taskDir: '/Users/test/.vibe/workspaces/demo-123/tasks/CRMCN-1234',
 			warnings: ['partial figma context'],
 		});
 
@@ -19,10 +19,40 @@ describe('ink renderer', () => {
 		expect(output).toContain('partial figma context');
 	});
 
+	it('renders the state root rows in one aligned value column', () => {
+		const output = renderValueScreen('Start Task', {
+			jiraKey: 'CRMCN-1234',
+			initialBranch: 'latest',
+			baseBranch: 'latest',
+			branch: 'feat/CRMCN-1234',
+			currentBranch: 'feat/CRMCN-1234',
+			taskDir: '/Users/test/.vibe/workspaces/demo-123/tasks/CRMCN-1234',
+			stateRoot: '/Users/test/.vibe',
+			stateRootStatus: 'already present; kept its 2 workspace director(ies) untouched',
+			warnings: [],
+		});
+
+		// The label gutter is one fixed width for every row. A long value used to shrink
+		// its own gutter and pull the value left, so measure where each value starts.
+		const valueColumn = (label: string): number => {
+			const line = output
+				.split('\n')
+				.find((candidate) => candidate.trimStart().startsWith(`${label} `));
+			expect(line, label).toBeDefined();
+			const start = line!.indexOf(label) + label.length;
+			const rest = line!.slice(start);
+			return start + (rest.length - rest.trimStart().length);
+		};
+
+		expect(output).toContain('Root Status');
+		expect(valueColumn('Task Dir')).toBe(valueColumn('State Root'));
+		expect(valueColumn('Task Dir')).toBe(valueColumn('Root Status'));
+	});
+
 	it('renders a plan dashboard', () => {
 		const output = renderValueScreen('Generate Plan', {
 			jiraKey: 'CRMCN-1234',
-			reportPath: '/Users/test/Library/Application Support/vibe-cli/workspaces/demo-123/tasks/CRMCN-1234/plan.md',
+			reportPath: '/Users/test/.vibe/workspaces/demo-123/tasks/CRMCN-1234/plan.md',
 			plan: {
 				jiraKey: 'CRMCN-1234',
 				branch: 'feat/CRMCN-1234',
@@ -52,7 +82,7 @@ describe('ink renderer', () => {
 		const output = renderValueScreen('Build Context', {
 			jiraKey: 'CRMCN-1234',
 			reportPath:
-				'/Users/test/Library/Application Support/vibe-cli/workspaces/demo-123/tasks/CRMCN-1234/reports/context.md',
+				'/Users/test/.vibe/workspaces/demo-123/tasks/CRMCN-1234/reports/context.md',
 			repoContext: {
 				repoName: 'CRM-Sales-Frontend',
 				packageManager: 'pnpm',
@@ -116,7 +146,7 @@ describe('ink renderer', () => {
 		const output = renderValueScreen('Verify Task', {
 			jiraKey: 'CRMCN-1234',
 			reportPath:
-				'/Users/test/Library/Application Support/vibe-cli/workspaces/demo-123/tasks/CRMCN-1234/reports/verify-report.md',
+				'/Users/test/.vibe/workspaces/demo-123/tasks/CRMCN-1234/reports/verify-report.md',
 			results: [
 				{ command: 'pnpm lint', code: 0, stdout: '', stderr: '' },
 				{ command: 'pnpm test', code: 1, stdout: '', stderr: 'failed' },
@@ -152,7 +182,7 @@ describe('ink renderer', () => {
 		const output = renderValueScreen('Prepare PR', {
 			jiraKey: 'CRMCN-1234',
 			reportPath:
-				'/Users/test/Library/Application Support/vibe-cli/workspaces/demo-123/tasks/CRMCN-1234/reports/pr.md',
+				'/Users/test/.vibe/workspaces/demo-123/tasks/CRMCN-1234/reports/pr.md',
 			content: '# Demo PR\n\n## Summary\nLine 1\nLine 2',
 		});
 
