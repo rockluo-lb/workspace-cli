@@ -41,7 +41,7 @@ Each task can carry the data the engineering AI framework asks for: the engineer
 
 ## Workflow definitions
 
-[Dual Loop](definitions/workflows/dual-loop/WORKFLOW.md) describes the planning and branch review loops. The [Delivery team](definitions/teams/delivery/roles.contract.md) defines who does the work. The packaged [skills](definitions/skills) provide instructions for those roles. Run `vibe skill` to print the complete [Vibe guide](definitions/skills/vibe/SKILL.md).
+[Dual Loop](definitions/workflows/dual-loop/WORKFLOW.md) describes the planning and branch review loops. The [Delivery team](definitions/teams/delivery/roles.contract.md) defines who does the work. The packaged [skills](definitions/skills) provide instructions for those roles. Run `vibe skill` to print the [Vibe lead guide](definitions/skills/vibe/SKILL.md). Open the guide’s references for individual commands, configuration, recovery, and legacy workflow details.
 
 Each new portable run retains the selected workflow, team, and skill texts and hashes under `history/<runId>/` in its task directory. Briefs include the skills for the assigned role and step. The design-coverage skill is for review, and the final-verification skill is for verify. Existing runs can continue from their earlier state and snapshots. The definitions describe role instructions and skill assignment. The TypeScript workflow still enforces transitions, authorization, and evidence checks.
 

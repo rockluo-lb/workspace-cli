@@ -36,31 +36,39 @@ async function main(): Promise<void> {
 
 	program.name('vibe').description('Jira-driven step-based vibe coding workflow CLI').version('0.1.0');
 
+	program.commandsGroup('Main workflow:');
 	registerSkillCommand(program);
 	registerStartCommand(program, getApp);
-	registerAdoptCommand(program, getApp);
-	registerScopeCommand(program, getApp);
 	registerContextCommand(program, getApp);
 	registerPlanCommand(program, getApp);
 	registerReviewCommand(program, getApp);
-	registerShowCommand(program, getApp);
+	registerCodeCommand(program, getApp);
+	registerCommitCommand(program, getApp);
+	registerVerifyCommand(program, getApp);
+	registerPrCommand(program, getApp);
+
+	program.commandsGroup('Host protocol:');
 	registerBriefCommand(program, getApp);
 	registerDispatchCommands(program, getApp);
 	registerHandoffCommand(program, getApp);
-	registerLearnCommand(program, getApp);
-	registerMemoryCommand(program, getApp);
-	registerCodeCommand(program, getApp);
-	registerCodeReviewCommand(program, getApp);
-	registerCommitCommand(program, getApp);
-	registerDoneCommand(program, getApp);
-	registerVerifyCommand(program, getApp);
-	registerFixCommand(program, getApp);
-	registerGroupCommand(program, getApp);
-	registerPrCommand(program, getApp);
-	registerProductivityCommands(program, getApp);
+
+	program.commandsGroup('Recovery and compatibility:');
+	registerShowCommand(program, getApp);
 	registerResumeCommand(program, getApp);
 	registerAbortCommand(program, getApp);
+	registerScopeCommand(program, getApp);
+	registerFixCommand(program, getApp);
+	registerAdoptCommand(program, getApp);
+	registerCodeReviewCommand(program, getApp);
+	registerDoneCommand(program, getApp);
 	registerCleanCommand(program);
+	program.helpCommand(true);
+
+	program.commandsGroup('Optional features:');
+	registerGroupCommand(program, getApp);
+	registerProductivityCommands(program, getApp);
+	registerLearnCommand(program, getApp);
+	registerMemoryCommand(program, getApp);
 
 	await program.parseAsync(process.argv);
 }

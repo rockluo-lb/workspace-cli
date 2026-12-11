@@ -102,9 +102,10 @@ export class PortableWorkflow {
 		key: string,
 		progress: ProgressState,
 		role: 'plan-review' | 'branch-review',
-		excluding?: string
+		excluding?: string,
+		receipts?: Receipt[]
 	) {
-		return (await this.receipts(key)).find(
+		return (receipts ?? (await this.receipts(key))).find(
 			(receipt) =>
 				receipt.result.role === role &&
 				receipt.result.runId === progress.portable!.runId &&
@@ -116,9 +117,9 @@ export class PortableWorkflow {
 		progress: ProgressState,
 		plan: ExecutionPlan,
 		current: Snapshot,
-		codingBrief?: RoleBrief
+		options?: { codingBrief?: RoleBrief; receipts?: Receipt[] }
 	) {
-		const latest = await this.latestReview(key, progress, 'plan-review');
+		const latest = await this.latestReview(key, progress, 'plan-review', undefined, options?.receipts);
 		if (!latest || latest.result.verdict !== 'pass' || current.planHash !== latest.snapshot.planHash)
 			throw new AppError(
 				'PLAN_NOT_APPROVED',
@@ -127,7 +128,8 @@ export class PortableWorkflow {
 		const { brief } = await this.envelope(key, latest.result.attemptId);
 		if (progress.portable!.strict?.acceptanceTraceVersion && latest.result.role === 'plan-review')
 			validateAcceptanceResult(latest.result, this.acceptanceTrace(brief));
-		const contextVersion = codingBrief?.strict?.contextVersion ?? (await this.strictContextVersion(key, plan));
+		const contextVersion =
+			options?.codingBrief?.strict?.contextVersion ?? (await this.strictContextVersion(key, plan));
 		if (
 			brief.strict?.contextVersion !== contextVersion ||
 			brief.strict?.issueVersion !== (await this.issueVersion(key))
@@ -370,7 +372,9 @@ export class PortableWorkflow {
 			throw new Error('Command does not match the active role');
 		const { current, progress, plan } = await this.context(key);
 		if (progress.portable!.strict) {
-			await this.requirePlanPass(key, progress, plan, current, role === 'coding' ? envelope.brief : undefined);
+			await this.requirePlanPass(key, progress, plan, current, {
+				codingBrief: role === 'coding' ? envelope.brief : undefined,
+			});
 		}
 		if (current.headSha !== envelope.snapshot.headSha || current.planHash !== envelope.snapshot.planHash)
 			throw new Error('Active brief no longer matches the repository or plan');
@@ -418,7 +422,9 @@ export class PortableWorkflow {
 		if (strict) {
 			if (!(await fs.lstat(result.reportPath)).isFile()) throw new Error('Role report must be a regular file');
 			if (result.role !== 'plan-review') {
-				await this.requirePlanPass(key, progress, plan, current, result.role === 'coding' ? brief : undefined);
+				await this.requirePlanPass(key, progress, plan, current, {
+					codingBrief: result.role === 'coding' ? brief : undefined,
+				});
 			}
 			if (result.role === 'coding' && result.handoffPath !== path.join(this.taskDir(key), 'logs', 'handoff.md'))
 				throw new Error('Strict coding must return the handoff written by vibe handoff');
@@ -561,21 +567,15 @@ export class PortableWorkflow {
 	}
 	async requirePass(key: string, role: 'coding' | 'branch-review' | 'verify', step?: number) {
 		const { current, progress, plan } = await this.context(key);
-		if (progress.portable!.strict && role !== 'coding') await this.requirePlanPass(key, progress, plan, current);
-		const receipts: Receipt[] = [];
-		const attempts = path.join(this.taskDir(key), 'attempts');
-		for (const id of (await fs.pathExists(attempts)) ? await fs.readdir(attempts) : []) {
-			const file = path.join(attempts, id, 'receipt.json');
-			if (!(await fs.pathExists(file))) continue;
-			const receipt = (await fs.readJson(file)) as Receipt;
-			if (
-				receipt.result.runId === progress.portable!.runId &&
-				receipt.result.role === role &&
-				(role !== 'coding' || (receipt.result.role === 'coding' && receipt.result.step === step))
-			)
-				receipts.push(receipt);
-		}
-		const latest = receipts.sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt))[0];
+		const receipts = await this.receipts(key);
+		if (progress.portable!.strict && role !== 'coding')
+			await this.requirePlanPass(key, progress, plan, current, { receipts });
+		const latest = receipts.find(
+			({ result }) =>
+				result.runId === progress.portable!.runId &&
+				result.role === role &&
+				(result.role !== 'coding' || result.step === step)
+		);
 		if (!latest || latest.result.verdict !== 'pass' || !sameSnapshot(current, latest.snapshot))
 			throw new AppError(
 				role === 'branch-review'
@@ -589,7 +589,7 @@ export class PortableWorkflow {
 		const { brief } = await this.envelope(key, latest.result.attemptId);
 		if (progress.portable!.strict) {
 			if (role === 'coding') {
-				await this.requirePlanPass(key, progress, plan, current, brief);
+				await this.requirePlanPass(key, progress, plan, current, { codingBrief: brief, receipts });
 			} else if (brief.strict?.contextVersion !== (await this.strictContextVersion(key, plan))) {
 				throw new AppError(
 					role === 'verify' ? 'TASK_NOT_VERIFIED' : 'CODE_REVIEW_NOT_PASSED',
