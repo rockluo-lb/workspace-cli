@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { roleSchema } from '../contracts/brief-schema.js';
 import { hash, retainBytes } from '../portable/artifacts.js';
 import type { PortableDefinitions, StartTaskOptions } from '../shared/types.js';
+import { retainSkillBundle } from './skill-bundle.js';
 
 const profileName = 'vibe.skills.json';
 const filePath = z
@@ -43,7 +44,7 @@ async function projectFile(root: string, file: string) {
 
 async function snapshotFile(file: Awaited<ReturnType<typeof projectFile>>) {
 	const bytes = await fs.readFile(file.resolved);
-	return { ...file, bytes, contentHash: hash(bytes) };
+	return { reference: file.reference, bytes };
 }
 
 export async function snapshotProjectSkills(
@@ -60,6 +61,7 @@ export async function snapshotProjectSkills(
 		throw error;
 	}
 	const profile = await snapshotFile(await projectFile(root, profilePath));
+	const profileHash = hash(profile.bytes);
 	const { skills: entries } = profileSchema.parse(JSON.parse(profile.bytes.toString('utf8')));
 	const external = new Set(
 		await Promise.all(
@@ -89,8 +91,8 @@ export async function snapshotProjectSkills(
 	}
 	const manifest = {
 		reference: profile.reference,
-		snapshotPath: path.join(history, 'sources', `${profile.contentHash}.json`),
-		contentHash: profile.contentHash,
+		snapshotPath: path.join(history, 'sources', `${profileHash}.json`),
+		contentHash: profileHash,
 	};
 	await retainBytes(profile.bytes, manifest.snapshotPath);
 	const skills: PortableDefinitions['skills'] = [];
@@ -100,18 +102,11 @@ export async function snapshotProjectSkills(
 			if (skillRoles && roles.some((role) => !skillRoles.includes(role)))
 				throw new Error(`Project skill reference exceeds its declared roles: ${reference.reference}`);
 		}
-		const snapshots = await Promise.all([skill, ...references].map(snapshotFile));
-		const identity = hash(JSON.stringify(snapshots.map(({ reference, contentHash }) => [reference, contentHash])));
-		const destination = path.join(history, 'project-skills', identity);
-		const retained = await Promise.all(
-			snapshots.map(async ({ reference, contentHash, bytes }) => {
-				const snapshotPath = path.join(destination, reference);
-				await retainBytes(bytes, snapshotPath);
-				return { reference, snapshotPath, contentHash };
-			})
-		);
-		const [pinned, ...attachments] = retained;
-		skills.push({ ...pinned!, roles, attachments });
+		const [entry, attachments] = await Promise.all([
+			snapshotFile(skill),
+			Promise.all(references.map(snapshotFile)),
+		]);
+		skills.push({ ...(await retainSkillBundle(path.join(history, 'project-skills'), entry, attachments)), roles });
 	}
 	return { manifest, skills };
 }

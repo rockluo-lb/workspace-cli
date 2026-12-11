@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { planTraceFields } from './plan-trace-schema.js';
 
 export const CONTRACT_VERSION = '1.0.0' as const;
 export const roleSchema = z.enum(['lead', 'coding', 'plan-review', 'branch-review', 'verify']);
@@ -33,6 +34,7 @@ const stepSchema = z.strictObject({
 });
 
 const briefBase = runIdentitySchema.extend({
+	...planTraceFields,
 	briefVersion: z.literal(CONTRACT_VERSION),
 	summary: text,
 	acceptanceCriteria: z.array(text),
@@ -42,6 +44,8 @@ const briefBase = runIdentitySchema.extend({
 				id: text,
 				text,
 				stepIds: z.array(z.number().int().positive()),
+				activeRequirements: z.array(z.strictObject({ id: text, decision: text, source: text })).optional(),
+				sharedImpactIds: z.array(text).optional(),
 			})
 		)
 		.optional(),

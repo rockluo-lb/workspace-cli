@@ -4,6 +4,12 @@
 	"guide": "vibe",
 	"document": "workflows/dual-loop/WORKFLOW.md",
 	"team": "delivery",
+	"optionalSkills": {
+		"software-architecture": {
+			"roles": ["lead", "plan-review", "branch-review"],
+			"references": ["references/react.md", "references/frontend-dispatch-example.md"]
+		}
+	},
 	"stages": {
 		"lead": { "role": "lead", "skills": ["vibe"] },
 		"coding": { "role": "coding", "skills": [] },

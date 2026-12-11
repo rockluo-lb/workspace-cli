@@ -18,6 +18,11 @@ export function StartTaskScreen({ result }: { result: StartTaskResult }) {
 			<Section title="Workspace">
 				<KV label="Task Dir" value={result.taskDir} />
 			</Section>
+			{result.planningSkills?.length ? (
+				<Section title="Planning Skills">
+					<BulletList items={result.planningSkills.map(({ id, snapshotPath }) => `${id}  ${snapshotPath}`)} />
+				</Section>
+			) : null}
 			<Section title="Warnings">
 				<BulletList items={result.warnings} color="yellow" />
 			</Section>

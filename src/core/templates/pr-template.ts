@@ -1,3 +1,4 @@
+import { renderPlanTrace } from '../planning/plan-trace.js';
 import { acceptanceMapping, renderAcceptanceOutcomes } from '../portable/acceptance.js';
 import type { PRBuildInput } from '../shared/types.js';
 
@@ -27,6 +28,7 @@ export function renderPrMarkdown(input: PRBuildInput): string {
 		criteria?.length && input.acceptance
 			? `\n## Acceptance verification\n\n${renderAcceptanceOutcomes(criteria, input.acceptance)}\n`
 			: '';
+	const trace = renderPlanTrace(input.plan);
 	return `# ${input.issue.summary}
 
 Jira: \`${input.issue.key}\`
@@ -46,7 +48,7 @@ ${commits}
 ## Verification
 ${verify}
 ${acceptance}
-## PR Context
+${trace ? `${trace}\n\n` : ''}## PR Context
 - Repository: ${input.prContext?.repositoryFullName ?? 'unknown'}
 - Branch: ${input.prContext?.branchName ?? input.plan.branch}
 - Compare: ${input.prContext?.compareUrl ?? 'n/a'}

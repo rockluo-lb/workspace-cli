@@ -3,6 +3,7 @@ import path from 'node:path';
 import { briefSchema, CONTRACT_VERSION, type ContextSource, type RoleBrief } from '../contracts/brief-schema.js';
 import { resolveDefinitions } from '../definitions/resolver.js';
 import { approvedForBrief, latestHandoffByStep, loadLessons } from '../memory/lessons.js';
+import { activeRequirements, renderPlanTrace } from '../planning/plan-trace.js';
 import { loadProjectRules } from '../repo/project-rules.js';
 import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
 import type { BriefOptions, ExecutionPlan, JiraIssueContext, ProgressState } from '../shared/types.js';
@@ -121,6 +122,12 @@ export async function assembleBrief(input: {
 	const acceptanceTrace = acceptanceMapping(plan)?.filter(
 		(criterion) => options.role !== 'coding' || criterion.stepIds.includes(options.stepId!)
 	);
+	const matchesStep = (record: { stepIds: number[]; acceptanceIds: string[] }) =>
+		options.role !== 'coding' ||
+		record.stepIds.includes(options.stepId!) ||
+		acceptanceTrace?.some(({ id }) => record.acceptanceIds.includes(id));
+	const requirementRevisions = activeRequirements(plan.requirementRevisions).filter(matchesStep);
+	const sharedImpacts = plan.sharedImpacts?.filter(matchesStep);
 	const base = {
 		contractVersion: CONTRACT_VERSION,
 		briefVersion: CONTRACT_VERSION,
@@ -130,6 +137,8 @@ export async function assembleBrief(input: {
 		summary: issue.summary,
 		acceptanceCriteria: issue.acceptanceCriteria,
 		acceptanceTrace,
+		...(requirementRevisions.length && { requirementRevisions }),
+		...(sharedImpacts?.length && { sharedImpacts }),
 		contextPath,
 		reportPath: path.join(attemptDir, 'report.md'),
 		repository: { root, baseSha: portable.baseSha, headSha: input.snapshot.headSha },
@@ -191,9 +200,13 @@ export function renderPortableBrief(brief: RoleBrief): string {
 			: brief.role === 'verify'
 				? ' Return one acceptance outcome per criterion as passed, failed, blocked or not-covered. Passed requires evidence with a reference and observation, and other outcomes require a reason.'
 				: '';
+	const trace = renderPlanTrace(brief);
+	const traceInstructions = brief.requirementRevisions?.length
+		? ' Apply active decisions to their linked criteria and retain the original Jira criterion IDs in your result.'
+		: '';
 	const findingInstructions =
 		brief.acceptanceTrace && brief.role === 'branch-review'
 			? ' Include the trigger, impact, and concrete evidence for must-fix findings. When passing, give checked evidence and list any unreviewed scope explicitly.'
 			: '';
-	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions}${attachmentInstructions}${acceptanceInstructions}${findingInstructions} Use this brief and its referenced materials. Return open questions to lead. Write the report to ${brief.reportPath}; return role-result JSON separately.\n\n## Acceptance criteria\n${acceptance}\n\n## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
+	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions}${attachmentInstructions}${acceptanceInstructions}${traceInstructions}${findingInstructions} Use this brief and its referenced materials. Return open questions to lead. Write the report to ${brief.reportPath}; return role-result JSON separately.\n\n## Acceptance criteria\n${acceptance}\n\n${trace ? `${trace}\n\n` : ''}## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
 }

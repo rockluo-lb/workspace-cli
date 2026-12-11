@@ -1,17 +1,30 @@
 import { z } from 'zod';
+import { planTraceFields } from '../contracts/plan-trace-schema.js';
 import { AppError } from '../shared/errors.js';
 import type {
 	AIPlanInput,
 	AIProvider,
 	ExecutionPlan,
 	ExecutionPlanDraft,
+	PlanAmendment,
 	PlanStep,
 	VibeConfig,
 } from '../shared/types.js';
 import { commitBody, renderBranchName, renderCommitMessage } from '../shared/validation.js';
 import { renderPlanMarkdown } from '../templates/plan-template.js';
 
+const planStepDraftSchema = z.object({
+	title: z.string().min(1),
+	description: z.string().optional(),
+	rationale: z.string().optional(),
+	acceptanceIds: z.array(z.string().trim().min(1)).optional(),
+	expectedFiles: z.array(z.string()).optional(),
+	verifyCommands: z.array(z.string()).optional(),
+	commitMessage: z.string().optional(),
+});
+
 const planDraftSchema = z.object({
+	...planTraceFields,
 	summary: z.string().optional(),
 	assumptions: z.array(z.string()).optional(),
 	risks: z.array(z.string()).optional(),
@@ -24,27 +37,28 @@ const planDraftSchema = z.object({
 			})
 		)
 		.optional(),
-	steps: z
-		.array(
-			z.object({
-				title: z.string().min(1),
-				description: z.string().optional(),
-				rationale: z.string().optional(),
-				acceptanceIds: z.array(z.string().trim().min(1)).optional(),
-				expectedFiles: z.array(z.string()).optional(),
-				verifyCommands: z.array(z.string()).optional(),
-				commitMessage: z.string().optional(),
-			})
-		)
-		.min(1),
+	steps: z.array(planStepDraftSchema).min(1),
 });
 
-export function parsePlanDraft(raw: unknown): ExecutionPlanDraft {
-	const result = planDraftSchema.safeParse(raw);
+const planAmendmentSchema = z.strictObject({
+	...planTraceFields,
+	steps: z.array(planStepDraftSchema.strict()).optional(),
+});
+
+function parsePlanInput<T>(schema: z.ZodType<T>, raw: unknown): T {
+	const result = schema.safeParse(raw);
 	if (!result.success) {
 		throw new AppError('PLAN_INVALID', `Plan file is invalid:\n${z.prettifyError(result.error)}`);
 	}
 	return result.data;
+}
+
+export function parsePlanDraft(raw: unknown): ExecutionPlanDraft {
+	return parsePlanInput(planDraftSchema, raw);
+}
+
+export function parsePlanAmendment(raw: unknown): PlanAmendment {
+	return parsePlanInput(planAmendmentSchema, raw);
 }
 
 function normalizeStep(jiraKey: string, config: VibeConfig, step: Partial<PlanStep>, index: number): PlanStep {

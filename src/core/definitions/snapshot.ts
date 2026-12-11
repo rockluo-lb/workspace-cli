@@ -5,18 +5,36 @@ import { sharedSource, writeOnce } from '../portable/artifacts.js';
 import type { PortableDefinitions, StartTaskOptions } from '../shared/types.js';
 import { snapshotProjectSkills } from './project-skills.js';
 import { resolveDefinitions } from './resolver.js';
+import { retainSkillBundle } from './skill-bundle.js';
 
 export async function snapshotDefinitions(
 	root: string,
 	taskDir: string,
 	runId: string,
-	options?: StartTaskOptions
+	options?: StartTaskOptions,
+	resolved?: Awaited<ReturnType<typeof resolveDefinitions>>
 ): Promise<PortableDefinitions> {
-	const { manifests, workflowDocument, teamContract, skills } = await resolveDefinitions();
+	const { manifests, workflowDocument, teamContract, skills } =
+		resolved ?? (await resolveDefinitions(options?.enabledSkills));
 	const history = path.join(taskDir, 'history', runId);
 	const archive = ({ reference, content }: { reference: string; content: string }) =>
 		sharedSource(history, reference, content);
 	const project = await snapshotProjectSkills(root, history, options);
+	const bundledFile = ({ reference, content }: { reference: string; content: string }) => ({
+		reference,
+		bytes: Buffer.from(content),
+	});
+	const packaged = await Promise.all(
+		skills.map(async (skill) => {
+			if (!skill.optionalReferences) return { ...(await archive(skill)), roles: skill.roles };
+			const pinned = await retainSkillBundle(
+				path.join(history, 'packaged-skills'),
+				bundledFile(skill),
+				skill.optionalReferences.map(bundledFile)
+			);
+			return { ...pinned, id: skill.id, roles: skill.roles };
+		})
+	);
 
 	async function external(files: string[] | undefined, roles: readonly WorkflowRole[]) {
 		return Promise.all(
@@ -32,7 +50,7 @@ export async function snapshotDefinitions(
 		manifests: [...(await Promise.all(manifests.map(archive))), ...(project.manifest ? [project.manifest] : [])],
 		documents: await Promise.all([workflowDocument, teamContract].map(archive)),
 		skills: [
-			...(await Promise.all(skills.map(async (skill) => ({ ...(await archive(skill)), roles: skill.roles })))),
+			...packaged,
 			...(await external(
 				options?.skillFiles?.filter((file) => !options.verifySkillFiles?.includes(file)),
 				roleSchema.options

@@ -1,4 +1,5 @@
 import type { RoleResult } from '../contracts/role-result-schema.js';
+import { activeRequirements } from '../planning/plan-trace.js';
 import { AppError } from '../shared/errors.js';
 import type { AcceptanceCriterion, AcceptanceMapping, AcceptanceOutcome, ExecutionPlan } from '../shared/types.js';
 import { hash } from './artifacts.js';
@@ -17,10 +18,21 @@ export function identifyCriteria(criteria: string[]): AcceptanceCriterion[] {
 }
 
 export function acceptanceMapping(plan: ExecutionPlan): AcceptanceMapping[] | undefined {
-	return plan.acceptanceCriteria?.map((criterion) => ({
-		...criterion,
-		stepIds: plan.steps.filter((step) => step.acceptanceIds?.includes(criterion.id)).map((step) => step.id),
-	}));
+	const current = activeRequirements(plan.requirementRevisions);
+	return plan.acceptanceCriteria?.map((criterion) => {
+		const revisions = current
+			.filter((entry) => entry.acceptanceIds.includes(criterion.id))
+			.map(({ id, decision, source }) => ({ id, decision, source }));
+		const impactIds = plan.sharedImpacts
+			?.filter((entry) => entry.acceptanceIds.includes(criterion.id))
+			.map(({ id }) => id);
+		return {
+			...criterion,
+			stepIds: plan.steps.filter((step) => step.acceptanceIds?.includes(criterion.id)).map((step) => step.id),
+			...(revisions.length && { activeRequirements: revisions }),
+			...(impactIds?.length && { sharedImpactIds: impactIds }),
+		};
+	});
 }
 
 export function validateAcceptanceIds(ids: string[], criteria: AcceptanceCriterion[], subject: string) {
@@ -70,22 +82,36 @@ export function validateBranchReviewEvidence(result: Extract<RoleResult, { role:
 		throw new Error('A passing branch review requires checked evidence and an explicit unreviewed scope list');
 }
 
+function renderTraceLinks(criterion: AcceptanceMapping) {
+	return [
+		...(criterion.activeRequirements ?? []).map(
+			({ id, decision, source }) => `  - Active decision **${id}** — ${decision} (${source})`
+		),
+		...(criterion.sharedImpactIds?.length ? [`  - Shared impacts ${criterion.sharedImpactIds.join(', ')}`] : []),
+	];
+}
+
 export function renderAcceptanceMapping(criteria: AcceptanceMapping[]) {
 	return criteria
-		.map(({ id, text, stepIds }) => `- **${id}** ${text} — ${stepIds.map((step) => `step ${step}`).join(', ')}`)
+		.flatMap((criterion) => [
+			`- **${criterion.id}** ${criterion.text} — ${criterion.stepIds.map((step) => `step ${step}`).join(', ')}`,
+			...renderTraceLinks(criterion),
+		])
 		.join('\n');
 }
 
 export function renderAcceptanceOutcomes(criteria: AcceptanceMapping[], outcomes: AcceptanceOutcome[]) {
 	const byId = new Map(outcomes.map((outcome) => [outcome.id, outcome]));
 	return criteria
-		.map(({ id, text, stepIds }) => {
+		.map((criterion) => {
+			const { id, text, stepIds } = criterion;
 			const item = byId.get(id);
 			const detail = item?.reason ? [`  - ${item.reason}`] : [];
 			for (const evidence of item?.evidence ?? [])
 				detail.push(`  - ${evidence.reference} — ${evidence.observation}`);
 			return [
 				`- **${id} · ${item?.status ?? 'unreported'}** ${text} (${stepIds.map((step) => `step ${step}`).join(', ')})`,
+				...renderTraceLinks(criterion),
 				...detail,
 			].join('\n');
 		})

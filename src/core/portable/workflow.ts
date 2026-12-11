@@ -4,6 +4,7 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { briefSchema, type RoleBrief } from '../contracts/brief-schema.js';
 import { roleResultSchema, type RoleResult } from '../contracts/role-result-schema.js';
+import { renderPlanTrace, validatePlanTrace } from '../planning/plan-trace.js';
 import { loadProjectRules } from '../repo/project-rules.js';
 import { AppError } from '../shared/errors.js';
 import { writeJsonAtomic } from '../shared/fs-utils.js';
@@ -85,7 +86,14 @@ export class PortableWorkflow {
 	private async strictContextVersion(key: string, plan: ExecutionPlan) {
 		const ruleFiles = plan.steps.flatMap((step) => step.expectedFiles);
 		const rules = await loadProjectRules(this.deps.rootDir, ruleFiles);
-		return hash(JSON.stringify([await this.issueVersion(key), rules]));
+		const inputs = [await this.issueVersion(key), rules];
+		return hash(
+			JSON.stringify(
+				plan.requirementRevisions?.length || plan.sharedImpacts?.length
+					? [...inputs, plan.requirementRevisions, plan.sharedImpacts]
+					: inputs
+			)
+		);
 	}
 	private async issueVersion(key: string) {
 		return hash(await fs.readFile(path.join(this.taskDir(key), 'issue-import.json')));
@@ -178,7 +186,10 @@ export class PortableWorkflow {
 		await this.ensureIdle(key);
 		if (!current.clean) throw new Error('Start each portable attempt from a clean worktree');
 		const strict = progress.portable!.strict;
-		if (strict?.acceptanceTraceVersion) validateAcceptancePlan(plan);
+		if (strict?.acceptanceTraceVersion) {
+			validateAcceptancePlan(plan);
+			validatePlanTrace(plan);
+		}
 		if (options.role === 'plan-review' && !strict) throw new Error('Plan-review briefs require a strict task');
 		if (strict && options.role !== 'plan-review' && options.role !== 'lead')
 			await this.requirePlanPass(key, progress, plan, current);
@@ -500,7 +511,8 @@ export class PortableWorkflow {
 		if (strict?.acceptanceTraceVersion) {
 			if (result.role === 'plan-review' || result.role === 'branch-review' || result.role === 'verify') {
 				const criteria = this.acceptanceTrace(brief);
-				const traceReport = `# Acceptance trace · ${result.role}\n\nAttempt: ${result.attemptId}\n\nRevision: \`${current.headSha}\`\n\n${renderAcceptanceOutcomes(criteria, result.acceptance ?? [])}\n`;
+				const planTrace = renderPlanTrace(brief);
+				const traceReport = `# Acceptance trace · ${result.role}\n\nAttempt: ${result.attemptId}\n\nRevision: \`${current.headSha}\`\n\n${renderAcceptanceOutcomes(criteria, result.acceptance ?? [])}\n${planTrace ? `\n${planTrace}\n` : ''}`;
 				await retainBytes(Buffer.from(traceReport), path.join(dir, 'acceptance.md'));
 				if (result.role === 'verify') {
 					await this.deps.taskStore.writeReport(key, 'acceptance.md', traceReport);

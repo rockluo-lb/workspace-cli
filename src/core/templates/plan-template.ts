@@ -1,3 +1,4 @@
+import { renderPlanTrace } from '../planning/plan-trace.js';
 import { acceptanceMapping, renderAcceptanceMapping } from '../portable/acceptance.js';
 import type { ExecutionPlan } from '../shared/types.js';
 
@@ -28,6 +29,7 @@ Commit:
 
 	const criteria = acceptanceMapping(plan);
 	const acceptance = criteria?.length ? `\n## Acceptance criteria\n\n${renderAcceptanceMapping(criteria)}\n` : '';
+	const trace = renderPlanTrace(plan, true);
 	return `# Execution Plan for ${plan.jiraKey}
 
 Branch: \`${plan.branch}\`
@@ -44,6 +46,6 @@ ${plan.risks.map((item) => `- ${item}`).join('\n') || '- None'}
 ## Decisions
 ${(plan.decisions ?? []).map((item) => `- ${item.question}\n  - ${item.answer} (${item.source === 'user' ? 'user' : 'lead default'})`).join('\n') || '- None'}
 ${acceptance}
-${steps}
+${trace ? `${trace}\n\n` : ''}${steps}
 `;
 }

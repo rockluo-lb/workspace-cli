@@ -168,6 +168,35 @@ export interface AcceptanceCriterion {
 
 export interface AcceptanceMapping extends AcceptanceCriterion {
 	stepIds: number[];
+	activeRequirements?: Array<Pick<RequirementRevision, 'id' | 'decision' | 'source'>>;
+	sharedImpactIds?: string[];
+}
+
+interface PlanTraceLink {
+	id: string;
+	acceptanceIds: string[];
+	stepIds: number[];
+}
+
+export interface RequirementRevision extends PlanTraceLink {
+	decision: string;
+	rationale: string;
+	source: string;
+	supersedes?: string;
+}
+
+export interface SharedImpact extends PlanTraceLink {
+	interface: string;
+	owner: string;
+	affectedCallers: string[];
+	compatibility: string;
+	checks: string[];
+	rollback: string;
+}
+
+export interface PlanTraceMetadata {
+	requirementRevisions?: RequirementRevision[];
+	sharedImpacts?: SharedImpact[];
 }
 
 export interface AcceptanceEvidence {
@@ -204,7 +233,9 @@ export interface PlanDecision {
 	source?: DecisionSource;
 }
 
-export interface ExecutionPlan {
+export interface ExecutionPlan extends PlanTraceMetadata {
+	/** Digests of applied amendment requests, used to retry interrupted writes without appending twice. */
+	appliedAmendments?: string[];
 	jiraKey: string;
 	branch: string;
 	summary: string;
@@ -215,12 +246,16 @@ export interface ExecutionPlan {
 	steps: PlanStep[];
 }
 
-export interface ExecutionPlanDraft {
+export interface ExecutionPlanDraft extends PlanTraceMetadata {
 	summary?: string;
 	assumptions?: string[];
 	risks?: string[];
 	decisions?: PlanDecision[];
 	steps: Array<Partial<PlanStep>>;
+}
+
+export interface PlanAmendment extends PlanTraceMetadata {
+	steps?: ExecutionPlanDraft['steps'];
 }
 
 export interface StepExecutionDraft {
@@ -335,7 +370,7 @@ interface PinnedSource {
 export interface PortableDefinitions {
 	manifests: PinnedSource[];
 	documents: PinnedSource[];
-	skills: Array<PinnedSource & { roles: BriefRole[]; attachments?: PinnedSource[] }>;
+	skills: Array<PinnedSource & { id?: string; roles: BriefRole[]; attachments?: PinnedSource[] }>;
 }
 export interface StrictWorkflow {
 	hostPublicKey: string;
@@ -430,6 +465,7 @@ export interface StartTaskResult {
 	sourceRoot?: string;
 	confirmation: string;
 	group?: string;
+	planningSkills?: Array<{ id: string; snapshotPath: string }>;
 }
 
 export interface StartTaskOptions {
@@ -440,6 +476,7 @@ export interface StartTaskOptions {
 	strict?: boolean;
 	hostEnforced?: boolean;
 	hostPublicKey?: string;
+	enabledSkills?: string[];
 	skillFiles?: string[];
 	verifySkillFiles?: string[];
 	issueFile?: string;
@@ -837,6 +874,7 @@ export interface WorkflowOrchestrator {
 	startTask(jiraKey: string, options?: StartTaskOptions): Promise<StartTaskResult>;
 	buildContext(jiraKey: string, options?: ContextOptions): Promise<ContextResult>;
 	generatePlan(jiraKey: string, options?: { draft?: ExecutionPlanDraft }): Promise<PlanResult>;
+	amendPlan(jiraKey: string, amendment: PlanAmendment): Promise<PlanResult>;
 	reviewPlan(jiraKey: string): Promise<ReviewResult>;
 	executeStep(jiraKey: string, stepId: number, options?: { dryRun?: boolean }): Promise<ExecuteStepResult>;
 	reviewCode(jiraKey: string, stepId: number): Promise<CodeReviewResult>;

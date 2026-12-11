@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
+import { resolveDefinitions } from '../definitions/resolver.js';
 import { snapshotDefinitions } from '../definitions/snapshot.js';
 import { shellQuote } from '../execution/files-placeholder.js';
 import { resolveScopeFiles } from '../execution/scope-files.js';
@@ -23,7 +24,10 @@ import {
 	renderHandoff,
 	saveLessons,
 } from '../memory/lessons.js';
+import { mergePlanTrace } from '../planning/plan-trace.js';
+import { parsePlanAmendment } from '../planning/planner.js';
 import { identifyCriteria, validateAcceptanceIds, validateAcceptancePlan } from '../portable/acceptance.js';
+import { hash, snapshot } from '../portable/artifacts.js';
 import { issueImportSchema, materialSchema, readIssueImport } from '../portable/issue-import.js';
 import { completeCheckedCommit, configureStrict, readCommitIntent, recordCommitIntent } from '../portable/strict.js';
 import { PortableWorkflow } from '../portable/workflow.js';
@@ -54,6 +58,7 @@ import type {
 	JiraIssueContext,
 	LearnResult,
 	LessonRecord,
+	PlanAmendment,
 	PlanResult,
 	PlanStep,
 	PRBuildInput,
@@ -222,6 +227,11 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 	async startTask(jiraKey: string, options?: StartTaskOptions): Promise<StartTaskResult> {
 		const prefixes = this.deps.config.jira.allowedPrefixes;
 		assertValidJiraKey(jiraKey, prefixes);
+		if (options?.enabledSkills?.length && !options.issueFile)
+			throw new Error('--enable-skill requires a portable start with --issue');
+		const enabledDefinitions = options?.enabledSkills?.length
+			? await resolveDefinitions(options.enabledSkills)
+			: undefined;
 		await this.deps.gitService.ensureCleanWorktree();
 		const initialBranch = await this.deps.gitService.getCurrentBranch();
 		const fallbackBaseBranch = this.deps.config.baseBranch;
@@ -281,7 +291,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 					this.deps.rootDir,
 					path.join(this.deps.stateRoot, 'tasks', jiraKey),
 					runId,
-					options
+					options,
+					enabledDefinitions
 				)
 			: undefined;
 		const branch = renderBranchName(jiraKey, this.deps.config.branchPattern);
@@ -341,6 +352,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				? `Source repository (read-only): ${options.sourceRoot}`
 				: 'Source repository: none (current repo is the write target)',
 		].join('\n');
+		const planningSkills = definitions?.skills.flatMap(({ id, roles, snapshotPath }) =>
+			id && roles.includes('lead') ? [{ id, snapshotPath }] : []
+		);
 
 		return {
 			jiraKey,
@@ -354,6 +368,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			sourceRoot: options?.sourceRoot,
 			confirmation,
 			...(options?.group && { group: options.group }),
+			...(planningSkills?.length && { planningSkills }),
 		};
 	}
 
@@ -522,7 +537,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (committed.length > 0) {
 			throw new AppError(
 				'STEP_ALREADY_COMMITTED',
-				`Steps ${committed.map((step) => step.id).join(', ')} of ${jiraKey} are already committed; regenerating the plan would reset them. Add more work with \`vibe fix ${jiraKey}\` instead.`
+				`Steps ${committed.map((step) => step.id).join(', ')} of ${jiraKey} are already committed; regenerating the plan would reset them. Add more work with \`vibe fix ${jiraKey}\` or amend the strict plan with \`vibe plan ${jiraKey} --amend --from <file>\`.`
 			);
 		}
 
@@ -546,20 +561,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			plan.acceptanceCriteria = identifyCriteria(issue.acceptanceCriteria);
 			validateAcceptancePlan(plan);
 		}
-		if (options?.draft) {
-			const missing: string[] = [];
-			for (const step of plan.steps) {
-				for (const command of await findMissingScripts(this.deps.rootDir, step.verifyCommands)) {
-					missing.push(`step ${step.id}: \`${command}\``);
-				}
-			}
-			if (missing.length > 0) {
-				throw new AppError(
-					'PLAN_INVALID',
-					`Plan file runs package scripts that do not exist in package.json:\n${missing.map((item) => `- ${item}`).join('\n')}`
-				);
-			}
-		}
+		mergePlanTrace(plan, options?.draft ?? {}, previousPlan ?? undefined);
+		if (options?.draft) await this.validatePlanCommands(plan.steps);
 
 		const shared = progress.group ? await this.exchangeDecisions(jiraKey, progress.group, plan) : undefined;
 		await this.deps.taskStore.savePlan(jiraKey, plan);
@@ -583,6 +586,88 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				}),
 			}),
 		};
+	}
+
+	async amendPlan(jiraKey: string, input: PlanAmendment): Promise<PlanResult> {
+		const amendment = parsePlanAmendment(input);
+		const progress = requireValue(
+			await this.deps.taskStore.loadProgress(jiraKey),
+			'STATE_CORRUPTED',
+			`Progress not found for ${jiraKey}`
+		);
+		if (!progress.portable?.strict?.acceptanceTraceVersion)
+			throw new AppError('PLAN_INVALID', 'Plan amendments require a strict task with acceptance tracing');
+		if (progress.status === 'aborted') throw new AppError('STATE_CORRUPTED', 'The task is aborted');
+		await this.portable.ensureIdle(jiraKey);
+		const previous = requireValue(
+			await this.deps.taskStore.loadPlan(jiraKey),
+			'PLAN_NOT_FOUND',
+			`Plan not found for ${jiraKey}`
+		);
+		const current = await snapshot(this.deps.rootDir, progress, previous);
+		if (!current.clean) throw new AppError('GIT_DIRTY_WORKTREE', 'Amendments require a clean worktree');
+		const amendmentHash = hash(JSON.stringify(amendment));
+		if (previous.appliedAmendments?.includes(amendmentHash)) {
+			const reportPath = await this.deps.taskStore.writeTaskFile(
+				jiraKey,
+				'plan.md',
+				renderPlanMarkdown(previous)
+			);
+			return { jiraKey, plan: previous, reportPath };
+		}
+		const lastStep = Math.max(0, ...previous.steps.map(({ id }) => id));
+		const appendedSteps = amendment.steps?.length
+			? this.deps.planner.fromDraft(jiraKey, previous.summary, { steps: amendment.steps }).steps.map((step) => ({
+					...step,
+					id: lastStep + step.id,
+					origin: 'extend' as const,
+				}))
+			: [];
+		const plan: ExecutionPlan = {
+			...previous,
+			steps: [...previous.steps, ...appendedSteps],
+			appliedAmendments: [...(previous.appliedAmendments ?? []), amendmentHash],
+		};
+		validateAcceptancePlan(plan);
+		mergePlanTrace(plan, amendment, previous);
+
+		if (
+			(plan.requirementRevisions?.length ?? 0) === (previous.requirementRevisions?.length ?? 0) &&
+			(plan.sharedImpacts?.length ?? 0) === (previous.sharedImpacts?.length ?? 0)
+		)
+			throw new AppError(
+				'PLAN_INVALID',
+				'The amendment must add a requirement revision or shared impact. Use vibe fix or extend for steps alone.'
+			);
+		await this.validatePlanCommands(appendedSteps);
+		const nextProgress = updateTaskStatus(progress, 'planned');
+		nextProgress.currentStep = plan.steps.find((step) => step.status !== 'committed')?.id;
+		nextProgress.lastError = undefined;
+		const markdown = renderPlanMarkdown(plan);
+		await this.portable.archivePlan(jiraKey, progress, plan, markdown);
+		// Reopen approval before publishing the amended plan so an interrupted write leaves a resumable stage.
+		await this.deps.taskStore.saveProgress(jiraKey, nextProgress);
+		await this.deps.taskStore.savePlan(jiraKey, plan);
+		const reportPath = await this.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', markdown);
+		await this.deps.taskStore.appendLog(
+			jiraKey,
+			'plan.log',
+			`Amended plan with ${appendedSteps.length} follow-up steps`
+		);
+		return { jiraKey, plan, reportPath };
+	}
+
+	private async validatePlanCommands(steps: PlanStep[]) {
+		const missing: string[] = [];
+		for (const step of steps) {
+			for (const command of await findMissingScripts(this.deps.rootDir, step.verifyCommands))
+				missing.push(`step ${step.id}: \`${command}\``);
+		}
+		if (missing.length > 0)
+			throw new AppError(
+				'PLAN_INVALID',
+				`Plan file runs package scripts that do not exist in package.json:\n${missing.map((item) => `- ${item}`).join('\n')}`
+			);
 	}
 
 	/** Puts an already started task into a cross-repository group for its ticket. */

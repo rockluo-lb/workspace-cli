@@ -20,6 +20,12 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 		.option('--host-enforced', 'Confirm the host isolates worker identities, signing, state, and write permissions')
 		.option('--host-public-key <path>', 'Host Ed25519 public key in PEM format for strict role results')
 		.option(
+			'--enable-skill <id>',
+			'Enable an optional packaged skill for a portable run (repeatable)',
+			collect,
+			[] as string[]
+		)
+		.option(
 			'--skill <path>',
 			'Absolute shared skill file to retain for a strict run (repeatable)',
 			collect,
@@ -48,6 +54,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					strict?: boolean;
 					hostEnforced?: boolean;
 					hostPublicKey?: string;
+					enableSkill: string[];
 					skill: string[];
 					verifySkill: string[];
 				}
@@ -63,6 +70,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					strict: options.strict,
 					hostEnforced: options.hostEnforced,
 					hostPublicKey: options.hostPublicKey,
+					enabledSkills: options.enableSkill,
 					skillFiles: options.skill,
 					verifySkillFiles: options.verifySkill,
 				});

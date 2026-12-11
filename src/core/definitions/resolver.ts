@@ -17,6 +17,12 @@ const workflowSchema = z.strictObject({
 	guide: id,
 	document: documentPath,
 	team: id,
+	optionalSkills: z
+		.record(
+			id,
+			z.strictObject({ roles: z.array(roleSchema).min(1), references: z.array(documentPath).default([]) })
+		)
+		.default({}),
 	stages: z.strictObject({
 		'lead': stage('lead'),
 		'coding': stage('coding'),
@@ -40,9 +46,10 @@ interface DefinitionText {
 interface SkillText extends DefinitionText {
 	id: string;
 	roles: WorkflowRole[];
+	optionalReferences?: DefinitionText[];
 }
 
-export async function resolveDefinitions() {
+export async function resolveDefinitions(enabledSkills: readonly string[] = []) {
 	const here = path.dirname(fileURLToPath(import.meta.url));
 	const candidates = ['../../..', '../../../..'].map((relative) => path.resolve(here, relative, 'definitions'));
 	const exists = await Promise.all(
@@ -58,6 +65,12 @@ export async function resolveDefinitions() {
 
 	const workflowManifest = await read(defaultWorkflow);
 	const workflow = workflowSchema.parse(JSON.parse(workflowManifest.content));
+	for (const skillId of enabledSkills) {
+		if (!Object.hasOwn(workflow.optionalSkills, skillId))
+			throw new Error(
+				`Unknown optional skill "${skillId}". Available skills: ${Object.keys(workflow.optionalSkills).join(', ')}`
+			);
+	}
 	const teamManifest = await read(`teams/${workflow.team}/team.json`);
 	const team = teamSchema.parse(JSON.parse(teamManifest.content));
 	if (
@@ -70,13 +83,24 @@ export async function resolveDefinitions() {
 		throw new Error('The selected workflow guide must be a lead skill');
 
 	const roles = roleSchema.options;
-	const skillIds = [...new Set(roles.flatMap((role) => workflow.stages[role].skills))];
+	const enabled = new Set(enabledSkills);
+	const skillIds = [...new Set([...roles.flatMap((role) => workflow.stages[role].skills), ...enabled])];
 	const skills: SkillText[] = await Promise.all(
-		skillIds.map(async (skillId) => ({
-			...(await read(`skills/${skillId}/SKILL.md`)),
-			id: skillId,
-			roles: roles.filter((role) => workflow.stages[role].skills.includes(skillId)),
-		}))
+		skillIds.map(async (skillId) => {
+			const optional = enabled.has(skillId) ? workflow.optionalSkills[skillId] : undefined;
+			return {
+				...(await read(`skills/${skillId}/SKILL.md`)),
+				id: skillId,
+				roles: roles.filter(
+					(role) => workflow.stages[role].skills.includes(skillId) || optional?.roles.includes(role)
+				),
+				...(optional && {
+					optionalReferences: await Promise.all(
+						optional.references.map((file) => read(`skills/${skillId}/${file}`))
+					),
+				}),
+			};
+		})
 	);
 	const [workflowDocument, teamContract] = await Promise.all([read(workflow.document), read(team.contract)]);
 	return {

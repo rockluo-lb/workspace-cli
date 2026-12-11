@@ -53,6 +53,15 @@ The [role cards](definitions/teams/delivery/roles.contract.md#role-cards) are pa
 
 Append `--skill /absolute/path/to/definitions/skills/frontend-design-system/SKILL.md` to `vibe start --strict` to share that file across the task. Repeat `--skill` for additional files. In strict mode, use `--verify-skill` for a file needed exclusively in final verification. A project skill profile can assign repository-local skill files to specific roles in any portable run.
 
+Use the optional [Software architecture skill](definitions/skills/software-architecture/SKILL.md) for changes to shared contracts, software boundaries, or migration paths. Enable it explicitly at portable start:
+
+```bash
+vibe start PROJ-123 --issue /absolute/issue.json --lead-session lead-session-id \
+  --enable-skill software-architecture
+```
+
+The start output identifies the retained skill for lead to read before drafting the plan. Branch review briefs and strict mode's plan review briefs include the same snapshot and its optional React reference. Coding and final verification continue with their assigned briefs. The skill is off by default, and the flag can be repeated to select additional packaged options when available.
+
 ### Project skills
 
 Add an optional `vibe.skills.json` at the target repository root to give specific roles project instructions and the files those instructions reference. For example, assign browser acceptance instructions and assets to final verification:
@@ -154,6 +163,10 @@ All repository changes, including design-gap TODOs, go through coding dispatch. 
 Run `vibe context KEY` to get stable acceptance IDs for the imported Jira criteria. In the plan JSON, set `acceptanceIds` on the steps that own each criterion. A criterion may span multiple steps. Foundation steps may have no IDs. For a repair, use `vibe fix KEY --acceptance <id>` alongside the step's message and file scope.
 
 The reviewer records criterion coverage and the verify worker records the final result and evidence for each criterion. A passing result needs evidence for every criterion. Branch findings also record the trigger, impact, and evidence. The task directory retains each round's trace and the PR draft includes the current verification summary. See the [acceptance and evidence contract](definitions/teams/delivery/roles.contract.md#acceptance-and-evidence).
+
+#### Requirement revisions and shared interface changes
+
+A strict plan can link changed requirements and shared interface impacts to acceptance IDs and their owning steps. Run `vibe plan KEY --amend --from /absolute/changes.json` to append those records and any follow-up steps to an existing plan. The original Jira criteria and recorded commits stay traceable. Reviewers and verify see the active decision beside each linked criterion. The amendment reopens plan review and requires a new branch review and verification. See the [trace record fields](definitions/teams/delivery/roles.contract.md#requirement-revisions-and-shared-interface-impacts).
 
 ## One ticket in several repositories
 

@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 import fs from 'fs-extra';
 import path from 'node:path';
-import { parsePlanDraft } from '../../core/planning/planner.js';
+import { parsePlanAmendment, parsePlanDraft } from '../../core/planning/planner.js';
 import type { AppContext } from '../runtime.js';
 import { printValue } from '../runtime.js';
 
@@ -10,11 +10,17 @@ export function registerPlanCommand(program: Command, getApp: () => Promise<AppC
 		.command('plan')
 		.argument('<jiraKey>')
 		.option('--from <file>', 'Import the plan from a JSON file instead of generating it')
+		.option('--amend', 'Append trace records and follow-up steps to the existing strict plan')
 		.description('Generate a step-by-step execution plan')
-		.action(async (jiraKey: string, options: { from?: string }) => {
+		.action(async (jiraKey: string, options: { from?: string; amend?: boolean }) => {
+			if (options.amend && !options.from) throw new Error('--amend requires --from <file>');
 			const app = await getApp();
-			const draft = options.from ? parsePlanDraft(await fs.readJson(path.resolve(options.from))) : undefined;
-			const result = await app.orchestrator.generatePlan(jiraKey, { draft });
+			const raw = options.from ? await fs.readJson(path.resolve(options.from)) : undefined;
+			const result = options.amend
+				? await app.orchestrator.amendPlan(jiraKey, parsePlanAmendment(raw))
+				: await app.orchestrator.generatePlan(jiraKey, {
+						draft: options.from ? parsePlanDraft(raw) : undefined,
+					});
 			printValue('Generate Plan', result);
 		});
 }

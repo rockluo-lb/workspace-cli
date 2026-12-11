@@ -171,6 +171,8 @@ A small change can use one approved step and one coding worker. For larger work,
 
 Give each approved step one primary coding worker. Dispatch steps sequentially in the shared worktree, and accept and commit the checked change before dispatching the next step. Use a separate coding session for each step. A worker can resume its own step for a retry. Keep the same independent reviewer across both review loops regardless of how many coding workers are assigned.
 
+When the task enables `software-architecture`, lead and reviewers can use the pinned `references/frontend-dispatch-example.md` attachment listed in their brief. At startup, lead can also open it relative to the skill path shown in Planning Skills.
+
 ### Handoff and local files
 
 Send the latest brief path and changed inputs on each new round. For workflow instructions and project rules, workers use the applicable retained sources referenced in the brief. Built-in and `--skill` documents are captured at start. The CLI hashes project rules when building a brief, so workers can reuse previously read content and open only new or changed snapshots. A fresh worker can recover the same inputs and prior review evidence from the task directory.
@@ -233,3 +235,22 @@ Plan evidence should point to the responsible step and acceptance approach. Bran
 For each branch finding, include `trigger`, `impact`, and an `evidence` array alongside the existing ID, file, step, problem and suggested change. Use a concrete path and line or a recorded observation that allows the reviewer to locate the issue. A passing branch review includes a nonempty `checked` evidence array and an explicit `unreviewed` string array, empty when there is no unreviewed scope. Record an unreviewed acceptance criterion as `not-covered` or `blocked`.
 
 Review and verify attempt directories retain `acceptance.md`. Branch attempts also retain `branch-review-evidence.md`. The signed JSON remains the authoritative receipt. `reports/acceptance.md` shows the most recently accepted verification attempt, including failed or blocked results. The PR draft reads the current passing receipt.
+
+### Requirement revisions and shared interface impacts
+
+A strict plan can record changing requirements and shared interfaces that need compatibility review. Use these optional fields in the plan JSON:
+
+- `requirementRevisions` records have an `id`, `decision`, `rationale`, `source`, `acceptanceIds` and `stepIds`. The decision states the current expected behavior and the source identifies where it was confirmed. Set `supersedes` to an earlier active revision when replacing it. Give the new decision a new ID and include all criteria from the prior decision, even if the change restores original behavior for one of them.
+- `sharedImpacts` records have an `id`, `interface`, `owner`, `affectedCallers`, `compatibility`, `checks`, `rollback`, `acceptanceIds` and `stepIds`. Use arrays for affected callers and checks. Identify what remains compatible, what callers need to change and how to restore the previous behavior if needed. Checks in the impact record are review inputs. Put commands to execute in the usual step or task verification configuration.
+
+Both record types link to known acceptance criteria and planned steps. Include a step that owns each linked criterion. IDs are unique within the plan and saved records are immutable. The plan archive retains superseded decisions. Briefs, acceptance reports and the PR draft show any active decision beside the original Jira criterion and give the relevant shared impact IDs. The original source wording and acceptance ID remain available for traceability.
+
+To amend an existing strict plan, run:
+
+```bash
+vibe plan KEY --amend --from /absolute/changes.json
+```
+
+The amendment file accepts `requirementRevisions`, `sharedImpacts` and optional new `steps`. Include at least one new trace record. New steps are numbered after the highest existing step; their `acceptanceIds` identify criterion ownership. Use those assigned step numbers in the new records. An amendment preserves the existing steps and commits. It requires a clean worktree and no active worker. You can retry the same input after an interrupted write without adding its steps twice. Use `vibe fix` or `vibe extend` if you only need to append a step.
+
+Review the amended plan before dispatching new code. An amendment invalidates the old signed approvals and verification even on the same Git revision. The next branch review starts at the task base. Browser and visual checks remain part of final verification after branch review.
