@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "97e78deb-8ea0-4ddb-a8ab-0f2cf480b7cc",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-vibe-flow-20261211-110816/diagnosis/.analysis-input-37af1609e3af398824245247.json",
+  "output": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-vibe-flow-20261211-110816/diagnosis/architecture.html",
+  "specification": {
+    "sha256": "8ba8f01521528d314bd56a40d6951833dd58c28fb42e69f72ba2d8e05173a53c",
+    "bytes": 14030
+  },
+  "artifact": {
+    "sha256": "74fa84228ddd021444d0daaf2078869f43c8f39f25c53fb8ce47ec2d4b637c28",
+    "bytes": 984072
+  }
+}
