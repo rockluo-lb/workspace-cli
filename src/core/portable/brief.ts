@@ -136,6 +136,7 @@ export async function assembleBrief(input: {
 		jiraKey: issue.key,
 		summary: issue.summary,
 		spec: plan.spec,
+		classification: progress.classification,
 		acceptanceCriteria: issue.acceptanceCriteria,
 		acceptanceTrace,
 		...(requirementRevisions.length && { requirementRevisions }),

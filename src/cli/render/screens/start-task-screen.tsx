@@ -1,3 +1,4 @@
+import { describeProfile } from '../../../core/routing/profile.js';
 import { Box } from 'ink';
 import type { StartTaskResult } from '../../../core/shared/types.js';
 import { ScreenFrame, Section } from '../components/layout.js';
@@ -15,7 +16,8 @@ export function StartTaskScreen({ result }: { result: StartTaskResult }) {
 				<KV label="Created" value={result.branch} color="green" />
 				<KV label="Current" value={result.currentBranch} color="green" />
 			</Section>
-			<Section title="Workspace">
+			{result.classification ? <Section title="Delivery profile"><BulletList items={[describeProfile(result.classification)]}/></Section>:null}
+<Section title="Workspace">
 				<KV label="Task Dir" value={result.taskDir} />
 				{result.stateRoot ? <KV label="State Root" value={result.stateRoot} /> : null}
 				{result.stateRootStatus ? <KV label="Root Status" value={result.stateRootStatus} /> : null}

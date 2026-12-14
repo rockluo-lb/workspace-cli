@@ -92,7 +92,8 @@ export class DefaultPlanner {
 			...step,
 			expectedFiles: step.expectedFiles?.slice(0, this.config.planning.maxFilesPerStep),
 		}));
-		while (rawSteps.length < this.config.planning.minSteps) {
+		const minimum = params.classification?.profile === 'quick' ? 1 : this.config.planning.minSteps;
+		while (rawSteps.length < minimum) {
 			rawSteps.push({
 				title: `Additional step ${rawSteps.length + 1}`,
 				description: 'Fill the remaining scoped work for this task.',

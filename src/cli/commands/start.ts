@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import { profileSchema, signalSchema } from '../../core/routing/profile.js';
 import { collect } from '../file-list.js';
 import type { AppContext } from '../runtime.js';
 import { printValue } from '../runtime.js';
@@ -7,6 +8,13 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 	program
 		.command('start')
 		.argument('<jiraKey>')
+		.option('--profile <name>', 'Override automatic task profile (quick, standard, complex)')
+		.option(
+			'--signal <name>',
+			'Add a routing signal (repeatable): ' + signalSchema.options.join(', '),
+			collect,
+			[] as string[]
+		)
 		.option('--issue <path>', 'Start a portable task from a retrieved Jira snapshot')
 		.option(
 			'--base <branch>',
@@ -45,6 +53,8 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 			async (
 				jiraKey: string,
 				options: {
+					profile?: string;
+					signal: string[];
 					base?: string;
 					group?: string;
 					source?: string;
@@ -61,6 +71,8 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 			) => {
 				const app = await getApp();
 				const result = await app.orchestrator.startTask(jiraKey, {
+					profile: profileSchema.optional().parse(options.profile),
+					signals: signalSchema.array().parse(options.signal),
 					base: options.base,
 					group: options.group,
 					sourceRoot: options.source,

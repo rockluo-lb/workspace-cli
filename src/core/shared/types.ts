@@ -1,4 +1,5 @@
 import type { EvidenceKind, TaskSpec } from '../contracts/task-spec.js';
+import type { Classification, Profile, Signal } from '../routing/profile.js';
 export type PackageManager = 'npm' | 'pnpm' | 'yarn';
 export type WorkspaceType = 'single' | 'monorepo';
 export type LinkType = 'jira' | 'confluence' | 'figma' | 'prototype' | 'api-doc' | 'other';
@@ -386,6 +387,7 @@ export interface StrictWorkflow {
 }
 
 export interface ProgressState {
+	classification?: Classification;
 	portable?: {
 		runId: string;
 		baseSha: string;
@@ -460,6 +462,7 @@ export interface VibeConfig {
 }
 
 export interface StartTaskResult {
+	classification?: Classification;
 	jiraKey: string;
 	initialBranch: string;
 	baseBranch: string;
@@ -479,6 +482,8 @@ export interface StartTaskResult {
 }
 
 export interface StartTaskOptions {
+	profile?: Profile;
+	signals?: Signal[];
 	/** Branch to cut the task branch from; checked against the remote before use. */
 	base?: string;
 	/** Cross-repository group for one Jira ticket worked on in several repositories. */
@@ -777,6 +782,7 @@ export interface ExternalToolAdapter {
 }
 
 export interface AIPlanInput {
+	classification?: Classification;
 	issue: JiraIssueContext;
 	links: ExternalLink[];
 	repoContext: RepoContext;

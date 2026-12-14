@@ -35,6 +35,7 @@ import { PortableWorkflow } from '../portable/workflow.js';
 import { ProductivityLedger } from '../productivity/ledger.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { loadProjectRules } from '../repo/project-rules.js';
+import { classify, describeProfile } from '../routing/profile.js';
 import { AppError } from '../shared/errors.js';
 import { slimIssue } from '../shared/issue-text.js';
 import { isMigrationText, issuePlainText, parityChecklistTemplate } from '../shared/migration.js';
@@ -264,6 +265,10 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const comments = imported ? [] : await this.deps.tools.jira.getIssueComments(jiraKey);
 		const commentLinks = comments.flatMap((comment) => commentBodyLinks(comment.body));
 		const links = mergeLinks(issue, directLinks, commentLinks);
+		const classification = classify({ ...issue, links }, options?.profile, [
+			...(options?.signals ?? []),
+			...(options?.sourceRoot || options?.group ? ['crossRepository' as const] : []),
+		]);
 		const warnings: string[] = [...(resolvedBase?.warnings ?? [])];
 
 		for (const link of links.filter((item) => item.type === 'figma')) {
@@ -305,6 +310,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (imported)
 			await this.deps.taskStore.writeTaskFile(jiraKey, 'issue-import.json', JSON.stringify(imported, null, 2));
 		const progress: ProgressState = {
+			classification,
 			...(imported
 				? {
 						portable: {
@@ -359,6 +365,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 
 		return {
 			jiraKey,
+			classification,
 			initialBranch,
 			baseBranch,
 			branch,
@@ -495,6 +502,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				.map((material) => `\n## ${material.reference}\n${material.content}\n`)
 				.join('');
 		}
+		if (progress.classification)
+			content += '\n## Delivery profile\n' + describeProfile(progress.classification) + '\n';
 		const reportPath = await this.deps.taskStore.writeReport(jiraKey, 'context.md', content);
 		const nextProgress =
 			progress.status === 'initialized' || progress.status === 'failed'
@@ -547,6 +556,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const plan = options?.draft
 			? this.deps.planner.fromDraft(jiraKey, issue.summary, options.draft)
 			: await this.deps.planner.generate({
+					classification: progress.classification,
 					jiraKey,
 					issue,
 					links,

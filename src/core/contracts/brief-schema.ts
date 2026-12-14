@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { classificationSchema } from '../routing/profile.js';
 import { planTraceFields } from './plan-trace-schema.js';
 import { evidenceKind, taskSpecSchema } from './task-spec.js';
 
@@ -39,6 +40,7 @@ const briefBase = runIdentitySchema.extend({
 	briefVersion: z.literal(CONTRACT_VERSION),
 	summary: text,
 	spec: taskSpecSchema.optional(),
+	classification: classificationSchema.optional(),
 	acceptanceCriteria: z.array(text),
 	acceptanceTrace: z
 		.array(
