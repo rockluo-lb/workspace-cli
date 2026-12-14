@@ -45,7 +45,7 @@ describe('task memory', () => {
 		expect(candidates).toHaveLength(2);
 		expect(candidates.find((c) => c.kind === 'decision')).toMatchObject({
 			text: 'Keep pagination? → Yes',
-			scope: GLOBAL_LESSON_SCOPE,
+			scope: workspace,
 		});
 		expect(candidates.find((c) => c.kind === 'review')).toMatchObject({
 			text: 'Edited the list view.',

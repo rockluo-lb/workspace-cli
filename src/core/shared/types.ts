@@ -543,10 +543,11 @@ export interface BriefResult {
 	appliedRules: string[];
 }
 
-export type LessonKind = 'decision' | 'review' | 'files';
+export type LessonKind = 'decision' | 'review' | 'finding' | 'files';
 export type LessonStatus = 'pending' | 'approved' | 'rejected';
 
 export interface LessonEvidence {
+	suggestion?: string;
 	jiraKey: string;
 	source: string;
 }
@@ -922,6 +923,7 @@ export interface WorkflowOrchestrator {
 	adoptTask(jiraKey: string): Promise<AdoptTaskResult>;
 	buildBrief(jiraKey: string, options: BriefOptions): Promise<BriefResult>;
 	recordHandoff(jiraKey: string, stepId: number, text: string): Promise<HandoffResult>;
+	retroTask(jiraKey: string): Promise<{ jiraKey: string; reportPath: string }>;
 	learnTask(jiraKey: string): Promise<LearnResult>;
 	listLessons(): Promise<LessonRecord[]>;
 	setLessonStatus(id: string, status: 'approved' | 'rejected'): Promise<LessonRecord>;

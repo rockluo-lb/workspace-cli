@@ -196,13 +196,13 @@ The file is outside the repository. Do not `git add` it.
 
 ### `vibe learn <JIRA_KEY>`
 
-**Purpose:** Run by the lead only after `vibe verify` has passed (`pr_ready`). Suggests lessons from plan decisions and handoff notes, not committed-file lists, and stores them in `~/.vibe/lessons.json` with status `pending`. This file is shared by every repo, not kept inside one workspace directory.
+**Purpose:** Run by the lead only after `vibe verify` has passed (`pr_ready`). Suggests lessons from plan decisions, review findings and handoff notes, not committed-file lists, and stores them in `~/.vibe/lessons.json` with status `pending`. This file is shared by every repo, not kept inside one workspace directory.
 
 Fails with `TASK_NOT_VERIFIED` before that. A repeated run merges evidence into an existing lesson instead of adding a duplicate. A rejected lesson stays rejected.
 
 ### `vibe memory`
 
-Lists every lesson with its scope. Task decisions are scoped `global` and, once approved, apply to later briefs in every repo; handoff-derived lessons are scoped to the workspace they came from and only appear in that repo's briefs. `vibe memory approve --id <id>` approves a lesson; `vibe memory reject --id <id>` keeps it out. A decision recorded on the current task, and a project rule, win when they conflict with a shared convention. Leave suggested lessons pending for user review; do not approve them inside the coding loop.
+Lists every lesson with its scope. New decisions, handoff notes and review findings are workspace scoped. Existing global lessons retain their scope. `vibe memory approve --id <id>` approves a lesson; `vibe memory reject --id <id>` keeps it out. A decision recorded on the current task, and a project rule, win when they conflict with a shared convention. Leave suggested lessons pending for user review; do not approve them inside the coding loop.
 
 Rerun `vibe brief` after `vibe scope`, `vibe plan --from`, `vibe handoff`, or an approved lesson, so the brief matches the current step.
 
@@ -465,3 +465,7 @@ Abort a task. It can be restarted with `vibe start`.
 Clear this workspace's local vibe state only when requested. Source files, branches, and remotes are unaffected, and `~/.vibe/lessons.json` is kept because lessons are shared across repositories.
 
 Without `--force` it is a dry run: it prints the state directory and its top-level entries and deletes nothing. With `--force` it removes `<state dir>/workspaces/<repo>-<hash>/` only, not the whole `~/.vibe` root, so other repositories and the shared lessons survive.
+
+## vibe retro KEY
+
+Use after rework or a blocked check. Read reports/retro.md for recorded failures and recurring findings. Compare the original attempts before proposing a type, lint or workflow check. This command leaves memory and project rules unchanged.

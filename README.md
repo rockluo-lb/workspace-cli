@@ -221,3 +221,9 @@ Add an optional `when` to each entry in `vibe.skills.json`. All specified condit
 ```
 
 Supported flags are uiChange, sharedComponent, apiContractChange, crossRepository, dataMutation and permissionChange. Vibe retains the classification, profile file and matched bundles in run history at portable start. Skill files must exist even when excluded. Only assigned roles receive their matched files and attachments. Explicitly enabled packaged skills remain independent of these filters. To change the selection, start a new run.
+
+## Retrospectives and corrections
+
+Run `vibe retro KEY` on any planned task, including blocked work. It writes a local `reports/retro.md` with step counts, verification failures, recorded portable reviews and blockers. Once verified, `vibe learn KEY` saves decisions, handoffs and review findings as workspace-scoped candidates. Existing global lessons remain global.
+
+Retro compares current findings with learned findings from the same workspace. A matching problem on two distinct Jira keys produces a correction proposal with sources. Matching ignores case and whitespace. Multiple rounds on one ticket count once for recurrence. Rejected findings stay excluded. Only approved lessons enter briefs. Retro never approves lessons or edits the repository.

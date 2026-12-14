@@ -25,6 +25,7 @@ import {
 	renderHandoff,
 	saveLessons,
 } from '../memory/lessons.js';
+import { findingCandidates, retrospective } from '../memory/retrospective.js';
 import { mergePlanTrace } from '../planning/plan-trace.js';
 import { parsePlanAmendment } from '../planning/planner.js';
 import { identifyCriteria, validateAcceptanceIds, validateAcceptancePlan } from '../portable/acceptance.js';
@@ -1880,6 +1881,26 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		return { jiraKey, stepId, logPath };
 	}
 
+	async retroTask(jiraKey: string) {
+		assertValidJiraKey(jiraKey, this.deps.config.jira.allowedPrefixes);
+		const progress = requireValue(
+			await this.deps.taskStore.loadProgress(jiraKey),
+			'STATE_CORRUPTED',
+			'Task not found'
+		);
+		const plan = requireValue(await this.deps.taskStore.loadPlan(jiraKey), 'PLAN_NOT_FOUND', 'Plan not found');
+		const results = progress.portable ? await this.portable.runResults(jiraKey, progress.portable.runId) : [];
+		const { report, ...summary } = retrospective(
+			progress,
+			plan,
+			results,
+			await loadLessons(resolveStateBaseDir()),
+			workspaceId(this.deps.rootDir)
+		);
+		const reportPath = await this.deps.taskStore.writeReport(jiraKey, 'retro.md', report);
+		return { jiraKey, reportPath, ...summary };
+	}
+
 	async learnTask(jiraKey: string): Promise<LearnResult> {
 		const plan = requireValue(
 			await this.deps.taskStore.loadPlan(jiraKey),
@@ -1897,12 +1918,18 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				`Task ${jiraKey} is ${progress.status}. Run \`vibe learn\` only after \`vibe verify\` has passed.`
 			);
 		}
+		if (progress.portable) {
+			await this.portable.ensureIdle(jiraKey);
+			await this.portable.requirePass(jiraKey, 'verify');
+		}
 		const handoffLog = (await this.deps.taskStore.readLog(jiraKey, 'handoff.md')) ?? '';
-		const merged = mergeLessons(
-			await loadLessons(resolveStateBaseDir()),
-			jiraKey,
-			candidatesFromTask(jiraKey, plan, handoffLog, workspaceId(this.deps.rootDir))
-		);
+		const merged = mergeLessons(await loadLessons(resolveStateBaseDir()), jiraKey, [
+			...candidatesFromTask(jiraKey, plan, handoffLog, workspaceId(this.deps.rootDir)),
+			...findingCandidates(
+				progress.portable ? await this.portable.runResults(jiraKey, progress.portable.runId) : [],
+				workspaceId(this.deps.rootDir)
+			),
+		]);
 		await saveLessons(resolveStateBaseDir(), merged.lessons);
 		await this.deps.taskStore.appendLog(jiraKey, 'learn.log', `created=${merged.created} merged=${merged.merged}`);
 		return {

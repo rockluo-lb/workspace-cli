@@ -608,6 +608,9 @@ export class PortableWorkflow {
 		}
 		return result;
 	}
+	async runResults(key: string, runId: string) {
+		return (await this.receipts(key)).map((r) => r.result).filter((r) => r.runId === runId && r.jiraKey === key);
+	}
 	private async receipts(key: string) {
 		const receipts: Receipt[] = [];
 		const attempts = path.join(this.taskDir(key), 'attempts');

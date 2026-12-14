@@ -2,7 +2,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/core/create-app.js';
-import { resolveWorkspaceStateDir } from '../../src/core/shared/state-paths.js';
+import { resolveWorkspaceStateDir, workspaceId } from '../../src/core/shared/state-paths.js';
 import { createTempDir, initGitRepo, run, useTempStateRoot } from '../helpers/test-env.js';
 
 describe('workflow integration', () => {
@@ -182,6 +182,8 @@ describe('workflow integration', () => {
 
 		// Worker time is taken from dispatch to acceptance or cancellation, not from human hours.
 		const record = await app.orchestrator.productivity.build('PJ-1');
+		const retro = await app.orchestrator.retroTask('PJ-1');
+		expect(retro.counts).toMatchObject({ repairSteps: 1, branchReviews: 2, blockedAttempts: 0 });
 		expect(record.agentExecution.source).toBe('recorded');
 		expect(record.rework).toMatchObject({ followUpSteps: 1, branchReviewRounds: 2, failedBranchReviews: 0 });
 	}, 30_000);
@@ -539,11 +541,14 @@ describe('workflow integration', () => {
 		}
 		await app.taskStore.savePlan('CRMCN-56', plan);
 
+		const retro = await app.orchestrator.retroTask('CRMCN-56');
+		expect(await fs.readFile(retro.reportPath, 'utf8')).toContain('Retrospective · CRMCN-56');
+		expect(await app.orchestrator.listLessons()).toEqual([]);
 		const learned = await app.orchestrator.learnTask('CRMCN-56');
 		expect(learned.created).toBeGreaterThan(0);
 		const decision = learned.pending.find((lesson) => lesson.text.includes('Keep pagination?'));
 		expect(decision?.status).toBe('pending');
-		expect(decision?.scope).toBe('global');
+		expect(decision?.scope).toBe(workspaceId(rootDir));
 		expect(await fs.pathExists(path.join(stateBaseDir, 'lessons.json'))).toBe(true);
 		expect(await fs.pathExists(path.join(stateRoot, 'lessons.json'))).toBe(false);
 		expect(await fs.pathExists(path.join(rootDir, 'lessons.json'))).toBe(false);
