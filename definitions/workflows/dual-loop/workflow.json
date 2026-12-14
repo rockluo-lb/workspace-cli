@@ -4,6 +4,14 @@
 	"guide": "vibe",
 	"document": "workflows/dual-loop/WORKFLOW.md",
 	"team": "delivery",
+	"skillReferences": {
+		"requirement-analysis": [
+			"references/bugfix.md",
+			"references/feature.md",
+			"references/migration.md",
+			"references/refactor.md"
+		]
+	},
 	"optionalSkills": {
 		"software-architecture": {
 			"roles": ["lead", "plan-review", "branch-review"],
@@ -11,7 +19,7 @@
 		}
 	},
 	"stages": {
-		"lead": { "role": "lead", "skills": ["vibe"] },
+		"lead": { "role": "lead", "skills": ["vibe", "requirement-analysis"] },
 		"coding": { "role": "coding", "skills": [] },
 		"plan-review": { "role": "reviewer", "skills": ["design-coverage"] },
 		"branch-review": { "role": "reviewer", "skills": ["design-coverage", "branch-review"] },

@@ -18,7 +18,7 @@ vibe context KEY
 vibe plan KEY --from /absolute/plan.json
 ```
 
-Use the [Delivery team contract](../../teams/delivery/roles.contract.md#strict-mode) for dispatch, signatures, and recovery. An explicitly enabled lead skill appears under Planning Skills at start. Read its retained copy before drafting the plan.
+Use the [Delivery team contract](../../teams/delivery/roles.contract.md#strict-mode) for dispatch, signatures, and recovery. Read the retained requirement-analysis entry under Planning Skills at portable start. Open only the applicable scenario guidance and any explicitly enabled lead skills before drafting the plan.
 
 ### Plan review loop
 

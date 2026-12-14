@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pendingDecision, recordDecision } from '../../src/core/approval/decision.js';
 import { createApp } from '../../src/core/create-app.js';
+import { hash } from '../../src/core/portable/artifacts.js';
 import { resolveWorkspaceStateDir, workspaceId } from '../../src/core/shared/state-paths.js';
 import { createTempDir, initGitRepo, run, useTempStateRoot } from '../helpers/test-env.js';
 
@@ -32,7 +33,7 @@ describe('workflow integration', () => {
 		const app = await createApp(root);
 		const key = 'PJ-1';
 		const issueFile = path.join(state, 'issue.json');
-		const start = async (summary: string) => {
+		const start = async (summary: string, enabledSkills?: string[]) => {
 			await fs.writeJson(issueFile, {
 				version: '1.0.0',
 				source: {
@@ -43,10 +44,24 @@ describe('workflow integration', () => {
 				issue: { key, summary, acceptanceCriteria: [summary], labels: [], links: [] },
 				materials: [],
 			});
-			return app.orchestrator.startTask(key, { issueFile, leadSessionId: 'lead' });
+			return app.orchestrator.startTask(key, { issueFile, leadSessionId: 'lead', enabledSkills });
 		};
-		const { taskDir } = await start('First requirement');
+		const { taskDir, planningSkills } = await start('First requirement');
 		const first = (await app.taskStore.loadProgress(key))!.portable!;
+		const entry = first.definitions!.skills.find((skill) => skill.id === 'requirement-analysis')!;
+		expect(planningSkills).toEqual([{ id: 'requirement-analysis', snapshotPath: entry.snapshotPath }]);
+		expect(entry.roles).toEqual(['lead']);
+		const instructions = await fs.readFile(entry.snapshotPath, 'utf8');
+		expect(hash(instructions)).toBe(entry.contentHash);
+		const references = ['bugfix', 'feature', 'migration', 'refactor'].map((name) => 'references/' + name + '.md');
+		expect(entry.attachments).toHaveLength(references.length);
+		for (const relative of references) {
+			expect(instructions).toContain('](' + relative + ')');
+			const file = path.resolve(path.dirname(entry.snapshotPath), relative);
+			expect(entry.attachments).toContainEqual(
+				expect.objectContaining({ snapshotPath: file, contentHash: hash(await fs.readFile(file)) })
+			);
+		}
 		const context = await app.orchestrator.buildContext(key);
 		const id = context.acceptanceCriteria![0]!.id;
 		const steps = [{ title: 'Update README', expectedFiles: ['README.md'] }];
@@ -78,7 +93,8 @@ describe('workflow integration', () => {
 		await expect(start('Second requirement')).rejects.toThrow(/Branch already exists/);
 		expect((await app.taskStore.loadPlan(key))?.spec?.objective).toBe('Old objective');
 		run('git', ['branch', '-m', 'previous-run'], root);
-		await start('Second requirement');
+		const restarted = await start('Second requirement', ['software-architecture']);
+		expect(restarted.planningSkills?.map((s) => s.id)).toEqual(['requirement-analysis', 'software-architecture']);
 		for (const file of artifacts) {
 			expect(await fs.pathExists(path.join(taskDir, file)), file).toBe(false);
 		}
@@ -133,6 +149,7 @@ describe('workflow integration', () => {
 		const review = await app.orchestrator.reviewPlan('PJ-1');
 		expect(review.review.approved).toBe(true);
 		const prior = await app.orchestrator.buildBrief('PJ-1', { role: 'coding', stepId: 1 });
+		expect(await fs.readFile(prior.jsonPath!, 'utf8')).not.toContain('skills/requirement-analysis/');
 		const id = context.acceptanceCriteria![0]!.id;
 		const revisionDraft = {
 			spec: {

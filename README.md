@@ -62,6 +62,8 @@ Each successful start uses a fresh task directory. The previous directory is mov
 
 Each new portable run retains the selected workflow, team, and skill texts and hashes under `history/<runId>/` in its task directory. Briefs include the skills for the assigned role and step. The design-coverage skill is for review, and the final-verification skill is for verify. Existing runs can continue from their earlier state and snapshots. The definitions describe role instructions and skill assignment. The TypeScript workflow still enforces transitions, authorization, and evidence checks.
 
+New portable tasks list [Requirement analysis](definitions/skills/requirement-analysis/SKILL.md) under Planning Skills by default. Only Lead receives the entry and its four retained references. Lead opens the relevant bugfix, feature, migration or refactor guidance on demand and records the result in the existing task spec.
+
 The [role cards](definitions/teams/delivery/roles.contract.md#role-cards) are part of the retained team contract. For frontend tasks, select any applicable specialty guidance:
 
 - [Frontend design system](definitions/skills/frontend-design-system/SKILL.md) covers shared component APIs, tokens, and state ownership.

@@ -17,6 +17,7 @@ const workflowSchema = z.strictObject({
 	guide: id,
 	document: documentPath,
 	team: id,
+	skillReferences: z.record(id, z.array(documentPath).min(1)).default({}),
 	optionalSkills: z
 		.record(
 			id,
@@ -88,16 +89,15 @@ export async function resolveDefinitions(enabledSkills: readonly string[] = []) 
 	const skills: SkillText[] = await Promise.all(
 		skillIds.map(async (skillId) => {
 			const optional = enabled.has(skillId) ? workflow.optionalSkills[skillId] : undefined;
+			const references = optional?.references ?? workflow.skillReferences[skillId];
 			return {
 				...(await read(`skills/${skillId}/SKILL.md`)),
 				id: skillId,
 				roles: roles.filter(
 					(role) => workflow.stages[role].skills.includes(skillId) || optional?.roles.includes(role)
 				),
-				...(optional && {
-					optionalReferences: await Promise.all(
-						optional.references.map((file) => read(`skills/${skillId}/${file}`))
-					),
+				...(references && {
+					optionalReferences: await Promise.all(references.map((file) => read(`skills/${skillId}/${file}`))),
 				}),
 			};
 		})
