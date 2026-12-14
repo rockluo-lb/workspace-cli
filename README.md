@@ -227,3 +227,7 @@ Supported flags are uiChange, sharedComponent, apiContractChange, crossRepositor
 Run `vibe retro KEY` on any planned task, including blocked work. It writes a local `reports/retro.md` with step counts, verification failures, recorded portable reviews and blockers. Once verified, `vibe learn KEY` saves decisions, handoffs and review findings as workspace-scoped candidates. Existing global lessons remain global.
 
 Retro compares current findings with learned findings from the same workspace. A matching problem on two distinct Jira keys produces a correction proposal with sources. Matching ignores case and whitespace. Multiple rounds on one ticket count once for recurrence. Rejected findings stay excluded. Only approved lessons enter briefs. Retro never approves lessons or edits the repository.
+
+### Review validity
+
+Portable snapshots bind the plan (excluding step status), issue materials, applicable project rules and retained skill selection. After a material change, refresh the brief and repeat branch review over the whole task before verifying again. Ordinary portable receipts created before this version lack the context digest and need fresh checks. Strict tasks continue using the signed brief context.

@@ -1180,7 +1180,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const verifying = updateTaskStatus(
 			progress.status === 'plan_approved'
 				? { ...progress, status: 'coding' }
-				: progress.portable?.strict && progress.status === 'pr_ready'
+				: progress.portable && progress.status === 'pr_ready'
 					? updateTaskStatus(progress, 'coding')
 					: progress,
 			'verifying'

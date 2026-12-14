@@ -24,7 +24,16 @@ import {
 	validateAcceptanceResult,
 	validateBranchReviewEvidence,
 } from './acceptance.js';
-import { hash, retainBytes, retainFile, sameSnapshot, snapshot, writeOnce, type Snapshot } from './artifacts.js';
+import {
+	hash,
+	retainBytes,
+	retainFile,
+	sameInputs,
+	sameSnapshot,
+	snapshot,
+	writeOnce,
+	type Snapshot,
+} from './artifacts.js';
 import { assembleBrief, renderPortableBrief } from './brief.js';
 import { authenticateResult, readCommitIntent } from './strict.js';
 import { verificationCommands } from './verification.js';
@@ -83,7 +92,7 @@ export class PortableWorkflow {
 		await retainBytes(Buffer.from(content), file);
 		await writeJsonAtomic(path.join(dir, 'latest.json'), { file });
 	}
-	private async strictContextVersion(key: string, plan: ExecutionPlan) {
+	private async contextVersion(key: string, plan: ExecutionPlan) {
 		const ruleFiles = plan.steps.flatMap((step) => step.expectedFiles);
 		const rules = await loadProjectRules(this.deps.rootDir, ruleFiles);
 		const inputs = [await this.issueVersion(key), rules];
@@ -129,8 +138,7 @@ export class PortableWorkflow {
 		const { brief } = await this.envelope(key, latest.result.attemptId);
 		if (progress.portable!.strict?.acceptanceTraceVersion && latest.result.role === 'plan-review')
 			validateAcceptanceResult(latest.result, this.acceptanceTrace(brief));
-		const contextVersion =
-			options?.codingBrief?.strict?.contextVersion ?? (await this.strictContextVersion(key, plan));
+		const contextVersion = options?.codingBrief?.strict?.contextVersion ?? (await this.contextVersion(key, plan));
 		if (
 			brief.strict?.contextVersion !== contextVersion ||
 			brief.strict?.issueVersion !== (await this.issueVersion(key))
@@ -150,7 +158,17 @@ export class PortableWorkflow {
 		const plan = await this.deps.taskStore.loadPlan(key);
 		if (!progress?.portable || !plan) throw new Error('Portable task and imported plan are required');
 		if (progress.status === 'aborted') throw new Error('Task is aborted');
-		return { progress, plan, current: await snapshot(this.deps.rootDir, progress, plan) };
+		// Strict briefs already bind the context separately, including their signed history.
+		const contextHash = progress.portable.strict
+			? undefined
+			: hash(
+					JSON.stringify([
+						await this.contextVersion(key, plan),
+						progress.portable.definitions,
+						progress.classification,
+					])
+				);
+		return { progress, plan, current: await snapshot(this.deps.rootDir, progress, plan, contextHash) };
 	}
 	private async envelope(key: string, id: string): Promise<Envelope> {
 		const dir = this.attemptDir(key, id);
@@ -234,7 +252,7 @@ export class PortableWorkflow {
 			commands: options.role === 'verify' ? await this.commands(key) : [],
 			strict: strict && {
 				history,
-				contextVersion: await this.strictContextVersion(key, plan),
+				contextVersion: await this.contextVersion(key, plan),
 				issueVersion: await this.issueVersion(key),
 				reviewerSessionId,
 				previousReviewAttemptId: previous?.result.attemptId,
@@ -249,7 +267,7 @@ export class PortableWorkflow {
 				options.role === 'plan-review' && (await fs.pathExists(planCheck))
 					? ((await fs.readJson(planCheck)) as { file: string }).file
 					: undefined,
-			reviewBaseSha: options.role === 'branch-review' ? await this.reviewBase(key, progress) : undefined,
+			reviewBaseSha: options.role === 'branch-review' ? await this.reviewBase(key, progress, current) : undefined,
 		});
 		await writeOnce(path.join(dir, 'brief.json'), brief);
 		const briefHash = hash(await fs.readFile(path.join(dir, 'brief.json')));
@@ -279,7 +297,7 @@ export class PortableWorkflow {
 		if (sessionId === progress.portable!.leadSessionId) throw new Error('Worker cannot use the lead session');
 		const strict = progress.portable!.strict;
 		if (strict) {
-			if (envelope.brief.strict?.contextVersion !== (await this.strictContextVersion(key, plan)))
+			if (envelope.brief.strict?.contextVersion !== (await this.contextVersion(key, plan)))
 				throw new Error('Brief evidence changed; build a fresh brief');
 			if (role !== 'plan-review') await this.requirePlanPass(key, progress, plan, current);
 			if (role === 'verify') await this.requirePass(key, 'branch-review');
@@ -377,7 +395,7 @@ export class PortableWorkflow {
 				codingBrief: role === 'coding' ? envelope.brief : undefined,
 			});
 		}
-		if (current.headSha !== envelope.snapshot.headSha || current.planHash !== envelope.snapshot.planHash)
+		if (!sameInputs(current, envelope.snapshot))
 			throw new Error('Active brief no longer matches the repository or plan');
 		if (
 			envelope.brief.role === 'verify' &&
@@ -416,7 +434,7 @@ export class PortableWorkflow {
 			result.reportPath !== brief.reportPath
 		)
 			throw new Error('Result identity does not match its brief');
-		if (current.headSha !== brief.repository.headSha || current.planHash !== envelope.snapshot.planHash)
+		if (current.headSha !== brief.repository.headSha || !sameInputs(current, envelope.snapshot))
 			throw new Error('Repository or plan changed during the attempt');
 		const dir = this.attemptDir(key, result.attemptId);
 		if (!(await fs.pathExists(result.reportPath))) throw new Error('Role report is missing');
@@ -433,7 +451,7 @@ export class PortableWorkflow {
 		if (result.role !== 'coding' && (!current.clean || !sameSnapshot(current, envelope.snapshot)))
 			throw new Error('Read-only role modified the worktree');
 		if (strict && (result.role === 'plan-review' || result.role === 'branch-review')) {
-			if (brief.strict?.contextVersion !== (await this.strictContextVersion(key, plan)))
+			if (brief.strict?.contextVersion !== (await this.contextVersion(key, plan)))
 				throw new Error('Review evidence changed during the attempt');
 			const previous = await this.latestReview(key, progress, result.role, result.attemptId);
 			const previousFindings = previous?.result.role === result.role ? previous.result.findings : [];
@@ -591,7 +609,7 @@ export class PortableWorkflow {
 		if (progress.portable!.strict) {
 			if (role === 'coding') {
 				await this.requirePlanPass(key, progress, plan, current, { codingBrief: brief, receipts });
-			} else if (brief.strict?.contextVersion !== (await this.strictContextVersion(key, plan))) {
+			} else if (brief.strict?.contextVersion !== (await this.contextVersion(key, plan))) {
 				throw new AppError(
 					role === 'verify' ? 'TASK_NOT_VERIFIED' : 'CODE_REVIEW_NOT_PASSED',
 					`Current ${role} evidence changed`
@@ -621,17 +639,22 @@ export class PortableWorkflow {
 		return receipts.sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt));
 	}
 	/** Review only what changed since the last passing review, as long as that head is still in the branch history. */
-	private async reviewBase(key: string, progress: ProgressState) {
+	private async reviewBase(key: string, progress: ProgressState, current: Snapshot) {
 		const lastPass = (await this.receipts(key)).find(
 			(receipt) =>
 				receipt.result.runId === progress.portable!.runId &&
 				receipt.result.role === 'branch-review' &&
 				receipt.result.verdict === 'pass'
 		);
-		if (!lastPass || lastPass.result.role !== 'branch-review') return progress.portable!.baseSha;
+		if (
+			!lastPass ||
+			lastPass.result.role !== 'branch-review' ||
+			lastPass.snapshot.contextHash !== current.contextHash
+		)
+			return progress.portable!.baseSha;
 		if (progress.portable!.strict) {
 			const { plan } = await this.context(key);
-			const contextVersion = await this.strictContextVersion(key, plan);
+			const contextVersion = await this.contextVersion(key, plan);
 			if ((await this.envelope(key, lastPass.result.attemptId)).brief.strict?.contextVersion !== contextVersion)
 				return progress.portable!.baseSha;
 		}

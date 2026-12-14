@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { renderSpec, resolveSpec } from '../../src/core/contracts/task-spec.js';
 import { parsePlanDraft } from '../../src/core/planning/planner.js';
+import { planVersion } from '../../src/core/portable/artifacts.js';
+import type { ExecutionPlan } from '../../src/core/shared/types.js';
 
 it('keeps legacy plans readable and validates scope fields', () => {
 	const steps = [{ title: 'Edit' }];
@@ -21,4 +23,46 @@ it('rejects blocking questions before review and keeps advisory questions visibl
 	});
 	expect(renderSpec(spec)).toContain(question);
 	expect(renderSpec(spec)).toContain('Excluded: Create');
+});
+
+it('binds plan versions to requirements, impacts and checks but not execution status', () => {
+	const step = {
+		id: 1,
+		title: 'Edit',
+		description: 'edit',
+		status: 'pending' as const,
+		commitMessage: 'edit',
+		expectedFiles: ['a'],
+		verifyCommands: ['lint'],
+	};
+	const plan: ExecutionPlan = {
+		jiraKey: 'PJ-1',
+		branch: 'feat',
+		summary: 'edit',
+		steps: [step],
+		assumptions: [],
+		risks: [],
+	};
+	const version = planVersion(plan);
+	expect(planVersion({ ...plan, steps: [{ ...step, status: 'verified' }] })).toBe(version);
+	expect(planVersion({ ...plan, steps: [{ ...step, verifyCommands: ['build'] }] })).not.toBe(version);
+	expect(planVersion({ ...plan, acceptanceCriteria: [{ id: 'ac', text: 'Save' }] })).not.toBe(version);
+	expect(
+		planVersion({
+			...plan,
+			sharedImpacts: [
+				{
+					id: 'a',
+					stepIds: [1],
+					acceptanceIds: ['ac'],
+					interface: 'Form',
+					owner: 'UI',
+					affectedCallers: ['page'],
+					compatibility: 'same',
+					checks: ['lint'],
+					rollback: 'restore',
+				},
+			],
+		})
+	).not.toBe(version);
 });

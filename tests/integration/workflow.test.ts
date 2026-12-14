@@ -40,7 +40,7 @@ describe('workflow integration', () => {
 		});
 		const app = await createApp(root);
 		await app.orchestrator.startTask('PJ-1', { issueFile: input, leadSessionId: 'lead' });
-		await app.orchestrator.buildContext('PJ-1');
+		const context = await app.orchestrator.buildContext('PJ-1');
 		await expect(app.orchestrator.generatePlan('PJ-1')).rejects.toThrow(/agent-authored/);
 		await app.orchestrator.generatePlan('PJ-1', {
 			draft: {
@@ -55,6 +55,52 @@ describe('workflow integration', () => {
 		});
 		let review = await app.orchestrator.reviewPlan('PJ-1');
 		while (!review.review.approved) review = await app.orchestrator.reviewPlan('PJ-1');
+		const prior = await app.orchestrator.buildBrief('PJ-1', { role: 'coding', stepId: 1 });
+		const id = context.acceptanceCriteria![0]!.id;
+		const revisionDraft = {
+			spec: {
+				objective: 'Update',
+				verificationMethods: { [id]: ['static' as const] },
+				currentBehavior: [],
+				expectedBehavior: [],
+				inScope: [],
+				outOfScope: [],
+				constraints: [],
+				openQuestions: [],
+			},
+			steps: [{ title: 'Update README', expectedFiles: ['README.md'], acceptanceIds: [id] }],
+			requirementRevisions: [
+				{
+					id: 'R1',
+					decision: 'Use new wording',
+					rationale: 'clarification',
+					source: 'user',
+					stepIds: [1],
+					acceptanceIds: [id],
+				},
+			],
+		};
+		await app.orchestrator.generatePlan('PJ-1', { draft: revisionDraft });
+		await app.orchestrator.reviewPlan('PJ-1');
+		await expect(app.orchestrator.portable.dispatch('PJ-1', prior.attemptId!, 'old')).rejects.toThrow(/stale/);
+		const firstRevision = await app.orchestrator.buildBrief('PJ-1', { role: 'coding', stepId: 1 });
+		await app.orchestrator.generatePlan('PJ-1', {
+			draft: {
+				...revisionDraft,
+				requirementRevisions: [
+					{
+						...revisionDraft.requirementRevisions[0]!,
+						id: 'R2',
+						supersedes: 'R1',
+						decision: 'Keep original wording',
+					},
+				],
+			},
+		});
+		await app.orchestrator.reviewPlan('PJ-1');
+		await expect(app.orchestrator.portable.dispatch('PJ-1', firstRevision.attemptId!, 'old')).rejects.toThrow(
+			/stale/
+		);
 		const makeBrief = async (role: 'coding' | 'branch-review' | 'verify', session: string, stepId?: number) => {
 			const built = await app.orchestrator.buildBrief('PJ-1', { role, stepId });
 			const brief = await fs.readJson(built.jsonPath!);
@@ -117,12 +163,20 @@ describe('workflow integration', () => {
 		await app.orchestrator.portable.accept('PJ-1', branchResult);
 		const verify = await makeBrief('verify', 'verify-1');
 		const verified = await app.orchestrator.verifyTask('PJ-1');
-		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toThrow(/active worker/);
+		await expect(app.orchestrator.portable.ensureIdle('PJ-1')).rejects.toThrow(/active worker/);
+		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toThrow(/verifying, not pr_ready/);
 		await app.orchestrator.portable.accept('PJ-1', {
 			...verify.base,
 			headSha: verify.brief.repository.headSha,
 			commands: verified.results,
 			missingCommands: [],
+			acceptance: [
+				{
+					id,
+					status: 'passed',
+					evidence: [{ kind: 'static', reference: 'README.md', observation: 'Updated' }],
+				},
+			],
 		});
 		expect((await app.orchestrator.preparePR('PJ-1')).content).toContain('PJ-1');
 		await app.orchestrator.addFixStep('PJ-1', 'Correct wording', ['README.md']);
@@ -165,6 +219,22 @@ describe('workflow integration', () => {
 		await app.orchestrator.portable.accept('PJ-1', secondResult);
 		await app.orchestrator.portable.requirePass('PJ-1', 'branch-review');
 
+		const finalVerify = await makeBrief('verify', 'verify-2');
+		const checks = await app.orchestrator.verifyTask('PJ-1');
+		await app.orchestrator.portable.accept('PJ-1', {
+			...finalVerify.base,
+			headSha: finalVerify.brief.repository.headSha,
+			commands: checks.results,
+			missingCommands: [],
+			acceptance: [
+				{
+					id,
+					status: 'passed',
+					evidence: [{ kind: 'static', reference: 'README.md', observation: 'Updated' }],
+				},
+			],
+		});
+		await app.orchestrator.preparePR('PJ-1');
 		// Material retrieved after start is added to the imported issue and the context.
 		const material = path.join(state, 'material.json');
 		await fs.writeJson(material, {
@@ -172,6 +242,12 @@ describe('workflow integration', () => {
 			content: 'Delivered design for the empty state',
 		});
 		await app.orchestrator.buildContext('PJ-1', { materialsFile: material });
+		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toMatchObject({ code: 'CODE_REVIEW_NOT_PASSED' });
+		await expect(app.orchestrator.portable.requirePass('PJ-1', 'verify')).rejects.toMatchObject({
+			code: 'TASK_NOT_VERIFIED',
+		});
+		const refreshed = await app.orchestrator.buildBrief('PJ-1', { role: 'branch-review' });
+		expect((await fs.readJson(refreshed.jsonPath!)).reviewBaseSha).toBe(branch.brief.repository.baseSha);
 		const links = (await app.taskStore.loadLinks('PJ-1')) ?? [];
 		expect(links.some((link) => link.type === 'figma' && link.source === 'manual')).toBe(true);
 		expect(await fs.readFile(path.join(stateRoot, 'tasks/PJ-1/reports/context.md'), 'utf8')).toContain(
@@ -186,7 +262,7 @@ describe('workflow integration', () => {
 		expect(retro.counts).toMatchObject({ repairSteps: 1, branchReviews: 2, blockedAttempts: 0 });
 		expect(record.agentExecution.source).toBe('recorded');
 		expect(record.rework).toMatchObject({ followUpSteps: 1, branchReviewRounds: 2, failedBranchReviews: 0 });
-	}, 30_000);
+	}, 60_000);
 
 	it('extends the plan, commits lead tweaks and records commits made outside vibe', async () => {
 		const rootDir = await createTempDir('vibe-workflow-after-plan-');
