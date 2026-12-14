@@ -1,3 +1,4 @@
+import { renderSpec } from '../contracts/task-spec.js';
 import type { ProjectRules } from '../repo/project-rules.js';
 import type {
 	BriefRole,
@@ -120,6 +121,7 @@ ${roleCard(input)}
 
 ${issue.key}: ${issue.summary}
 
+${renderSpec(plan.spec)}
 Acceptance criteria:
 ${criteria}
 

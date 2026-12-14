@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "mode": "standalone",
+  "ir": null,
+  "map": null,
+  "run": {
+    "locale": "zh-CN",
+    "openAnalysis": true,
+    "resume": {
+      "command": "node /Users/rock.luo/.dsh/profiles/desktop/node_modules/@tt-a1i/archify-dsh/skills/archify/bin/archify.mjs start /Users/rock.luo/Desktop/project/workspace-cli --out /Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-vibe-flow-20261211-110816/code-analysis --locale zh-CN --language ts --baseline /Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-vibe-flow-20261211-110816/code-analysis/baseline.json --quality standard",
+      "shell": "POSIX sh"
+    },
+    "suppressed": [],
+    "exclude": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/target/**/*.java",
+      "**/coverage/**",
+      "**/*.d.ts",
+      "**/venv/**",
+      "**/venv-*/**",
+      "**/.venv/**",
+      "**/site-packages/**",
+      "**/__pycache__/**",
+      "**/.pytest_cache/**",
+      "**/.git/**",
+      "**/_archive/**"
+    ],
+    "otherLanguages": [],
+    "boundaries": null
+  }
+}

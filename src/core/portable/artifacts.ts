@@ -13,7 +13,12 @@ export async function writeOnce(file: string, value: unknown): Promise<void> {
 	await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`, { flag: 'wx' });
 }
 
-export async function snapshot(root: string, progress: ProgressState, plan: ExecutionPlan) {
+export function planVersion(plan: ExecutionPlan) {
+	// Status changes are execution bookkeeping, not changes to approved instructions.
+	return hash(JSON.stringify({ ...plan, steps: plan.steps.map(({ status: _status, ...step }) => step) }));
+}
+
+export async function snapshot(root: string, progress: ProgressState, plan: ExecutionPlan, contextHash?: string) {
 	const git = simpleGit(root);
 	const branch = (await git.branchLocal()).current;
 	if (branch !== progress.branch) throw new Error(`Expected branch ${progress.branch}, got ${branch}`);
@@ -29,18 +34,18 @@ export async function snapshot(root: string, progress: ProgressState, plan: Exec
 		headSha,
 		clean: status.isClean(),
 		worktreeHash: hash(JSON.stringify([changes, untracked, status.files])),
-		planHash: hash(
-			progress.portable?.strict
-				? JSON.stringify({ ...plan, steps: plan.steps.map(({ status: _status, ...step }) => step) })
-				: JSON.stringify(plan.steps.map(({ status: _status, ...step }) => step)) +
-						JSON.stringify(plan.decisions ?? [])
-		),
+		planHash: planVersion(plan),
+		...(contextHash && { contextHash }),
 	};
 }
 export type Snapshot = Awaited<ReturnType<typeof snapshot>>;
 
+export function sameInputs(a: Snapshot, b: Snapshot) {
+	return a.headSha === b.headSha && a.planHash === b.planHash && a.contextHash === b.contextHash;
+}
+
 export function sameSnapshot(a: Snapshot, b: Snapshot) {
-	return a.headSha === b.headSha && a.worktreeHash === b.worktreeHash && a.planHash === b.planHash;
+	return sameInputs(a, b) && a.worktreeHash === b.worktreeHash;
 }
 
 export async function retainFile(source: string, target: string) {

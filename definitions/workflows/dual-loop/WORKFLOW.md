@@ -42,7 +42,7 @@ Collect the task goal, acceptance criteria, relevant existing code, and project 
 
 1. Draft the smallest set of steps that can be checked and committed individually. Give each step a goal, an expected file scope, verification commands, and a commit intent. Record assumptions, risks, and decisions.
 2. Review for unclear requirements, missing evidence, conflicts across environments, broad file scope, and gaps in verification. In Vibe, run `vibe plan` and `vibe review`.
-3. Resolve material questions with the user, record the decisions in the plan, and review again. Begin coding after plan review approves the plan. If Vibe force-approves at its iteration limit, follow the review report and confirm the remaining questions with the user before coding.
+3. Resolve material questions with the user, record the decisions in the plan, and review again. Begin coding after plan review approves the plan. If uncertainty persists at the iteration limit, stop for a human decision through `vibe decision KEY`. Resume the review loop after confirmation.
 
 In strict mode, dispatch `vibe brief KEY --role plan-review` and import the reviewer's signed result before coding. For UI work, check design coverage per interaction and state. A thumbnail or single-file preview can have a design while its management dialog is still missing one. Record the expected design or behavior, observed coverage, and agreed disposition for each gap.
 

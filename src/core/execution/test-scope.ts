@@ -35,8 +35,19 @@ async function testRunner(rootDir: string): Promise<string> {
 	return `${manager} run test --`;
 }
 
+// A standalone --changed sees an empty worktree after commit. Use Vibe's diff
+// instead. Explicit targets, related commands and named bases keep their semantics.
+function bareRunner(command: string) {
+	return /^(?:(?:pnpm|npm|yarn) (?:run )?test|(?:(?:pnpm exec|npx|yarn) )?(?:vitest(?: run)?|jest))$/.test(
+		command
+			.trim()
+			.replace(/\s+/g, ' ')
+			.replace(/ (?:-- )?--changed$/, '')
+	);
+}
+
 /**
- * Replaces every unit-test command with one run of the test files that were added or modified.
+ * Replaces every bare unit-test command with one run of the test files that were added or modified.
  * With no changed test files, the test command is dropped instead of running the whole suite.
  */
 export async function scopeTestCommands(
@@ -44,18 +55,23 @@ export async function scopeTestCommands(
 	commands: string[],
 	changedFiles: string[]
 ): Promise<string[]> {
-	const first = commands.findIndex(isTestCommand);
+	const first = commands.findIndex(bareRunner);
 	if (first === -1) return commands;
 	const tests: string[] = [];
 	for (const file of changedFiles) {
 		if (isTestFile(file) && (await fs.pathExists(path.join(rootDir, file)))) tests.push(shellQuote(file));
 	}
-	const rest = commands.filter((command) => !isTestCommand(command));
+	const rest = commands.filter((command) => !bareRunner(command));
 	if (tests.length === 0) return rest;
 	return [...rest.slice(0, first), `${await testRunner(rootDir)} ${tests.join(' ')}`, ...rest.slice(first)];
 }
 
 /** Scopes test commands to changed test files, then expands `{files}` with the changed lintable files. */
 export async function prepareCommands(rootDir: string, commands: string[], changedFiles: string[]): Promise<string[]> {
-	return expandFilesPlaceholder(rootDir, await scopeTestCommands(rootDir, commands, changedFiles), changedFiles);
+	const scoped = await scopeTestCommands(
+		rootDir,
+		commands.filter((command) => command.trim()),
+		changedFiles
+	);
+	return expandFilesPlaceholder(rootDir, scoped, changedFiles);
 }

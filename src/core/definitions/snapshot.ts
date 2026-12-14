@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { roleSchema, type WorkflowRole } from '../contracts/brief-schema.js';
 import { sharedSource, writeOnce } from '../portable/artifacts.js';
+import type { Classification } from '../routing/profile.js';
 import type { PortableDefinitions, StartTaskOptions } from '../shared/types.js';
 import { snapshotProjectSkills } from './project-skills.js';
 import { resolveDefinitions } from './resolver.js';
@@ -12,14 +13,15 @@ export async function snapshotDefinitions(
 	taskDir: string,
 	runId: string,
 	options?: StartTaskOptions,
-	resolved?: Awaited<ReturnType<typeof resolveDefinitions>>
+	resolved?: Awaited<ReturnType<typeof resolveDefinitions>>,
+	classification?: Classification
 ): Promise<PortableDefinitions> {
 	const { manifests, workflowDocument, teamContract, skills } =
 		resolved ?? (await resolveDefinitions(options?.enabledSkills));
 	const history = path.join(taskDir, 'history', runId);
 	const archive = ({ reference, content }: { reference: string; content: string }) =>
 		sharedSource(history, reference, content);
-	const project = await snapshotProjectSkills(root, history, options);
+	const project = await snapshotProjectSkills(root, history, options, classification);
 	const bundledFile = ({ reference, content }: { reference: string; content: string }) => ({
 		reference,
 		bytes: Buffer.from(content),
@@ -47,6 +49,7 @@ export async function snapshotDefinitions(
 	}
 
 	const pinned = {
+		...(classification && { classification }),
 		manifests: [...(await Promise.all(manifests.map(archive))), ...(project.manifest ? [project.manifest] : [])],
 		documents: await Promise.all([workflowDocument, teamContract].map(archive)),
 		skills: [

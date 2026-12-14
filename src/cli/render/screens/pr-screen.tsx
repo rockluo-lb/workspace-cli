@@ -17,6 +17,12 @@ export function PRScreen({ result }: { result: PRResult }) {
 			<Section title="PR Preview">
 				<BulletList items={preview} color="gray" empty="- empty preview" />
 			</Section>
+			{result.humanReview?.length ? (
+				<Section title="Human code review (optional)">
+					<BulletList items={result.humanReview} />
+					<KV label="If needed" value={`vibe fix ${result.jiraKey} --message "<issue>" --file <path>`} />
+				</Section>
+			) : null}
 		</ScreenFrame>
 	);
 }

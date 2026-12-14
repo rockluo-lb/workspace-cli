@@ -1,0 +1,633 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Vibe Flow CLI 双环工作流架构",
+    "subtitle": "Jira 单号驱动：定义快照 → 四角色派单 → 证据门禁 → 本地 PR 草稿",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "vibe-flow.html",
+    "repository": {
+      "url": "git@github.com:rockluo-lb/workspace-cli.git",
+      "provider": "github",
+      "link_mode": "local-only",
+      "revision": "d6c228f178350fc57a55b515d0f4dfb96fd914ac"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "human",
+      "type": "external",
+      "label": "人类工程师",
+      "sublabel": "下命令 · 答澄清",
+      "explanation": "唯一可以提问与做业务决策的入口。roles.contract.md 的不变量写明：只有 lead 向人类提问、也只有 lead 执行提交；coding、reviewer、verify 都被禁止直接问用户。",
+      "sources": [
+        {
+          "path": "definitions/teams/delivery/roles.contract.md",
+          "line": 11,
+          "end_line": 18
+        }
+      ]
+    },
+    {
+      "id": "host",
+      "type": "external",
+      "label": "Host 运行时",
+      "sublabel": "clean-context worker",
+      "explanation": "宿主负责为每个角色建干净上下文的 worker、分配稳定 session ID、投递 brief 并收回 role-result。strict 模式下 Ed25519 私钥只留在宿主侧，CLI 只持公钥验签，因此签名无法由 CLI 内部伪造。",
+      "sources": [
+        {
+          "path": "definitions/teams/delivery/roles.contract.md",
+          "line": 103,
+          "end_line": 130
+        }
+      ]
+    },
+    {
+      "id": "cli",
+      "type": "frontend",
+      "label": "CLI 命令层",
+      "sublabel": "commander 四组命令",
+      "explanation": "main() 注册四组命令：主工作流（start/context/plan/review/code/commit/verify/pr）、Host 协议（brief/dispatch/result/dispatch-cancel/reviewer-replace/handoff）、恢复与兼容（show/resume/abort/scope/fix/adopt/done/clean）、可选特性（group/productivity/learn/memory）。命令只解析参数并调用编排方法。",
+      "sources": [
+        {
+          "path": "src/cli/index.ts",
+          "line": 33,
+          "end_line": 73
+        },
+        {
+          "path": "src/cli/commands/dispatch.ts",
+          "line": 6,
+          "end_line": 30
+        }
+      ]
+    },
+    {
+      "id": "render",
+      "type": "frontend",
+      "label": "ink 渲染层",
+      "sublabel": "screens + 组件",
+      "explanation": "终端 UI 只把结果投影成屏幕；失败统一走 renderErrorScreen(code,message,details) 并以错误码结束进程，因此宿主/CI 只看退出码就能判定。",
+      "sources": [
+        {
+          "path": "src/cli/render/index.tsx",
+          "line": 25,
+          "end_line": 67
+        }
+      ]
+    },
+    {
+      "id": "orch",
+      "type": "backend",
+      "label": "编排器",
+      "sublabel": "推进 · 门禁 · 提交",
+      "explanation": "编排核心：startTask 固定 base ref、runId 与定义快照；commitStep 校验 intent、diff-guard 与 staged 范围后才提交；verifyTask 要求全部步骤 committed 且 branch-review 已 pass 才进入 verifying；非 portable 任务调 buildBrief 直接抛 CAPABILITY_UNAVAILABLE。",
+      "sources": [
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 189,
+          "end_line": 196
+        },
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 1008,
+          "end_line": 1030
+        },
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 1761,
+          "end_line": 1775
+        }
+      ]
+    },
+    {
+      "id": "sm",
+      "type": "backend",
+      "label": "状态机",
+      "sublabel": "task / step 迁移",
+      "explanation": "taskTransitions 与 stepTransitions 是唯一合法迁移表，非法迁移抛 STATE_CORRUPTED；同一 step 允许 from===to 的重跑（committed 除外），这是 dev-QA 回环能反复重试的机制基础。",
+      "sources": [
+        {
+          "path": "src/core/state/state-machine.ts",
+          "line": 4,
+          "end_line": 35
+        },
+        {
+          "path": "src/core/state/state-machine.ts",
+          "line": 41,
+          "end_line": 59
+        }
+      ]
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "FileTaskStore",
+      "sublabel": "tasks/<KEY> 原子写",
+      "explanation": "一个 Jira 单号一个目录：issue.json、links.json、repo-context.json、plan.json、progress.json 加 logs/ 与 reports/；所有写入走 writeJsonAtomic，没有数据库与事务层。",
+      "sources": [
+        {
+          "path": "src/core/state/task-store.ts",
+          "line": 20,
+          "end_line": 26
+        },
+        {
+          "path": "src/core/state/task-store.ts",
+          "line": 70,
+          "end_line": 71
+        }
+      ]
+    },
+    {
+      "id": "portable",
+      "type": "backend",
+      "label": "Portable 协议",
+      "sublabel": "brief / dispatch",
+      "explanation": "四角色协议状态机：envelope 校验 briefHash 与每个 source 的 contentHash；dispatch 校验 runId、同快照、session 不复用、plan 已 pass，并把 active-dispatch.json 落盘；accept 校验签名、身份、headSha、planHash 与报告存在性。requirePass 是下游门禁唯一查询入口。",
+      "sources": [
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 57,
+          "end_line": 81
+        },
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 270,
+          "end_line": 300
+        },
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 399,
+          "end_line": 430
+        }
+      ]
+    },
+    {
+      "id": "gates",
+      "type": "security",
+      "label": "证据门禁",
+      "sublabel": "签名 · AC · diff",
+      "explanation": "三条硬门禁合一：strict 的 Ed25519 验签与两段式 commit intent；acceptance trace 由文本 hash 派生 AC id 并逐条要求 evidence；result 回灌必须与 active dispatch 的 role、step、headSha、planHash 一致，过期即拒。",
+      "sources": [
+        {
+          "path": "src/core/portable/strict.ts",
+          "line": 7,
+          "end_line": 28
+        },
+        {
+          "path": "src/core/portable/strict.ts",
+          "line": 41,
+          "end_line": 87
+        },
+        {
+          "path": "src/core/portable/acceptance.ts",
+          "line": 9,
+          "end_line": 83
+        }
+      ]
+    },
+    {
+      "id": "planloop",
+      "type": "security",
+      "label": "计划评审环",
+      "sublabel": "plan → review",
+      "explanation": "dual-loop 的第一环：strict 下必须先过 validateAcceptancePlan（每条 AC 至少映射一个步骤）与 validatePlanTrace，plan-review 的 pass 才允许派单 coding；不通过回 vibe plan，可用 --amend 记录 requirementRevisions 与 sharedImpacts。",
+      "sources": [
+        {
+          "path": "definitions/workflows/dual-loop/WORKFLOW.md",
+          "line": 19,
+          "end_line": 30
+        },
+        {
+          "path": "src/core/planning/plan-reviewer.ts",
+          "line": 33,
+          "end_line": 40
+        },
+        {
+          "path": "src/core/planning/plan-trace.ts",
+          "line": 31,
+          "end_line": 56
+        }
+      ]
+    },
+    {
+      "id": "execloop",
+      "type": "security",
+      "label": "执行提交环",
+      "sublabel": "code → commit",
+      "explanation": "每个步骤一次干净的 coding 派单：brief 给出该步骤 expectedFiles，回来的 result 通过后才允许 commit；提交前 diff-guard 命中锁文件/CI 配置即 error、出 step 范围即 error，scope-files 展开 glob，test-scope 只跑改动的测试文件。",
+      "sources": [
+        {
+          "path": "src/core/execution/diff-guard.ts",
+          "line": 5,
+          "end_line": 40
+        },
+        {
+          "path": "src/core/execution/scope-files.ts",
+          "line": 19,
+          "end_line": 38
+        },
+        {
+          "path": "src/core/execution/test-scope.ts",
+          "line": 42,
+          "end_line": 61
+        }
+      ]
+    },
+    {
+      "id": "deliverloop",
+      "type": "security",
+      "label": "交付环",
+      "sublabel": "verify → pr",
+      "explanation": "dual-loop 的第二环：独立 session 评审整条分支 diff（增量基准是上次 pass 的 head），pass 后才允许 verify；verify 绑当前 HEAD 与命令集，全部通过才 pr_ready；vibe pr 只出本地草稿，不推远端。",
+      "sources": [
+        {
+          "path": "definitions/workflows/dual-loop/WORKFLOW.md",
+          "line": 24,
+          "end_line": 28
+        },
+        {
+          "path": "src/core/portable/verification.ts",
+          "line": 7,
+          "end_line": 31
+        },
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 1195,
+          "end_line": 1245
+        }
+      ]
+    },
+    {
+      "id": "defs",
+      "type": "backend",
+      "label": "Definitions",
+      "sublabel": "workflow / team",
+      "explanation": "resolver 从包内 definitions/ 读 workflow.json、team.json、roles.contract.md 与 skills/<id>/SKILL.md，校验 workflow.id 必须是 dual-loop、stages 的角色必须存在、guide 必须是 lead 技能；snapshotDefinitions 启动即把 manifest、文档、技能与 project-skills pin 进 history/<runId>/definitions.json（writeOnce）。",
+      "sources": [
+        {
+          "path": "src/core/definitions/resolver.ts",
+          "line": 52,
+          "end_line": 112
+        },
+        {
+          "path": "src/core/definitions/snapshot.ts",
+          "line": 10,
+          "end_line": 63
+        },
+        {
+          "path": "definitions/workflows/dual-loop/workflow.json",
+          "line": 1,
+          "end_line": 20
+        }
+      ]
+    },
+    {
+      "id": "tools",
+      "type": "backend",
+      "label": "外部适配层",
+      "sublabel": "MCP + plugin",
+      "explanation": "Jira、GitHub、Figma 各自有 MCP provider 与 plugin provider：Jira 用 PreferredJiraProvider 串 fallback 链，图与代码托管按环境变量择一；三者由 DefaultExternalToolAdapter 聚合成一个 deps.tools 注入编排器。",
+      "sources": [
+        {
+          "path": "src/core/tools/tool-factory.ts",
+          "line": 21,
+          "end_line": 65
+        },
+        {
+          "path": "src/core/tools/external-tool-adapter.ts",
+          "line": 3,
+          "end_line": 9
+        },
+        {
+          "path": "src/core/tools/jira/preferred-jira-provider.ts",
+          "line": 14,
+          "end_line": 40
+        }
+      ]
+    },
+    {
+      "id": "git",
+      "type": "backend",
+      "label": "Git 服务",
+      "sublabel": "branch / diff",
+      "explanation": "所有 git 操作集中在 SimpleGitService：开始前断言 worktree 干净、从 base ref 切业务分支、取 diff、addFiles 与 commit；repo context 分析包管理器与脚本，brief 阶段再读 AGENTS.md 与项目规则注入约束。",
+      "sources": [
+        {
+          "path": "src/core/git/local-git-service.ts",
+          "line": 75,
+          "end_line": 141
+        },
+        {
+          "path": "src/core/repo/repo-context-analyzer.ts",
+          "line": 145,
+          "end_line": 199
+        },
+        {
+          "path": "src/core/repo/project-rules.ts",
+          "line": 71,
+          "end_line": 77
+        }
+      ]
+    },
+    {
+      "id": "worktree",
+      "type": "database",
+      "label": "业务仓库",
+      "sublabel": "worktree + 分支",
+      "explanation": "被改造的真实仓库：开始前必须干净、由 CLI 建分支、用 git write-tree 固化内容，全部提交发生在这里；CLI 自身不落业务代码，同一 worktree 同时只允许一个活跃 sub-agent。",
+      "sources": [
+        {
+          "path": "src/core/git/local-git-service.ts",
+          "line": 82,
+          "end_line": 110
+        },
+        {
+          "path": "definitions/teams/delivery/roles.contract.md",
+          "line": 11,
+          "end_line": 18
+        }
+      ]
+    },
+    {
+      "id": "state",
+      "type": "database",
+      "label": "状态目录",
+      "sublabel": "~/.vibe",
+      "explanation": "preferredStateBaseDir 默认 ~/.vibe（仍兼容 legacy 路径），workspace 目录名是 sanitized basename + sha1 前 12 位；每 runId 一份 history：source-N 文本、plans/<hash>、plan-checks、pending-commit.json、definitions.json，另有 lessons.json 与 productivity 记录。abort/clean 直接删目录，所以恢复能力上限就是这份文件的完整性。",
+      "sources": [
+        {
+          "path": "src/core/shared/state-paths.ts",
+          "line": 15,
+          "end_line": 53
+        },
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 63,
+          "end_line": 81
+        },
+        {
+          "path": "src/core/memory/lessons.ts",
+          "line": 109,
+          "end_line": 121
+        }
+      ]
+    },
+    {
+      "id": "jira",
+      "type": "external",
+      "label": "Jira",
+      "sublabel": "工单 / 评论",
+      "explanation": "任务来源：读 issue、跟随链接（一个单号跨多仓库 group）、回写评论；也支持 --issue 走离线 issue-import.json，让无 Jira 凭证的环境复用同一条 brief 通道。",
+      "sources": [
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 250,
+          "end_line": 270
+        }
+      ]
+    },
+    {
+      "id": "github",
+      "type": "external",
+      "label": "GitHub",
+      "sublabel": "PR / CI",
+      "explanation": "可选外部目标：非 portable 任务在 preparePR 时取 preparePRContext 补 PR 上下文；portable 任务当前不调用它，PR 只读本地证据。",
+      "sources": [
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 1226,
+          "end_line": 1237
+        }
+      ]
+    },
+    {
+      "id": "figma",
+      "type": "external",
+      "label": "Figma",
+      "sublabel": "设计节点",
+      "explanation": "解析 issue 内的 Figma 链接取 fileId、nodeId 与 mode，再用 resolveContext 把设计上下文并入 issue 与 brief，让 UI 任务有可核对的视觉来源。",
+      "sources": [
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 437,
+          "end_line": 460
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "人类 / 宿主环境",
+      "wraps": [
+        "human",
+        "host"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "CLI 进程",
+      "wraps": [
+        "cli",
+        "render",
+        "orch",
+        "sm",
+        "store",
+        "portable",
+        "gates",
+        "planloop",
+        "execloop",
+        "deliverloop",
+        "defs",
+        "tools",
+        "git"
+      ],
+      "pad": 24
+    },
+    {
+      "kind": "region",
+      "label": "外部系统",
+      "wraps": [
+        "jira",
+        "github",
+        "figma"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "~/.vibe 状态目录",
+      "wraps": [
+        "state"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "目标业务仓库",
+      "wraps": [
+        "worktree"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "human",
+      "to": "cli",
+      "label": "下命令",
+      "variant": "emphasis"
+    },
+    {
+      "from": "host",
+      "to": "cli",
+      "label": "调 CLI"
+    },
+    {
+      "from": "host",
+      "to": "human",
+      "label": "提问 / 答复",
+      "variant": "dashed"
+    },
+    {
+      "from": "cli",
+      "to": "orch",
+      "label": "调编排"
+    },
+    {
+      "from": "cli",
+      "to": "render",
+      "label": "渲染屏幕"
+    },
+    {
+      "from": "orch",
+      "to": "sm",
+      "label": "断言迁移"
+    },
+    {
+      "from": "orch",
+      "to": "store",
+      "label": "读写任务"
+    },
+    {
+      "from": "store",
+      "to": "state",
+      "label": "原子写"
+    },
+    {
+      "from": "orch",
+      "to": "planloop",
+      "label": "出计划"
+    },
+    {
+      "from": "planloop",
+      "to": "execloop",
+      "label": "计划通过",
+      "variant": "emphasis"
+    },
+    {
+      "from": "execloop",
+      "to": "deliverloop",
+      "label": "全步提交"
+    },
+    {
+      "from": "deliverloop",
+      "to": "git",
+      "label": "读 HEAD",
+      "variant": "dashed"
+    },
+    {
+      "from": "orch",
+      "to": "portable",
+      "label": "派单角色"
+    },
+    {
+      "from": "portable",
+      "to": "gates",
+      "label": "回灌校验"
+    },
+    {
+      "from": "gates",
+      "to": "state",
+      "label": "留档回执"
+    },
+    {
+      "from": "portable",
+      "to": "defs",
+      "label": "注入规则"
+    },
+    {
+      "from": "state",
+      "to": "portable",
+      "label": "经验回注",
+      "variant": "dashed"
+    },
+    {
+      "from": "orch",
+      "to": "git",
+      "label": "建分支"
+    },
+    {
+      "from": "git",
+      "to": "worktree",
+      "label": "提交落库"
+    },
+    {
+      "from": "execloop",
+      "to": "worktree",
+      "label": "越界即拦"
+    },
+    {
+      "from": "orch",
+      "to": "tools",
+      "label": "读 issue"
+    },
+    {
+      "from": "tools",
+      "to": "jira",
+      "label": "拉取工单"
+    },
+    {
+      "from": "tools",
+      "to": "github",
+      "label": "PR / CI"
+    },
+    {
+      "from": "tools",
+      "to": "figma",
+      "label": "读设计稿"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "怎么读这张图",
+      "items": [
+        "主路径沿实线自左向右：人类命令 → CLI → 编排器 → 计划评审 → 执行提交 → 交付环。",
+        "security 类型节点（计划/执行/交付环、证据门禁）都是硬门禁：不通过就无法推进，不是提示语。",
+        "虚线是回灌与只读检查：host 向人类提问、approved 经验回注下一份 brief、verify 只读 Git 服务里的 HEAD。",
+        "底部三个 boundary 是 CLI 进程之外的落点：目标仓库、~/.vibe 状态目录、外部系统。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "证据链四段",
+      "items": [
+        "brief：source-N 文本 + contentHash 写入 history/<runId>，sub-agent 只读这一份。",
+        "result：Ed25519 签名 + role/step/briefHash/headSha/planHash 比对，任何一项过期即拒。",
+        "commit：recordCommitIntent 先固定 parent 与 tree，completeCheckedCommit 再复算校验。",
+        "verify：绑当前 HEAD 与命令集，退出码进 reports 后才 pr_ready。"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "刻意不做的事",
+      "items": [
+        "CLI 不 spawn worker：vibe dispatch 只登记宿主已创建的 session。",
+        "CLI 不推远端：vibe pr 只出本地草稿，合并由人决定。",
+        "lead 不写功能代码：唯一例外是 vibe tweak（≤3 文件、≤40 行）。"
+      ]
+    }
+  ]
+}

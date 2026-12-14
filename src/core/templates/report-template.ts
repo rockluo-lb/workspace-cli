@@ -64,7 +64,7 @@ export function renderReviewReport(review: PlanReview): string {
 - Iteration: ${review.iteration}
 - Uncertainty score: ${review.uncertaintyScore} (threshold ${review.threshold})
 - Approved: ${review.approved ? 'yes' : 'no'}
-- Forced: ${review.forcedApproval ? 'yes' : 'no'}
+- Human decision needed: ${review.needsDecision ? 'yes' : 'no'}
 
 ## Open Questions
 ${questions || '- 无未决问题'}
@@ -74,10 +74,10 @@ ${review.signals.map((signal) => `- ${signal}`).join('\n') || '- None'}
 
 ## Next
 ${
-	review.forcedApproval
-		? '- 已达到审查轮次上限并强制放行。先和用户确认仍开放的问题，再执行。'
+	review.needsDecision
+		? '- 等待人工决策。运行 `vibe decision <JIRA_KEY>` 查看待确认事项。'
 		: review.approved
-			? '- 不确定因子已足够低，可进入执行阶段 (`vibe code <JIRA_KEY> --step 1`)。'
+			? '- 计划检查通过。运行 `vibe resume <JIRA_KEY>` 查看下一步，Strict 模式仍需独立审核。'
 			: '- 请携带上述未决问题询问用户，补充信息后重新运行 `vibe plan` 完善计划，再次 `vibe review`。'
 }
 `;
@@ -85,10 +85,10 @@ ${
 
 const FINDING_LABELS: Record<string, string> = {
 	'over-engineering': '过度设计',
-	convention: '项目规范',
-	complexity: '复杂度',
-	dependency: '依赖',
-	scope: '范围',
+	'convention': '项目规范',
+	'complexity': '复杂度',
+	'dependency': '依赖',
+	'scope': '范围',
 };
 
 export function renderCodeReviewReport(review: CodeReview): string {

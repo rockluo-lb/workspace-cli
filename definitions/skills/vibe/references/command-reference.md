@@ -21,6 +21,14 @@ Print this prerequisite guide. Coding and branch review sub-agents read their br
 5. Creates a feature branch from `branchPattern` (default: `feat/<JIRA_KEY>`), cut from `--base` when given, otherwise from the current branch
 6. Prints the write target, base branch, and feature branch, then saves issue data and links
 
+**State root:** the first `vibe start` also initializes `~/.vibe/`, the directory the host agent owns. It holds one `workspaces/<repo>-<hash>/` directory per repository, the shared `lessons.json`, and every Jira-named task directory already inside it. Initialization checks before it creates:
+
+- Root missing: created, and the result says `stateRootStatus: 'created on this first start'`
+- Root already there: nothing is created, emptied or replaced, and the result reports it as `already present` with how many workspace directories it kept. Later `vibe start` runs therefore never touch existing task data
+- Path occupied by something that is not a directory: `vibe start` fails with `STATE_ROOT_INVALID` (exit code 4) and says how to move it away or point `VIBE_STATE_ROOT` elsewhere. Vibe never replaces it
+
+There is no separate init command: `vibe start` is the only entry point that creates the root, and every other command reuses whatever is already there.
+
 **Usage:**
 
 ```bash
@@ -127,10 +135,10 @@ Replacing the plan fails with `STEP_ALREADY_COMMITTED` once any step is committe
 1. Evaluates the plan against heuristics and computes an `uncertaintyScore` (0–1)
 2. Produces `openQuestions` grouped by category: `divergence`, `scope`, `design`, `verification`, `context`
 3. Compares the score to `review.uncertaintyThreshold`:
-    - `score <= threshold` → task becomes `plan_approved`; execution is unlocked
+    - `score <= threshold` → check pending human decisions and any independent review before execution
     - `score > threshold` → task returns to `planned`; you must resolve open questions and re-plan
 4. Saves a `review.md` report and returns a recommended `nextAction`
-5. If `review.maxIterations` is reached, the plan is force-approved to avoid infinite loops (a signal is recorded)
+5. When uncertainty persists at `review.maxIterations`, stop and show `vibe decision KEY`. Only the human may confirm. Use `vibe resume KEY` for the next step.
 
 **Usage:**
 
@@ -188,13 +196,13 @@ The file is outside the repository. Do not `git add` it.
 
 ### `vibe learn <JIRA_KEY>`
 
-**Purpose:** Run by the lead only after `vibe verify` has passed (`pr_ready`). Suggests lessons from plan decisions and handoff notes, not committed-file lists, and stores them in `~/.vibe/lessons.json` with status `pending`. This file is shared by every repo, not kept inside one workspace directory.
+**Purpose:** Run by the lead only after `vibe verify` has passed (`pr_ready`). Suggests lessons from plan decisions, review findings and handoff notes, not committed-file lists, and stores them in `~/.vibe/lessons.json` with status `pending`. This file is shared by every repo, not kept inside one workspace directory.
 
 Fails with `TASK_NOT_VERIFIED` before that. A repeated run merges evidence into an existing lesson instead of adding a duplicate. A rejected lesson stays rejected.
 
 ### `vibe memory`
 
-Lists every lesson with its scope. Task decisions are scoped `global` and, once approved, apply to later briefs in every repo; handoff-derived lessons are scoped to the workspace they came from and only appear in that repo's briefs. `vibe memory approve --id <id>` approves a lesson; `vibe memory reject --id <id>` keeps it out. A decision recorded on the current task, and a project rule, win when they conflict with a shared convention. Leave suggested lessons pending for user review; do not approve them inside the coding loop.
+Lists every lesson with its scope. New decisions, handoff notes and review findings are workspace scoped. Existing global lessons retain their scope. `vibe memory approve --id <id>` approves a lesson; `vibe memory reject --id <id>` keeps it out. A decision recorded on the current task, and a project rule, win when they conflict with a shared convention. Leave suggested lessons pending for user review; do not approve them inside the coding loop.
 
 Rerun `vibe brief` after `vibe scope`, `vibe plan --from`, `vibe handoff`, or an approved lesson, so the brief matches the current step.
 
@@ -286,7 +294,7 @@ Agents must not use it: the agent workflow uses a simple check per step and one 
 **What it does:**
 
 1. Runs `verify.taskCommands` from the workspace config. In a task command, `{files}` is replaced with the JS/TS files changed on the whole branch (from the parent of the first step commit to `HEAD`, deleted files excluded); a `{files}` command is skipped when there are none. Use it to keep heavy checks to the branch, for example `pnpm exec eslint {files}`, while type checks and builds run once in full
-    - **Unit tests run only the test files added or modified on the branch.** Any test command in the list (`vitest`, `jest`, `<pm> test`, `<pm> run test`) is replaced by one run of those files, for example `pnpm exec vitest run 'src/a.test.ts'`. When the branch changes no test file, the test command is dropped instead of running the whole suite. Step checks (`vibe code`) apply the same rule to the step's changed test files
+    - **Explicit targets and related-test commands are preserved.** A bare test command in the list (`vitest`, `jest`, `<pm> test`, `<pm> run test`) is replaced by one run of those files, for example `pnpm exec vitest run 'src/a.test.ts'`. When the branch changes no test file, the test command is dropped instead of running the whole suite. Step checks (`vibe code`) apply the same rule to the step's changed test files
     - When the config file is first created, the commands are inferred from the repo's package scripts, in this order when present: `lint:ts`, `lint:js:check`, `lint:css:check`, `typecheck`, `specs:check`, `test`, `build`. With eslint installed, `lint:js:check` becomes `<runner> eslint {files}`; with vitest installed, `test` becomes `<runner> vitest run`
     - Each command runs in the platform's default shell at lowered process priority, with a 15-minute limit. A command that times out is retried once; a second timeout fails with exit code 124 and says so in its output
 2. If any command fails with exit code 127 (command not found), provides a hint to update the vibe config
@@ -392,7 +400,7 @@ vibe fix PROJ-123 --type refactor --message "extract shared fee module" --file '
 **Purpose:** Let lead commit a small change in modes that allow it, such as spacing, copy, or a class name. Strict tasks use `vibe fix` and dispatch coding for every edit.
 
 - Requires every step to be committed and an approved plan. Commits every file changed in the worktree, at most 3 files and 40 changed lines; anything larger fails and needs `vibe fix` plus a coding step
-- Runs the step check commands on the changed files (test commands narrowed to changed test files) and commits only when they pass. The change is recorded as a committed step
+- Runs the step check commands on the changed files (bare test commands narrowed to changed test files) and commits only when they pass. The change is recorded as a committed step
 - Reopens branch review and verification: run them again before `vibe pr`
 
 ### `vibe sync <JIRA_KEY>`
@@ -452,6 +460,12 @@ Abort a task. It can be restarted with `vibe start`.
 
 ---
 
-### `vibe clean`
+### `vibe clean [--force]`
 
-Clear this workspace's local vibe state only when requested. Source files, branches, and remotes are unaffected.
+Clear this workspace's local vibe state only when requested. Source files, branches, and remotes are unaffected, and `~/.vibe/lessons.json` is kept because lessons are shared across repositories.
+
+Without `--force` it is a dry run: it prints the state directory and its top-level entries and deletes nothing. With `--force` it removes `<state dir>/workspaces/<repo>-<hash>/` only, not the whole `~/.vibe` root, so other repositories and the shared lessons survive.
+
+## vibe retro KEY
+
+Use after rework or a blocked check. Read reports/retro.md for recorded failures and recurring findings. Compare the original attempts before proposing a type, lint or workflow check. This command leaves memory and project rules unchanged.

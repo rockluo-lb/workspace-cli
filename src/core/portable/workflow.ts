@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
+import { requireDecisions } from '../approval/decision.js';
 import { briefSchema, type RoleBrief } from '../contracts/brief-schema.js';
 import { roleResultSchema, type RoleResult } from '../contracts/role-result-schema.js';
 import { renderPlanTrace, validatePlanTrace } from '../planning/plan-trace.js';
@@ -24,12 +25,30 @@ import {
 	validateAcceptanceResult,
 	validateBranchReviewEvidence,
 } from './acceptance.js';
-import { hash, retainBytes, retainFile, sameSnapshot, snapshot, writeOnce, type Snapshot } from './artifacts.js';
+import {
+	hash,
+	retainBytes,
+	retainFile,
+	sameInputs,
+	sameSnapshot,
+	snapshot,
+	writeOnce,
+	type Snapshot,
+} from './artifacts.js';
 import { assembleBrief, renderPortableBrief } from './brief.js';
 import { authenticateResult, readCommitIntent } from './strict.js';
 import { verificationCommands } from './verification.js';
 
 const isReview = (role: RoleBrief['role']) => role === 'plan-review' || role === 'branch-review';
+
+function canStartCoding(progress: ProgressState, plan: ExecutionPlan, stepId: number | undefined) {
+	if (progress.status === 'plan_approved' || progress.status === 'coding') return true;
+	return (
+		progress.status === 'failed' &&
+		progress.currentStep === stepId &&
+		plan.steps.some((step) => step.id === stepId && step.status === 'failed')
+	);
+}
 
 interface Reviewer {
 	sessionId: string;
@@ -83,10 +102,11 @@ export class PortableWorkflow {
 		await retainBytes(Buffer.from(content), file);
 		await writeJsonAtomic(path.join(dir, 'latest.json'), { file });
 	}
-	private async strictContextVersion(key: string, plan: ExecutionPlan) {
+	private async contextVersion(key: string, plan: ExecutionPlan) {
 		const ruleFiles = plan.steps.flatMap((step) => step.expectedFiles);
 		const rules = await loadProjectRules(this.deps.rootDir, ruleFiles);
 		const inputs = [await this.issueVersion(key), rules];
+		if (plan.spec) inputs.push(JSON.stringify(plan.spec));
 		return hash(
 			JSON.stringify(
 				plan.requirementRevisions?.length || plan.sharedImpacts?.length
@@ -126,19 +146,23 @@ export class PortableWorkflow {
 				`Dispatch plan-review for the current plan: vibe brief ${key} --role plan-review`
 			);
 		const { brief } = await this.envelope(key, latest.result.attemptId);
-		if (progress.portable!.strict?.acceptanceTraceVersion && latest.result.role === 'plan-review')
-			validateAcceptanceResult(latest.result, this.acceptanceTrace(brief));
-		const contextVersion =
-			options?.codingBrief?.strict?.contextVersion ?? (await this.strictContextVersion(key, plan));
+		this.validateTrace(progress, brief, latest.result);
+		const contextVersion = options?.codingBrief?.strict?.contextVersion ?? (await this.contextVersion(key, plan));
 		if (
 			brief.strict?.contextVersion !== contextVersion ||
 			brief.strict?.issueVersion !== (await this.issueVersion(key))
 		)
 			throw new AppError('PLAN_NOT_APPROVED', `Plan evidence changed: vibe brief ${key} --role plan-review`);
 	}
-	private acceptanceTrace(brief: RoleBrief) {
-		if (!brief.acceptanceTrace) throw new Error('The attempt brief needs the current acceptance trace');
-		return brief.acceptanceTrace;
+	/** Apply the same evidence policy at receipt creation and reuse. */
+	private validateTrace(progress: ProgressState, brief: RoleBrief, result: RoleResult) {
+		if (result.role !== 'plan-review' && result.role !== 'branch-review' && result.role !== 'verify') return;
+		if (!progress.portable?.strict?.acceptanceTraceVersion && !brief.spec?.verificationMethods) return;
+		const criteria = brief.acceptanceTrace;
+		if (!criteria) throw new Error('The attempt brief needs the current acceptance trace');
+		validateAcceptanceResult(result, criteria);
+		if (result.role === 'branch-review') validateBranchReviewEvidence(result);
+		return { criteria, result };
 	}
 	private attemptDir(key: string, id: string) {
 		if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Invalid attempt ID');
@@ -149,7 +173,17 @@ export class PortableWorkflow {
 		const plan = await this.deps.taskStore.loadPlan(key);
 		if (!progress?.portable || !plan) throw new Error('Portable task and imported plan are required');
 		if (progress.status === 'aborted') throw new Error('Task is aborted');
-		return { progress, plan, current: await snapshot(this.deps.rootDir, progress, plan) };
+		// Strict briefs already bind the context separately, including their signed history.
+		const contextHash = progress.portable.strict
+			? undefined
+			: hash(
+					JSON.stringify([
+						await this.contextVersion(key, plan),
+						progress.portable.definitions,
+						progress.classification,
+					])
+				);
+		return { progress, plan, current: await snapshot(this.deps.rootDir, progress, plan, contextHash) };
 	}
 	private async envelope(key: string, id: string): Promise<Envelope> {
 		const dir = this.attemptDir(key, id);
@@ -192,11 +226,12 @@ export class PortableWorkflow {
 			validateAcceptancePlan(plan);
 			validatePlanTrace(plan);
 		}
+		if (options.role !== 'lead') requireDecisions(progress, plan);
 		if (options.role === 'plan-review' && !strict) throw new Error('Plan-review briefs require a strict task');
 		if (strict && options.role !== 'plan-review' && options.role !== 'lead')
 			await this.requirePlanPass(key, progress, plan, current);
 		if (options.role === 'coding') {
-			if (!['plan_approved', 'coding'].includes(progress.status))
+			if (!canStartCoding(progress, plan, options.stepId))
 				throw new AppError('PLAN_NOT_APPROVED', 'Approve the plan before dispatch');
 			if (!plan.steps.some((step) => step.id === options.stepId && step.status !== 'committed'))
 				throw new Error('Coding needs an open step');
@@ -233,7 +268,7 @@ export class PortableWorkflow {
 			commands: options.role === 'verify' ? await this.commands(key) : [],
 			strict: strict && {
 				history,
-				contextVersion: await this.strictContextVersion(key, plan),
+				contextVersion: await this.contextVersion(key, plan),
 				issueVersion: await this.issueVersion(key),
 				reviewerSessionId,
 				previousReviewAttemptId: previous?.result.attemptId,
@@ -248,7 +283,7 @@ export class PortableWorkflow {
 				options.role === 'plan-review' && (await fs.pathExists(planCheck))
 					? ((await fs.readJson(planCheck)) as { file: string }).file
 					: undefined,
-			reviewBaseSha: options.role === 'branch-review' ? await this.reviewBase(key, progress) : undefined,
+			reviewBaseSha: options.role === 'branch-review' ? await this.reviewBase(key, progress, current) : undefined,
 		});
 		await writeOnce(path.join(dir, 'brief.json'), brief);
 		const briefHash = hash(await fs.readFile(path.join(dir, 'brief.json')));
@@ -273,12 +308,15 @@ export class PortableWorkflow {
 		const envelope = await this.envelope(key, attemptId);
 		if (envelope.brief.runId !== progress.portable!.runId) throw new Error('Brief belongs to a different task run');
 		if (!sameSnapshot(current, envelope.snapshot)) throw new Error('Brief is stale; build a fresh brief');
+		requireDecisions(progress, plan);
 		const role = envelope.brief.role;
+		if (envelope.brief.role === 'coding' && !canStartCoding(progress, plan, envelope.brief.step.id))
+			throw new AppError('PLAN_NOT_APPROVED', 'Review the current plan before dispatch');
 		if (role === 'lead') throw new Error('Lead is the main session, not a dispatched worker');
 		if (sessionId === progress.portable!.leadSessionId) throw new Error('Worker cannot use the lead session');
 		const strict = progress.portable!.strict;
 		if (strict) {
-			if (envelope.brief.strict?.contextVersion !== (await this.strictContextVersion(key, plan)))
+			if (envelope.brief.strict?.contextVersion !== (await this.contextVersion(key, plan)))
 				throw new Error('Brief evidence changed; build a fresh brief');
 			if (role !== 'plan-review') await this.requirePlanPass(key, progress, plan, current);
 			if (role === 'verify') await this.requirePass(key, 'branch-review');
@@ -376,7 +414,7 @@ export class PortableWorkflow {
 				codingBrief: role === 'coding' ? envelope.brief : undefined,
 			});
 		}
-		if (current.headSha !== envelope.snapshot.headSha || current.planHash !== envelope.snapshot.planHash)
+		if (!sameInputs(current, envelope.snapshot))
 			throw new Error('Active brief no longer matches the repository or plan');
 		if (
 			envelope.brief.role === 'verify' &&
@@ -415,7 +453,7 @@ export class PortableWorkflow {
 			result.reportPath !== brief.reportPath
 		)
 			throw new Error('Result identity does not match its brief');
-		if (current.headSha !== brief.repository.headSha || current.planHash !== envelope.snapshot.planHash)
+		if (current.headSha !== brief.repository.headSha || !sameInputs(current, envelope.snapshot))
 			throw new Error('Repository or plan changed during the attempt');
 		const dir = this.attemptDir(key, result.attemptId);
 		if (!(await fs.pathExists(result.reportPath))) throw new Error('Role report is missing');
@@ -432,7 +470,7 @@ export class PortableWorkflow {
 		if (result.role !== 'coding' && (!current.clean || !sameSnapshot(current, envelope.snapshot)))
 			throw new Error('Read-only role modified the worktree');
 		if (strict && (result.role === 'plan-review' || result.role === 'branch-review')) {
-			if (brief.strict?.contextVersion !== (await this.strictContextVersion(key, plan)))
+			if (brief.strict?.contextVersion !== (await this.contextVersion(key, plan)))
 				throw new Error('Review evidence changed during the attempt');
 			const previous = await this.latestReview(key, progress, result.role, result.attemptId);
 			const previousFindings = previous?.result.role === result.role ? previous.result.findings : [];
@@ -450,13 +488,8 @@ export class PortableWorkflow {
 					'Review must identify each finding and explicitly carry forward or resolve prior open findings'
 				);
 		}
-		if (
-			strict?.acceptanceTraceVersion &&
-			(result.role === 'plan-review' || result.role === 'branch-review' || result.role === 'verify')
-		)
-			validateAcceptanceResult(result, this.acceptanceTrace(brief));
+		const trace = this.validateTrace(progress, brief, result);
 		if (result.role === 'branch-review') {
-			if (strict?.acceptanceTraceVersion) validateBranchReviewEvidence(result);
 			if (
 				brief.role !== 'branch-review' ||
 				result.baseSha !== brief.reviewBaseSha ||
@@ -514,27 +547,22 @@ export class PortableWorkflow {
 				acceptedAt: new Date().toISOString(),
 			} satisfies Receipt);
 		}
-		if (strict?.acceptanceTraceVersion) {
-			if (result.role === 'plan-review' || result.role === 'branch-review' || result.role === 'verify') {
-				const criteria = this.acceptanceTrace(brief);
-				const planTrace = renderPlanTrace(brief);
-				const traceReport = `# Acceptance trace · ${result.role}\n\nAttempt: ${result.attemptId}\n\nRevision: \`${current.headSha}\`\n\n${renderAcceptanceOutcomes(criteria, result.acceptance ?? [])}\n${planTrace ? `\n${planTrace}\n` : ''}`;
-				await retainBytes(Buffer.from(traceReport), path.join(dir, 'acceptance.md'));
-				if (result.role === 'verify') {
-					await this.deps.taskStore.writeReport(key, 'acceptance.md', traceReport);
-					const status = result.verdict === 'pass' ? 'pr_ready' : 'failed';
-					if (progress.status !== status) {
-						assertTaskTransition(progress.status, status);
-						await this.deps.taskStore.saveProgress(key, {
-							...progress,
-							status,
-							lastError: status === 'failed' ? `Acceptance verification ${result.verdict}.` : undefined,
-							statusHistory: [
-								...(progress.statusHistory ?? []),
-								{ status, at: new Date().toISOString() },
-							],
-						});
-					}
+		if (trace) {
+			const { criteria, result } = trace;
+			const planTrace = renderPlanTrace(brief);
+			const traceReport = `# Acceptance trace · ${result.role}\n\nAttempt: ${result.attemptId}\n\nRevision: \`${current.headSha}\`\n\n${renderAcceptanceOutcomes(criteria, result.acceptance ?? [])}\n${planTrace ? `\n${planTrace}\n` : ''}`;
+			await retainBytes(Buffer.from(traceReport), path.join(dir, 'acceptance.md'));
+			if (result.role === 'verify') {
+				await this.deps.taskStore.writeReport(key, 'acceptance.md', traceReport);
+				const status = result.verdict === 'pass' ? 'pr_ready' : 'failed';
+				if (progress.status !== status) {
+					assertTaskTransition(progress.status, status);
+					await this.deps.taskStore.saveProgress(key, {
+						...progress,
+						status,
+						lastError: status === 'failed' ? `Acceptance verification ${result.verdict}.` : undefined,
+						statusHistory: [...(progress.statusHistory ?? []), { status, at: new Date().toISOString() }],
+					});
 				}
 			}
 			if (result.role === 'branch-review') {
@@ -590,21 +618,18 @@ export class PortableWorkflow {
 		if (progress.portable!.strict) {
 			if (role === 'coding') {
 				await this.requirePlanPass(key, progress, plan, current, { codingBrief: brief, receipts });
-			} else if (brief.strict?.contextVersion !== (await this.strictContextVersion(key, plan))) {
+			} else if (brief.strict?.contextVersion !== (await this.contextVersion(key, plan))) {
 				throw new AppError(
 					role === 'verify' ? 'TASK_NOT_VERIFIED' : 'CODE_REVIEW_NOT_PASSED',
 					`Current ${role} evidence changed`
 				);
 			}
 		}
-		if (
-			progress.portable!.strict?.acceptanceTraceVersion &&
-			(result.role === 'branch-review' || result.role === 'verify')
-		) {
-			validateAcceptanceResult(result, this.acceptanceTrace(brief));
-			if (result.role === 'branch-review') validateBranchReviewEvidence(result);
-		}
+		this.validateTrace(progress, brief, result);
 		return result;
+	}
+	async runResults(key: string, runId: string) {
+		return (await this.receipts(key)).map((r) => r.result).filter((r) => r.runId === runId && r.jiraKey === key);
 	}
 	private async receipts(key: string) {
 		const receipts: Receipt[] = [];
@@ -616,17 +641,22 @@ export class PortableWorkflow {
 		return receipts.sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt));
 	}
 	/** Review only what changed since the last passing review, as long as that head is still in the branch history. */
-	private async reviewBase(key: string, progress: ProgressState) {
+	private async reviewBase(key: string, progress: ProgressState, current: Snapshot) {
 		const lastPass = (await this.receipts(key)).find(
 			(receipt) =>
 				receipt.result.runId === progress.portable!.runId &&
 				receipt.result.role === 'branch-review' &&
 				receipt.result.verdict === 'pass'
 		);
-		if (!lastPass || lastPass.result.role !== 'branch-review') return progress.portable!.baseSha;
+		if (
+			!lastPass ||
+			lastPass.result.role !== 'branch-review' ||
+			lastPass.snapshot.contextHash !== current.contextHash
+		)
+			return progress.portable!.baseSha;
 		if (progress.portable!.strict) {
 			const { plan } = await this.context(key);
-			const contextVersion = await this.strictContextVersion(key, plan);
+			const contextVersion = await this.contextVersion(key, plan);
 			if ((await this.envelope(key, lastPass.result.attemptId)).brief.strict?.contextVersion !== contextVersion)
 				return progress.portable!.baseSha;
 		}
@@ -671,16 +701,21 @@ export class PortableWorkflow {
 				return `vibe brief ${key} --role plan-review`;
 			}
 		}
-		const step = plan.steps.find((item) => item.status !== 'committed');
-		if (step) {
+		const open = plan.steps.filter((step) => step.status !== 'committed');
+		const step = open.find((item) => item.id === progress.currentStep) ?? open[0];
+		if (!current.clean && step && step.status !== 'pending' && step.status !== 'failed') {
 			try {
 				await this.requirePass(key, 'coding', step.id);
 				return `vibe commit ${key} --step ${step.id}`;
-			} catch {
-				return progress.portable!.strict && !current.clean
-					? 'Have the host preserve changes from the interrupted attempt and restore the clean Vibe head before redispatching coding'
-					: `vibe brief ${key} --role coding --step ${step.id}`;
+			} catch (error) {
+				if (!(error instanceof AppError) || error.code !== 'STEP_NOT_CHECKED') throw error;
 			}
+		}
+		if (!current.clean)
+			return `Preserve unfinished changes, restore a clean worktree without discarding edits, then run vibe resume ${key}`;
+		if (step) {
+			if (!canStartCoding(progress, plan, step.id)) return `Inspect the current plan and run vibe review ${key}`;
+			return `vibe brief ${key} --role coding --step ${step.id}`;
 		}
 		try {
 			await this.requirePass(key, 'branch-review');

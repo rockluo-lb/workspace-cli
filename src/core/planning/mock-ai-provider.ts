@@ -24,6 +24,17 @@ export class MockAIProvider implements AIProvider {
 			: input.repoContext.routes.slice(0, 2).map((route) => route.file);
 		const candidateFiles = baseFiles.length > 0 ? baseFiles : ['src/index.ts'];
 
+		if (input.classification?.profile === 'quick')
+			return {
+				summary,
+				steps: [
+					{
+						title: input.issue.summary,
+						description: input.classification.guidance,
+						expectedFiles: candidateFiles,
+					},
+				],
+			};
 		return {
 			summary,
 			assumptions: [

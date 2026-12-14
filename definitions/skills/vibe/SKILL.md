@@ -18,11 +18,13 @@ vibe context KEY
 vibe plan KEY --from /absolute/plan.json
 ```
 
-Use the [Delivery team contract](../../teams/delivery/roles.contract.md#strict-mode) for dispatch, signatures, and recovery. An explicitly enabled lead skill appears under Planning Skills at start. Read its retained copy before drafting the plan.
+Use the [Delivery team contract](../../teams/delivery/roles.contract.md#strict-mode) for dispatch, signatures, and recovery. Read the retained requirement-analysis entry under Planning Skills at portable start. Open only the applicable scenario guidance and any explicitly enabled lead skills before drafting the plan.
 
 ### Plan review loop
 
 Use the **plan → review → plan** loop until the independent plan review passes.
+
+When a human decision is pending, run `vibe decision KEY`. Present the requirement or architecture trade-off, risks and recommendation. Wait for the human to confirm or request changes. Never confirm on their behalf. Resolve blocking questions in an updated spec first. Follow `vibe resume KEY` after confirmation. Independent review still applies.
 
 1. Gather the relevant requirements, project rules, and design and code evidence. Resolve material scope or design questions with the user and record the decisions in the plan.
 2. Write the smallest dependency-ordered plan. Give every step specific files, an owner boundary, lightweight checks, and a commit message. Copy acceptance IDs from `vibe context KEY` into the owning steps' `acceptanceIds` and cover every criterion. For UI changes, record design coverage by interaction and state, including confirmed gaps.
@@ -44,7 +46,7 @@ In the **branch review → fix → branch review** loop, lead queues an in-scope
 
 ### Final verification and PR draft
 
-After branch review passes, dispatch a separate verify sub-agent with `vibe brief KEY --role verify`. It runs `vibe verify KEY` on the reviewed revision, reports acceptance outcomes, and records evidence or blockers. Browser checks, UI smoke, and applicable screenshots happen in this final phase. Import the signed result before running `vibe pr KEY` for the local draft. Publishing the branch or opening a PR requires user authorization.
+After branch review passes, dispatch a separate verify sub-agent with `vibe brief KEY --role verify`. It runs `vibe verify KEY` on the reviewed revision, reports acceptance outcomes, and records evidence or blockers. Browser checks, UI smoke, and applicable screenshots happen in this final phase. Import the signed result before running `vibe pr KEY` for the local draft. At final delivery include the optional human code review suggestions from the draft. Never pause for a separate human code review. If the user identifies a defect, return to `vibe fix`, repeat the applicable review and verification loops, and regenerate the draft. Publishing the branch or opening a PR requires user authorization.
 
 ## Multi-Agent Roles
 
@@ -54,7 +56,13 @@ After branch review passes, dispatch a separate verify sub-agent with `vibe brie
 
 ### Sub-agent model selection
 
-Match the worker to the scope. In the legacy workflow, the lead's model and effort cap the worker's settings. Reasoning effort never goes above High in that workflow. See the [legacy workflow notes](references/legacy-workflow.md#sub-agent-model-selection) for the existing selection and reuse rules.
+Before each dispatch, Lead chooses the smallest available model and lowest reasoning effort that can reliably handle that assignment. Judge the worker's actual scope even when the overall task is Complex. Respect host capabilities, role isolation and reviewer requirements.
+
+- Prefer a fast, low-cost model with Low effort for routine Verify (run predefined checks and report unambiguous results), simple context collection and small copy or style edits.
+- Use standard effort for behavior checks that need interpretation. Escalate for ambiguous failures, conflicting evidence, permissions or cross-module risks. A failing test alone is a result to report.
+- Keep every required check and evidence item. Pass only relevant context and summarize outcomes with artifact paths instead of repeating full logs.
+
+In the legacy workflow, the lead's model and effort cap the worker's settings. Reasoning effort never goes above High in that workflow. See the [legacy workflow notes](references/legacy-workflow.md#sub-agent-model-selection) for the existing selection and reuse rules.
 
 ## Progress, recovery, and compatibility
 
@@ -69,3 +77,9 @@ For printed Markdown, find these paths under `definitions/skills/vibe/` in the V
 - [Command reference](references/command-reference.md) for scope and check options, grouping, productivity records, and compatibility commands.
 - [Configuration and recovery](references/configuration-and-recovery.md) for workspace state paths, inferred checks, and error handling.
 - [Dual-loop workflow](../../workflows/dual-loop/WORKFLOW.md) for the sequence and decision points of both review loops.
+
+## Clarify intent before planning
+
+Restate the intended outcome. Check code, issue materials and existing decisions first. Ask only about unresolved choices that affect product behavior, scope, destructive changes or permissions. Record answers in plan decisions and reversible defaults in assumptions. Use the plan's spec object for objective, currentBehavior, expectedBehavior, inScope, outOfScope, constraints and openQuestions. Each question has question, severity (blocking or advisory) and an optional recommendation. Resolve and remove blockers before submitting. The CLI rejects them before any review limit can approve the draft.
+
+Use the delivery profile in context. For quick work prefer one focused change with a short handoff. For standard tasks split by observable deliverable. For complex work identify callers, dependencies and compatibility risks before planning. Preserve all gates of the selected execution mode.

@@ -16,6 +16,11 @@ export function ResumeScreen({ result }: { result: ResumeResult }) {
 			<Section title="Pending Steps">
 				<BulletList items={result.pendingSteps.map((step) => `step ${step}`)} />
 			</Section>
+			{result.decision ? (
+				<Section title="Human decision">
+					<BulletList items={result.decision.reasons} />
+				</Section>
+			) : null}
 		</ScreenFrame>
 	);
 }

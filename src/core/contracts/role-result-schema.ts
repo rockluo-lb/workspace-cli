@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { runIdentitySchema } from './brief-schema.js';
+import { evidenceKind } from './task-spec.js';
 
 const text = z.string().trim().min(1);
 /** Workers return command and exit code; output is optional because the CLI retains it in checks-*.json. */
@@ -16,7 +17,7 @@ const resultBase = runIdentitySchema.extend({
 	openQuestions: z.array(text),
 });
 
-const evidenceSchema = z.strictObject({ reference: text, observation: text });
+const evidenceSchema = z.strictObject({ reference: text, observation: text, kind: evidenceKind.optional() });
 const outcomeFields = { id: text, reason: text.optional(), evidence: z.array(evidenceSchema).optional() };
 const reviewAcceptance = z
 	.array(

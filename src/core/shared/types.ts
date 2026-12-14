@@ -1,3 +1,7 @@
+import type { DecisionState } from '../approval/decision.js';
+import type { EvidenceKind, TaskSpec } from '../contracts/task-spec.js';
+import type { Snapshot } from '../portable/artifacts.js';
+import type { Classification, Profile, Signal } from '../routing/profile.js';
 export type PackageManager = 'npm' | 'pnpm' | 'yarn';
 export type WorkspaceType = 'single' | 'monorepo';
 export type LinkType = 'jira' | 'confluence' | 'figma' | 'prototype' | 'api-doc' | 'other';
@@ -39,7 +43,8 @@ export type AppErrorCode =
 	| 'PLAN_INVALID'
 	| 'STEP_NOT_CHECKED'
 	| 'BASE_NOT_FOUND'
-	| 'GROUP_CONFLICT';
+	| 'GROUP_CONFLICT'
+	| 'STATE_ROOT_INVALID';
 
 export interface ExternalLink {
 	type: LinkType;
@@ -162,6 +167,7 @@ export interface RepoContext {
 }
 
 export interface AcceptanceCriterion {
+	verificationMethods?: EvidenceKind[];
 	id: string;
 	text: string;
 }
@@ -200,6 +206,7 @@ export interface PlanTraceMetadata {
 }
 
 export interface AcceptanceEvidence {
+	kind?: EvidenceKind;
 	reference: string;
 	observation: string;
 }
@@ -234,6 +241,7 @@ export interface PlanDecision {
 }
 
 export interface ExecutionPlan extends PlanTraceMetadata {
+	spec?: TaskSpec;
 	/** Digests of applied amendment requests, used to retry interrupted writes without appending twice. */
 	appliedAmendments?: string[];
 	jiraKey: string;
@@ -247,6 +255,7 @@ export interface ExecutionPlan extends PlanTraceMetadata {
 }
 
 export interface ExecutionPlanDraft extends PlanTraceMetadata {
+	spec?: TaskSpec;
 	summary?: string;
 	assumptions?: string[];
 	risks?: string[];
@@ -368,9 +377,17 @@ interface PinnedSource {
 	contentHash: string;
 }
 export interface PortableDefinitions {
+	classification?: Classification;
 	manifests: PinnedSource[];
 	documents: PinnedSource[];
-	skills: Array<PinnedSource & { id?: string; roles: BriefRole[]; attachments?: PinnedSource[] }>;
+	skills: Array<
+		PinnedSource & {
+			id?: string;
+			when?: Partial<Record<Signal, boolean>> & { profile?: Profile };
+			roles: BriefRole[];
+			attachments?: PinnedSource[];
+		}
+	>;
 }
 export interface StrictWorkflow {
 	hostPublicKey: string;
@@ -380,6 +397,10 @@ export interface StrictWorkflow {
 }
 
 export interface ProgressState {
+	human?: DecisionState;
+	sensitiveRequirements?: string[];
+	requirementsHash?: string;
+	classification?: Classification;
 	portable?: {
 		runId: string;
 		baseSha: string;
@@ -393,6 +414,8 @@ export interface ProgressState {
 	jiraKey: string;
 	branch: string;
 	currentStep?: number;
+	/** Legacy runs keep only the latest successful step check. Portable runs use worker receipts. */
+	checkedStep?: { stepId: number; snapshot: Snapshot };
 	completedSteps: number[];
 	commits: ProgressCommit[];
 	status: TaskStatus;
@@ -454,6 +477,7 @@ export interface VibeConfig {
 }
 
 export interface StartTaskResult {
+	classification?: Classification;
 	jiraKey: string;
 	initialBranch: string;
 	baseBranch: string;
@@ -466,9 +490,15 @@ export interface StartTaskResult {
 	confirmation: string;
 	group?: string;
 	planningSkills?: Array<{ id: string; snapshotPath: string }>;
+	/** State root after the initialization check; the CLI adds it so the first task reports what it created. */
+	stateRoot?: string;
+	/** Whether this run created the state root or reused an existing one. */
+	stateRootStatus?: string;
 }
 
 export interface StartTaskOptions {
+	profile?: Profile;
+	signals?: Signal[];
 	/** Branch to cut the task branch from; checked against the remote before use. */
 	base?: string;
 	/** Cross-repository group for one Jira ticket worked on in several repositories. */
@@ -520,10 +550,11 @@ export interface BriefResult {
 	appliedRules: string[];
 }
 
-export type LessonKind = 'decision' | 'review' | 'files';
+export type LessonKind = 'decision' | 'review' | 'finding' | 'files';
 export type LessonStatus = 'pending' | 'approved' | 'rejected';
 
 export interface LessonEvidence {
+	suggestion?: string;
 	jiraKey: string;
 	source: string;
 }
@@ -613,6 +644,7 @@ export interface ContextResult {
 }
 
 export interface PlanResult {
+	decision?: ResumeResult['decision'];
 	jiraKey: string;
 	plan: ExecutionPlan;
 	reportPath: string;
@@ -654,7 +686,7 @@ export interface PlanReview {
 	uncertaintyScore: number;
 	threshold: number;
 	approved: boolean;
-	forcedApproval: boolean;
+	needsDecision: boolean;
 	openQuestions: OpenQuestion[];
 	signals: string[];
 	iteration: number;
@@ -710,12 +742,14 @@ export interface VerifyResult {
 }
 
 export interface PRResult {
+	humanReview?: string[];
 	jiraKey: string;
 	reportPath: string;
 	content: string;
 }
 
 export interface ResumeResult {
+	decision?: { stage: string; reasons: string[]; nextAction: string };
 	jiraKey: string;
 	status: TaskStatus;
 	nextAction: string;
@@ -767,6 +801,7 @@ export interface ExternalToolAdapter {
 }
 
 export interface AIPlanInput {
+	classification?: Classification;
 	issue: JiraIssueContext;
 	links: ExternalLink[];
 	repoContext: RepoContext;
@@ -853,6 +888,7 @@ export interface VerifyService {
 }
 
 export interface TaskStore {
+	startRun<T>(jiraKey: string, initialize: () => Promise<T>): Promise<T>;
 	loadIssue(jiraKey: string): Promise<JiraIssueContext | null>;
 	saveIssue(jiraKey: string, issue: JiraIssueContext): Promise<void>;
 	loadLinks(jiraKey: string): Promise<ExternalLink[] | null>;
@@ -898,6 +934,7 @@ export interface WorkflowOrchestrator {
 	adoptTask(jiraKey: string): Promise<AdoptTaskResult>;
 	buildBrief(jiraKey: string, options: BriefOptions): Promise<BriefResult>;
 	recordHandoff(jiraKey: string, stepId: number, text: string): Promise<HandoffResult>;
+	retroTask(jiraKey: string): Promise<{ jiraKey: string; reportPath: string }>;
 	learnTask(jiraKey: string): Promise<LearnResult>;
 	listLessons(): Promise<LessonRecord[]>;
 	setLessonStatus(id: string, status: 'approved' | 'rejected'): Promise<LessonRecord>;

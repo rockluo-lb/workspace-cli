@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { HeuristicPlanReviewer } from '../../src/core/planning/plan-reviewer.js';
 import { defaultConfig } from '../../src/core/shared/config.js';
-import type { ExecutionPlan, ExternalLink, JiraIssueContext, PlanReviewInput, RepoContext } from '../../src/core/shared/types.js';
+import type {
+	ExecutionPlan,
+	ExternalLink,
+	JiraIssueContext,
+	PlanReviewInput,
+	RepoContext,
+} from '../../src/core/shared/types.js';
 
 function makeInput(overrides: {
 	plan?: Partial<ExecutionPlan>;
@@ -99,16 +105,16 @@ describe('HeuristicPlanReviewer', () => {
 		expect(review.openQuestions.some((question) => question.category === 'scope')).toBe(true);
 	});
 
-	it('force-approves when max iterations are reached', () => {
+	it('requests a human decision when uncertainty persists at the review limit', () => {
 		const review = reviewer.review(
 			makeInput({
 				plan: { risks: ['A', 'B', 'C', 'D'] },
 				iteration: defaultConfig.review.maxIterations,
 			})
 		);
-		expect(review.approved).toBe(true);
-		expect(review.forcedApproval).toBe(true);
-		expect(review.signals.some((signal) => signal.includes('forcing approval'))).toBe(true);
+		expect(review.approved).toBe(false);
+		expect(review.needsDecision).toBe(true);
+		expect(review.signals.some((signal) => signal.includes('human decision required'))).toBe(true);
 	});
 
 	it('blocks a migration plan that has no source repo or parity checklist', () => {
@@ -134,7 +140,11 @@ describe('HeuristicPlanReviewer', () => {
 					risks: ['Tailwind tokens differ between portals'],
 					assumptions: ['Reuse the existing table component'],
 					decisions: [
-						{ question: 'Tailwind tokens differ between portals', answer: 'Map tokens per portal', source: 'user' },
+						{
+							question: 'Tailwind tokens differ between portals',
+							answer: 'Map tokens per portal',
+							source: 'user',
+						},
 						{ question: 'Reuse the existing table component', answer: 'Confirmed by user', source: 'user' },
 						{ question: figmaPrompt, answer: 'Use node 12:34', source: 'user' },
 					],

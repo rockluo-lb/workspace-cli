@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { planTraceFields } from '../contracts/plan-trace-schema.js';
+import { taskSpecSchema } from '../contracts/task-spec.js';
 import { AppError } from '../shared/errors.js';
 import type {
 	AIPlanInput,
@@ -25,6 +26,7 @@ const planStepDraftSchema = z.object({
 
 const planDraftSchema = z.object({
 	...planTraceFields,
+	spec: taskSpecSchema.optional(),
 	summary: z.string().optional(),
 	assumptions: z.array(z.string()).optional(),
 	risks: z.array(z.string()).optional(),
@@ -90,7 +92,8 @@ export class DefaultPlanner {
 			...step,
 			expectedFiles: step.expectedFiles?.slice(0, this.config.planning.maxFilesPerStep),
 		}));
-		while (rawSteps.length < this.config.planning.minSteps) {
+		const minimum = params.classification?.profile === 'quick' ? 1 : this.config.planning.minSteps;
+		while (rawSteps.length < minimum) {
 			rawSteps.push({
 				title: `Additional step ${rawSteps.length + 1}`,
 				description: 'Fill the remaining scoped work for this task.',

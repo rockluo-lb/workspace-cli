@@ -1,0 +1,214 @@
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { simpleGit } from 'simple-git';
+import { requirementRisks } from '../approval/decision.js';
+import { resolveDefinitions } from '../definitions/resolver.js';
+import { snapshotDefinitions } from '../definitions/snapshot.js';
+import { resolveBaseRef } from '../git/base-ref.js';
+import { assertGroupId } from '../group/task-group.js';
+import { hash } from '../portable/artifacts.js';
+import { readIssueImport } from '../portable/issue-import.js';
+import { configureStrict } from '../portable/strict.js';
+import { classify } from '../routing/profile.js';
+import { AppError } from '../shared/errors.js';
+import { slimIssue } from '../shared/issue-text.js';
+import { isMigrationText, issuePlainText, parityChecklistTemplate } from '../shared/migration.js';
+import type {
+	ExternalLink,
+	JiraIssueContext,
+	ProgressState,
+	StartTaskOptions,
+	StartTaskResult,
+} from '../shared/types.js';
+import { assertValidJiraKey, renderBranchName } from '../shared/validation.js';
+import { groupMember } from './group-workflow.js';
+import type { WorkflowServices } from './workflow-services.js';
+
+export async function startTask(
+	services: WorkflowServices,
+	jiraKey: string,
+	options?: StartTaskOptions
+): Promise<StartTaskResult> {
+	const prefixes = services.deps.config.jira.allowedPrefixes;
+	assertValidJiraKey(jiraKey, prefixes);
+	if (options?.enabledSkills?.length && !options.issueFile)
+		throw new Error('--enable-skill requires a portable start with --issue');
+	const enabledDefinitions = options?.enabledSkills?.length
+		? await resolveDefinitions(options.enabledSkills)
+		: undefined;
+	await services.deps.gitService.ensureCleanWorktree();
+	const initialBranch = await services.deps.gitService.getCurrentBranch();
+	const fallbackBaseBranch = services.deps.config.baseBranch;
+	// Resolve an explicit base before any Jira call, so a wrong base fails fast with candidates.
+	const resolvedBase = options?.base ? await resolveBaseRef(services.deps.rootDir, options.base) : undefined;
+	const baseBranch = resolvedBase?.ref ?? (initialBranch || fallbackBaseBranch);
+	if (options?.group) assertGroupId(options.group);
+
+	const existing = await services.deps.taskStore.loadProgress(jiraKey);
+	if (existing?.portable?.strict && existing.status !== 'aborted')
+		throw new Error('Resume the current strict task or abort it before starting again');
+	const strict = await configureStrict(options);
+	const imported = options?.issueFile ? await readIssueImport(options.issueFile, jiraKey) : undefined;
+	if (imported && !options?.leadSessionId?.trim()) throw new Error('Portable start requires --lead-session');
+	const issue = imported ? imported.issue : slimIssue(await services.deps.tools.jira.getIssue(jiraKey));
+	if (isMigrationText(issuePlainText(issue)) && !options?.confirmTarget) {
+		throw new AppError(
+			'TARGET_NOT_CONFIRMED',
+			[
+				'This issue looks like a cross-repo migration.',
+				`Target repository: ${services.deps.rootDir}`,
+				'Confirm this directory is the only repo to modify, then re-run with --confirm-target.',
+				'Pass --source <path> when an older repository should stay read-only.',
+			].join('\n')
+		);
+	}
+	const directLinks = imported ? imported.issue.links : await services.deps.tools.jira.getIssueLinks(jiraKey);
+	const comments = imported ? [] : await services.deps.tools.jira.getIssueComments(jiraKey);
+	const commentLinks = comments.flatMap((comment) => commentBodyLinks(comment.body));
+	const links = mergeLinks(issue, directLinks, commentLinks);
+	const classification = classify({ ...issue, links }, options?.profile, [
+		...(options?.signals ?? []),
+		...(options?.sourceRoot || options?.group ? ['crossRepository' as const] : []),
+	]);
+	const warnings: string[] = [...(resolvedBase?.warnings ?? [])];
+
+	for (const link of links.filter((item) => item.type === 'figma')) {
+		try {
+			const parsed = await services.deps.tools.figma.parseUrl(link.url);
+			link.metadata = {
+				...(link.metadata ?? {}),
+				...(parsed.fileId ? { fileId: parsed.fileId } : {}),
+				...(parsed.nodeId ? { nodeId: parsed.nodeId } : {}),
+				...(parsed.mode ? { mode: parsed.mode } : {}),
+			};
+		} catch {
+			warnings.push(`Failed to parse Figma link: ${link.url}`);
+		}
+	}
+
+	if (!initialBranch && !resolvedBase) {
+		await services.deps.gitService.checkoutBaseBranch(baseBranch);
+		await services.deps.gitService.pullBaseBranch(baseBranch);
+	}
+	const baseSha = imported
+		? (resolvedBase?.sha ?? (await simpleGit(services.deps.rootDir).revparse(['HEAD'])))
+		: undefined;
+	const branch = renderBranchName(jiraKey, services.deps.config.branchPattern);
+	const { currentBranch, definitions } = await services.deps.taskStore.startRun(jiraKey, async () => {
+		const store = services.deps.taskStore;
+		const runId = randomUUID();
+		const definitions = imported
+			? await snapshotDefinitions(
+					services.deps.rootDir,
+					path.join(services.deps.stateRoot, 'tasks', jiraKey),
+					runId,
+					options,
+					enabledDefinitions,
+					classification
+				)
+			: undefined;
+
+		await services.deps.gitService.createBranch(branch, resolvedBase?.ref);
+		const currentBranch = await services.deps.gitService.getCurrentBranch();
+
+		await store.saveIssue(jiraKey, issue);
+		await store.saveLinks(jiraKey, links);
+		if (imported) await store.writeTaskFile(jiraKey, 'issue-import.json', JSON.stringify(imported, null, 2));
+		const progress: ProgressState = {
+			requirementsHash: hash(JSON.stringify(imported ?? issue)),
+			sensitiveRequirements: requirementRisks(issue, classification.signals.includes('permissionChange')),
+			classification,
+			...(imported
+				? {
+						portable: {
+							runId,
+							baseSha: baseSha!,
+							leadSessionId: options!.leadSessionId!,
+							definitions,
+							...(strict && { strict }),
+						},
+					}
+				: {}),
+			jiraKey,
+			branch,
+			completedSteps: [],
+			commits: [],
+			status: 'initialized',
+			statusHistory: [{ status: 'initialized', at: new Date().toISOString() }],
+			targetRoot: services.deps.rootDir,
+			sourceRoot: options?.sourceRoot,
+			...(resolvedBase && {
+				baseRef: resolvedBase.ref,
+				...(resolvedBase.remoteBranch && { baseRemoteBranch: resolvedBase.remoteBranch }),
+			}),
+			...(options?.group && { group: options.group }),
+		};
+		await store.saveProgress(jiraKey, progress);
+
+		await store.appendLog(
+			jiraKey,
+			'start.log',
+			`Initialized ${jiraKey} from ${initialBranch} via ${baseBranch} onto ${currentBranch}; target=${services.deps.rootDir}; source=${options?.sourceRoot ?? 'none'}`
+		);
+		if (isMigrationText(issuePlainText(issue))) {
+			await store.writeReport(
+				jiraKey,
+				'parity.md',
+				parityChecklistTemplate(jiraKey, services.deps.rootDir, options?.sourceRoot)
+			);
+		}
+		if (options?.group) await services.groups.join(options.group, jiraKey, groupMember(services, progress));
+		return { currentBranch, definitions };
+	});
+	const confirmation = [
+		`Target repository: ${services.deps.rootDir}`,
+		`Base branch: ${baseBranch}${resolvedBase?.remoteBranch ? ` (PR target: ${resolvedBase.remoteBranch})` : ''}`,
+		`Feature branch: ${branch}`,
+		...(options?.group ? [`Group: ${options.group}`] : []),
+		options?.sourceRoot
+			? `Source repository (read-only): ${options.sourceRoot}`
+			: 'Source repository: none (current repo is the write target)',
+	].join('\n');
+	const planningSkills = definitions?.skills.flatMap(({ id, roles, snapshotPath }) =>
+		id && roles.includes('lead') ? [{ id, snapshotPath }] : []
+	);
+
+	return {
+		jiraKey,
+		classification,
+		initialBranch,
+		baseBranch,
+		branch,
+		currentBranch,
+		taskDir: path.join(services.deps.stateRoot, 'tasks', jiraKey),
+		warnings,
+		targetRoot: services.deps.rootDir,
+		sourceRoot: options?.sourceRoot,
+		confirmation,
+		...(options?.group && { group: options.group }),
+		...(planningSkills?.length && { planningSkills }),
+	};
+}
+
+function mergeLinks(issue: JiraIssueContext, links: ExternalLink[], commentLinks: ExternalLink[]): ExternalLink[] {
+	const seen = new Set<string>();
+	const merged = [...issue.links, ...links, ...commentLinks].filter((link) => {
+		if (seen.has(link.url)) {
+			return false;
+		}
+		seen.add(link.url);
+		return true;
+	});
+	issue.links = merged;
+	return merged;
+}
+
+function commentBodyLinks(body: string): ExternalLink[] {
+	const urls = body.match(/https?:\/\/[^\s)]+/g) ?? [];
+	return urls.map((url) => ({
+		type: url.includes('figma.com') ? 'figma' : url.includes('confluence') ? 'confluence' : 'other',
+		url,
+		source: 'comment',
+		title: url,
+	}));
+}

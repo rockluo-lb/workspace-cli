@@ -77,3 +77,20 @@ describe('verify service', () => {
 		expect(ok?.code).toBe(3);
 	});
 });
+
+it('uses the branch diff for --changed while preserving explicit targets and bases', async () => {
+	const root = await repoWith({ 'a.test.ts': '' }, { scripts: { test: 'vitest run' } });
+	const explicit = ['pnpm test -- other.test.ts', 'vitest run --changed=main'];
+	expect(await prepareCommands(root, ['pnpm test --changed', ...explicit], ['a.test.ts'])).toEqual([
+		"pnpm exec vitest run 'a.test.ts'",
+		...explicit,
+	]);
+	expect(await prepareCommands(root, ['  ', 'pnpm test --changed'], ['src/a.ts'])).toEqual([]);
+});
+it('does not count a zero-exit no-tests message as a successful test', async () => {
+	const root = await createTempDir('empty-tests-');
+	const [result] = await new ShellVerifyService(root).run([
+		"echo 'No affected test files found, exiting with code 0' # vitest run",
+	]);
+	expect(result?.code).not.toBe(0);
+});

@@ -100,6 +100,8 @@ Apply the card for the role in your brief. The reviewer card covers both the `pl
 - Each attempt normally uses a fresh worker. A coding worker may be reused for a later attempt of the **same step**, so a retry keeps what it learned about that step. Branch review and verify always use fresh workers, and no session ever serves two different roles or steps.
 - Host system instructions and automatically loaded policies cannot be erased by this SOP. Portable task inputs can be identical without claiming identical entire model contexts.
 
+When an ordinary portable plan opts into `spec.verificationMethods`, each branch review (including incremental reviews) and final verification must cover every acceptance ID in the brief. Reviews use `covered` with evidence and include `checked` evidence and explicit `unreviewed` scope on pass. Findings require trigger, impact and evidence. Only final verification checks the specified evidence kinds for `passed` outcomes. These results retain the acceptance reports described below. Ordinary plans without verification methods keep their existing contract.
+
 ## Host requirements
 
 The protocol is host-mediated dispatch plus CLI artifact validation; the CLI itself does not spawn agents. A host can run portable tasks when it can:
@@ -149,7 +151,7 @@ Portable tasks implement the following CLI checks and retain per-attempt artifac
 - Validate real external input; a synthetic Jira issue is not a real end-to-end task.
 - Persist dispatch/result identities and distinguish coding from review sessions. Enforce role permissions where the host supports them; a shared unrestricted shell cannot be secured by prompt text alone.
 - Require a passing branch review for the current diff before verification and a current verification before PR draft generation. Update resume guidance accordingly.
-- Compare executed verification commands with the required command set; schema success alone does not establish coverage. Unit-test commands run only the test files added or modified on the branch.
+- Compare executed verification commands with the required command set; schema success alone does not establish coverage. Bare unit-test runners target changed test files. Explicit targets and related-test commands are preserved.
 - Preserve each attempt's brief, sources, results and command outputs instead of overwriting historical reports. Validate actual snapshot hashes.
 - Preserve CLI scope/state safeguards and lessons approval behavior. Keep `vibe pr` as local draft generation unless separately authorized and implemented.
 

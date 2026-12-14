@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { ExecutionPlan, LessonKind, LessonRecord } from '../shared/types.js';
 
 export interface LessonCandidate {
+	suggestion?: string;
 	kind: LessonKind;
 	text: string;
 	source: string;
@@ -21,9 +22,13 @@ export function lessonScope(lesson: Lesson): string {
 	return lesson.scope ?? GLOBAL_LESSON_SCOPE;
 }
 
-export function lessonId(kind: LessonKind, text: string): string {
+export function lessonId(kind: LessonKind, text: string, scope = GLOBAL_LESSON_SCOPE): string {
 	const normalized = text.trim().replace(/\s+/g, ' ').toLowerCase();
-	return createHash('sha1').update(`${kind}\n${normalized}`).digest('hex').slice(0, 12);
+	const prefix = scope === GLOBAL_LESSON_SCOPE ? '' : scope + '\n';
+	return createHash('sha1')
+		.update(prefix + `${kind}\n${normalized}`)
+		.digest('hex')
+		.slice(0, 12);
 }
 
 export function latestHandoffByStep(log: string): Array<{ stepId: number; text: string }> {
@@ -56,7 +61,7 @@ export function candidatesFromTask(
 		kind: 'decision' as const,
 		text: `${decision.question} → ${decision.answer}`,
 		source: `${jiraKey} plan.decisions`,
-		scope: GLOBAL_LESSON_SCOPE,
+		scope: workspaceId,
 	}));
 	const notes = latestHandoffByStep(handoffLog).map((entry) => ({
 		kind: 'review' as const,
@@ -80,9 +85,16 @@ export function mergeLessons(
 		if (text.length === 0) {
 			continue;
 		}
-		const id = lessonId(candidate.kind, text);
-		const found = lessons.find((lesson) => lesson.id === id);
-		const evidence = { jiraKey, source: candidate.source };
+		const id = lessonId(candidate.kind, text, candidate.scope);
+		const legacyId = lessonId(candidate.kind, text);
+		const found = lessons.find(
+			(lesson) => lessonScope(lesson) === candidate.scope && (lesson.id === id || lesson.id === legacyId)
+		);
+		const evidence = {
+			jiraKey,
+			source: candidate.source,
+			...(candidate.suggestion && { suggestion: candidate.suggestion }),
+		};
 		if (!found) {
 			lessons.push({
 				id,
@@ -107,7 +119,7 @@ export function mergeLessons(
 }
 
 export function approvedForBrief(lessons: Lesson[], workspaceId: string): Lesson[] {
-	const rank: Record<LessonKind, number> = { decision: 0, review: 1, files: 2 };
+	const rank: Record<LessonKind, number> = { decision: 0, review: 1, finding: 2, files: 3 };
 	return lessons
 		.filter(
 			(lesson) =>
@@ -115,7 +127,19 @@ export function approvedForBrief(lessons: Lesson[], workspaceId: string): Lesson
 				(lessonScope(lesson) === GLOBAL_LESSON_SCOPE || lessonScope(lesson) === workspaceId)
 		)
 		.sort((a, b) => rank[a.kind] - rank[b.kind])
-		.slice(0, APPROVED_BRIEF_LIMIT);
+		.slice(0, APPROVED_BRIEF_LIMIT)
+		.map((lesson) =>
+			lesson.kind === 'finding'
+				? {
+						...lesson,
+						text:
+							'Avoid: ' +
+							lesson.text +
+							' — ' +
+							(lesson.evidence[0]?.suggestion ?? 'Review the original finding'),
+					}
+				: lesson
+		);
 }
 
 export function lessonsPath(stateBaseDir: string): string {

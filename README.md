@@ -1,6 +1,6 @@
 # Vibe Flow CLI
 
-Jira-driven, step-based vibe coding workflow CLI. Run commands from the repository you want to change. Task state is stored under `~/.vibe/`.
+Jira-driven, step-based vibe coding workflow CLI. Run commands from the repository you want to change. All task state lives outside the repository, under `~/.vibe/`, which the host agent creates and manages; contributing to this project only ever commits source.
 
 ## Usage
 
@@ -35,6 +35,21 @@ vibe pr PROJ-123
 
 Other commands: `skill`, `adopt`, `show`, `brief`, `handoff`, `scope`, `code-review`, `done`, `fix`, `extend`, `tweak`, `sync`, `group`, `estimate`, `close`, `report`, `learn`, `memory`, `resume`, `abort`, `clean`.
 
+## Human decisions and delivery
+
+Use `vibe decision KEY` to inspect a pending requirement or architecture decision. Blocking questions suspend the previous plan. Resolve them in an explicit spec and resubmit with `vibe plan KEY --from <file>`. Requirement decisions also cover user-sourced answers, requirement revisions, missing criteria and sensitive task signals. Complex work, shared interfaces, cross-repo work, permission changes and unresolved uncertainty at the review limit can require architecture confirmation.
+
+- In ordinary mode the engineer runs `vibe decision KEY --confirm` in a terminal, enters a rationale and confirms the ticket. This records a local acknowledgement. A shared shell cannot authenticate human identity.
+- In Strict mode the host authenticates a human and signs only after explicit approval. Use `vibe decision KEY --from approval.json --signature approval.sig`. Sign the UTF-8 bytes of compact JSON in this exact field order with the registered Ed25519 key. Use the displayed request fields and trim both added strings. The signature file contains raw bytes.
+
+```json
+{"kind":"vibe-human-approval-v1","stage":"architecture","jiraKey":"PJ-123","digest":"<request digest>","approvedBy":"<engineer>","reason":"<decision and rationale>"}
+```
+
+To request changes, leave the request pending and revise the plan. Run `vibe resume KEY` after each confirmation. Decisions are bound to their task inputs. A changed verification command invalidates technical checks without restarting architecture approval. Human confirmation never substitutes for Strict independent review.
+
+At delivery, `vibe pr KEY` includes optional human code review suggestions. No human code review receipt is required. For a defect, use `vibe fix KEY --message "<issue>" --file <path>` with applicable `--acceptance <id>` flags, then repeat review and verification and regenerate the draft. Use `extend` for new scope. Publishing still requires separate authorization.
+
 ## Productivity records
 
 Each task can carry the data the engineering AI framework asks for: the engineer's with-AI and without-AI estimates (`vibe estimate`, original kept, revisions recorded with a reason), actual human hours and variance reasons (`vibe close`, `na` when unknown), and a JSON/CSV record (`vibe report`, or `vibe report --all` for the workspace). vibe adds what it already knows: phase timing from status changes, agent execution time kept apart from human hours, and rework counts. Estimated savings are labelled as expectations; records with partial or missing data are excluded from saving rates. Run `vibe --help` for options.
@@ -43,7 +58,11 @@ Each task can carry the data the engineering AI framework asks for: the engineer
 
 [Dual Loop](definitions/workflows/dual-loop/WORKFLOW.md) describes the planning and branch review loops. The [Delivery team](definitions/teams/delivery/roles.contract.md) defines who does the work. The packaged [skills](definitions/skills) provide instructions for those roles. Run `vibe skill` to print the [Vibe lead guide](definitions/skills/vibe/SKILL.md). Open the guide’s references for individual commands, configuration, recovery, and legacy workflow details.
 
+Each successful start uses a fresh task directory. The previous directory is moved to `runs/<jiraKey>/<uuid>/` under workspace state. Resume and replan keep the current run. Aborting keeps the Git branch, so rename it before reusing the same branch name.
+
 Each new portable run retains the selected workflow, team, and skill texts and hashes under `history/<runId>/` in its task directory. Briefs include the skills for the assigned role and step. The design-coverage skill is for review, and the final-verification skill is for verify. Existing runs can continue from their earlier state and snapshots. The definitions describe role instructions and skill assignment. The TypeScript workflow still enforces transitions, authorization, and evidence checks.
+
+New portable tasks list [Requirement analysis](definitions/skills/requirement-analysis/SKILL.md) under Planning Skills by default. Only Lead receives the entry and its four retained references. Lead opens the relevant bugfix, feature, migration or refactor guidance on demand and records the result in the existing task spec.
 
 The [role cards](definitions/teams/delivery/roles.contract.md#role-cards) are part of the retained team contract. For frontend tasks, select any applicable specialty guidance:
 
@@ -177,3 +196,59 @@ vibe start PROJ-123 --base origin/feat/PROJ-100 --group PROJ-123
 ```
 
 `--base` is checked on the remote and lists similar branches when it is missing. Already started tasks join with `vibe group PROJ-123 --join PROJ-123`. A group shares the user's decisions between the repositories' plans, keeps a single estimate for the ticket, sums each repository's actual hours, and reports the ticket once. Group state lives under `groups/<id>/` in the vibe state directory.
+
+## Task specification
+
+Include a spec in the JSON passed to `vibe plan KEY --from plan.json`. Without one, replanning keeps the last spec or starts with the issue summary and acceptance criteria. Provide the complete replacement spec when changing scope. Decisions, assumptions and acceptance IDs stay on the plan.
+
+```json
+{
+  "spec": {
+    "objective": "Restore the last saved values on Cancel",
+    "currentBehavior": ["Cancel restores the original values"],
+    "expectedBehavior": ["Cancel restores the most recent successful save"],
+    "outOfScope": ["Create flow"],
+    "openQuestions": [{"question":"Update help text too?", "severity":"advisory"}]
+  },
+  "steps": [{"title":"Restore saved values", "expectedFiles":["src/form.ts"]}]
+}
+```
+
+A blocking question rejects the draft before saving. Resolve it, record the answer in decisions and resubmit. For strict plans include the acceptanceIds from context in steps as usual.
+
+## Behavioral acceptance
+
+Portable context provides criterion IDs. To require specific evidence, set `spec.verificationMethods` to a map such as `{"AC-…":["browser","integration"]}` covering every criterion and assign each ID to at least one step. Each list contains alternatives. Choose from static, unit, integration, browser, api, network, visual and manual. A passed verify outcome needs at least one matching evidence entry such as `{"kind":"browser","reference":"trace.zip","observation":"Save closed the drawer"}`. Report blocked checks with a reason. Vibe validates the kind and outcome against the reviewed revision. The verifier remains responsible for observing the behavior and retaining real artifacts. Existing plans without a policy keep their previous checks.
+
+Bare test runners and runners with only an unqualified `--changed` target changed tests using the step or branch diff, including committed test files. Empty check sets fail step, tweak and final verification. Explicit Vitest/Jest no-tests messages also fail the check even when the runner exits successfully. Explicit test paths and related commands such as `pnpm exec vitest related --run {files}` are preserved, including when only application source changed.
+
+## Delivery profiles
+
+Start classifies Jira text, labels and design links once. Narrow copy edits default to quick, shared contracts, migrations and permissions to complex, and other tasks to standard. Review the reason and signals in start output and context. Override with `vibe start KEY --profile standard` or add repeatable `--signal` values from `vibe start --help`. The profile guides planning and portable briefs for the run. It never removes review, signature or verification requirements.
+
+### Conditional project skills
+
+Add an optional `when` to each entry in `vibe.skills.json`. All specified conditions must match. A false flag requires that signal to be absent. Omit `when` for unconditional selection.
+
+```json
+{
+  "skills": [
+    {"path":"skills/browser/SKILL.md","roles":["verify"],"when":{"uiChange":true}},
+    {"path":"skills/contracts/SKILL.md","roles":["lead","branch-review"],"when":{"profile":"complex","sharedComponent":true}}
+  ]
+}
+```
+
+Supported flags are uiChange, sharedComponent, apiContractChange, crossRepository, dataMutation and permissionChange. Vibe retains the classification, profile file and matched bundles in run history at portable start. Skill files must exist even when excluded. Only assigned roles receive their matched files and attachments. Explicitly enabled packaged skills remain independent of these filters. To change the selection, start a new run.
+
+## Retrospectives and corrections
+
+Run `vibe retro KEY` on any planned task, including blocked work. It writes a local `reports/retro.md` with step counts, verification failures, recorded portable reviews and blockers. Once verified, `vibe learn KEY` saves decisions, handoffs and review findings as workspace-scoped candidates. Existing global lessons remain global.
+
+Retro compares current findings with learned findings from the same workspace. A matching problem on two distinct Jira keys produces a correction proposal with sources. Matching ignores case and whitespace. Multiple rounds on one ticket count once for recurrence. Rejected findings stay excluded. Only approved lessons enter briefs. Retro never approves lessons or edits the repository.
+
+### Review validity
+
+Portable snapshots bind the plan (excluding step status), issue materials, applicable project rules and retained skill selection. After a material change, refresh the brief and repeat branch review over the whole task before verifying again. Ordinary portable receipts created before this version lack the context digest and need fresh checks. Strict tasks continue using the signed brief context.
+
+Legacy commits require a successful step check for the current HEAD, worktree, plan, scope and commands. A code review alone cannot refresh that check. After edits, a check that modifies files, or an upgrade from a version without check snapshots, run `vibe code KEY --step N` again before committing.

@@ -1,3 +1,4 @@
+import { renderSpec } from '../contracts/task-spec.js';
 import { renderPlanTrace } from '../planning/plan-trace.js';
 import { acceptanceMapping, renderAcceptanceMapping } from '../portable/acceptance.js';
 import type { ExecutionPlan } from '../shared/types.js';
@@ -37,6 +38,7 @@ Branch: \`${plan.branch}\`
 ## Summary
 ${plan.summary}
 
+${renderSpec(plan.spec)}
 ## Assumptions
 ${plan.assumptions.map((item) => `- ${item}`).join('\n') || '- None'}
 

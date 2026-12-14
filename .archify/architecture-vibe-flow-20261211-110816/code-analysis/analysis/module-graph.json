@@ -1,0 +1,282 @@
+{
+  "schema_version": 1,
+  "repository": {
+    "revision": null,
+    "baseRevision": "d6c228f178350fc57a55b515d0f4dfb96fd914ac",
+    "sourceKind": "working-tree",
+    "root": ".",
+    "url": "git@github.com:rockluo-lb/workspace-cli.git",
+    "language": "ts",
+    "adapter": "typescript@5.9.3",
+    "adapterRevision": 30,
+    "snapshotId": "fb574411298fcef2d2285857b8e673c61a135f059801f00230cf1585d3daf61b"
+  },
+  "grouping": {
+    "depth": 2,
+    "packageBoundaries": true,
+    "groups": []
+  },
+  "excluded": {
+    "roles": [
+      "generated",
+      "test"
+    ],
+    "files": 26
+  },
+  "modules": [
+    {
+      "id": "archify-architecture-vibe-flow-20261211-110816",
+      "label": ".archify/architecture-vibe-flow-20261211-110816",
+      "path": ".archify/architecture-vibe-flow-20261211-110816",
+      "files": 1,
+      "loc": 11,
+      "fanIn": 0,
+      "fanOut": 0,
+      "instability": null,
+      "entry": [
+        ".archify/architecture-vibe-flow-20261211-110816/probe.mjs"
+      ]
+    },
+    {
+      "id": "eslint-config",
+      "label": "eslint.config.mjs",
+      "path": "",
+      "files": 1,
+      "loc": 58,
+      "fanIn": 0,
+      "fanOut": 0,
+      "instability": null,
+      "entry": [
+        "eslint.config.mjs"
+      ]
+    },
+    {
+      "id": "src",
+      "label": "src",
+      "path": "src",
+      "files": 1,
+      "loc": 1,
+      "fanIn": 0,
+      "fanOut": 1,
+      "instability": 1,
+      "entry": [
+        "src/index.ts"
+      ]
+    },
+    {
+      "id": "src-cli",
+      "label": "src/cli",
+      "path": "src/cli",
+      "files": 49,
+      "loc": 1528,
+      "fanIn": 0,
+      "fanOut": 1,
+      "instability": 1,
+      "entry": [
+        "src/cli/index.ts",
+        "src/cli/render/index.tsx",
+        "src/cli/command-context.ts"
+      ]
+    },
+    {
+      "id": "src-core",
+      "label": "src/core",
+      "path": "src/core",
+      "files": 68,
+      "loc": 8888,
+      "fanIn": 2,
+      "fanOut": 0,
+      "instability": 0,
+      "entry": [
+        "src/core/shared/types.ts",
+        "src/core/create-app.ts",
+        "src/core/shared/errors.ts"
+      ]
+    }
+  ],
+  "fileModules": {
+    ".archify/architecture-vibe-flow-20261211-110816/probe.mjs": "archify-architecture-vibe-flow-20261211-110816",
+    "eslint.config.mjs": "eslint-config",
+    "src/cli/command-context.ts": "src-cli",
+    "src/cli/commands/abort.ts": "src-cli",
+    "src/cli/commands/adopt.ts": "src-cli",
+    "src/cli/commands/brief.ts": "src-cli",
+    "src/cli/commands/clean.ts": "src-cli",
+    "src/cli/commands/code-review.ts": "src-cli",
+    "src/cli/commands/code.ts": "src-cli",
+    "src/cli/commands/commit.ts": "src-cli",
+    "src/cli/commands/context.ts": "src-cli",
+    "src/cli/commands/dispatch.ts": "src-cli",
+    "src/cli/commands/done.ts": "src-cli",
+    "src/cli/commands/fix.ts": "src-cli",
+    "src/cli/commands/group.ts": "src-cli",
+    "src/cli/commands/handoff.ts": "src-cli",
+    "src/cli/commands/learn.ts": "src-cli",
+    "src/cli/commands/memory.ts": "src-cli",
+    "src/cli/commands/plan.ts": "src-cli",
+    "src/cli/commands/pr.ts": "src-cli",
+    "src/cli/commands/productivity.ts": "src-cli",
+    "src/cli/commands/resume.ts": "src-cli",
+    "src/cli/commands/review.ts": "src-cli",
+    "src/cli/commands/scope.ts": "src-cli",
+    "src/cli/commands/show.ts": "src-cli",
+    "src/cli/commands/skill.ts": "src-cli",
+    "src/cli/commands/start.ts": "src-cli",
+    "src/cli/commands/verify.ts": "src-cli",
+    "src/cli/file-list.ts": "src-cli",
+    "src/cli/index.ts": "src-cli",
+    "src/cli/render.tsx": "src-cli",
+    "src/cli/render/components/data-node.tsx": "src-cli",
+    "src/cli/render/components/layout.tsx": "src-cli",
+    "src/cli/render/components/primitives.tsx": "src-cli",
+    "src/cli/render/guards.ts": "src-cli",
+    "src/cli/render/index.tsx": "src-cli",
+    "src/cli/render/screens/commit-step-screen.tsx": "src-cli",
+    "src/cli/render/screens/context-screen.tsx": "src-cli",
+    "src/cli/render/screens/error-screen.tsx": "src-cli",
+    "src/cli/render/screens/execute-step-screen.tsx": "src-cli",
+    "src/cli/render/screens/generic-screen.tsx": "src-cli",
+    "src/cli/render/screens/plan-screen.tsx": "src-cli",
+    "src/cli/render/screens/pr-screen.tsx": "src-cli",
+    "src/cli/render/screens/resume-screen.tsx": "src-cli",
+    "src/cli/render/screens/snapshot-screen.tsx": "src-cli",
+    "src/cli/render/screens/start-task-screen.tsx": "src-cli",
+    "src/cli/render/screens/verify-screen.tsx": "src-cli",
+    "src/cli/render/types.ts": "src-cli",
+    "src/cli/render/utils.ts": "src-cli",
+    "src/cli/runtime.ts": "src-cli",
+    "src/cli/skill-text.ts": "src-cli",
+    "src/core/contracts/brief-schema.ts": "src-core",
+    "src/core/contracts/plan-trace-schema.ts": "src-core",
+    "src/core/contracts/role-result-schema.ts": "src-core",
+    "src/core/create-app.ts": "src-core",
+    "src/core/definitions/project-skills.ts": "src-core",
+    "src/core/definitions/resolver.ts": "src-core",
+    "src/core/definitions/skill-bundle.ts": "src-core",
+    "src/core/definitions/snapshot.ts": "src-core",
+    "src/core/execution/diff-guard.ts": "src-core",
+    "src/core/execution/files-placeholder.ts": "src-core",
+    "src/core/execution/scope-files.ts": "src-core",
+    "src/core/execution/step-executor.ts": "src-core",
+    "src/core/execution/test-scope.ts": "src-core",
+    "src/core/git/base-ref.ts": "src-core",
+    "src/core/git/local-git-service.ts": "src-core",
+    "src/core/git/verify-service.ts": "src-core",
+    "src/core/group/task-group.ts": "src-core",
+    "src/core/memory/lessons.ts": "src-core",
+    "src/core/orchestrator/workflow-orchestrator.ts": "src-core",
+    "src/core/planning/ai-provider.ts": "src-core",
+    "src/core/planning/code-reviewer.ts": "src-core",
+    "src/core/planning/mock-ai-provider.ts": "src-core",
+    "src/core/planning/plan-reviewer.ts": "src-core",
+    "src/core/planning/plan-trace.ts": "src-core",
+    "src/core/planning/planner.ts": "src-core",
+    "src/core/portable/acceptance.ts": "src-core",
+    "src/core/portable/artifacts.ts": "src-core",
+    "src/core/portable/brief.ts": "src-core",
+    "src/core/portable/issue-import.ts": "src-core",
+    "src/core/portable/strict.ts": "src-core",
+    "src/core/portable/verification.ts": "src-core",
+    "src/core/portable/workflow.ts": "src-core",
+    "src/core/productivity/ledger.ts": "src-core",
+    "src/core/repo/package-scripts.ts": "src-core",
+    "src/core/repo/project-rules.ts": "src-core",
+    "src/core/repo/repo-context-analyzer.ts": "src-core",
+    "src/core/shared/config.ts": "src-core",
+    "src/core/shared/errors.ts": "src-core",
+    "src/core/shared/file-kinds.ts": "src-core",
+    "src/core/shared/fs-utils.ts": "src-core",
+    "src/core/shared/issue-text.ts": "src-core",
+    "src/core/shared/logger.ts": "src-core",
+    "src/core/shared/migration.ts": "src-core",
+    "src/core/shared/state-paths.ts": "src-core",
+    "src/core/shared/types.ts": "src-core",
+    "src/core/shared/validation.ts": "src-core",
+    "src/core/state/state-machine.ts": "src-core",
+    "src/core/state/task-store.ts": "src-core",
+    "src/core/templates/brief-template.ts": "src-core",
+    "src/core/templates/context-template.ts": "src-core",
+    "src/core/templates/plan-template.ts": "src-core",
+    "src/core/templates/pr-builder.ts": "src-core",
+    "src/core/templates/pr-template.ts": "src-core",
+    "src/core/templates/report-template.ts": "src-core",
+    "src/core/tools/external-tool-adapter.ts": "src-core",
+    "src/core/tools/figma/figma-mcp-provider.ts": "src-core",
+    "src/core/tools/figma/figma-plugin-provider.ts": "src-core",
+    "src/core/tools/figma/figma-provider.ts": "src-core",
+    "src/core/tools/github/github-mcp-provider.ts": "src-core",
+    "src/core/tools/github/github-plugin-provider.ts": "src-core",
+    "src/core/tools/github/github-provider.ts": "src-core",
+    "src/core/tools/jira/atlassian-mcp-provider.ts": "src-core",
+    "src/core/tools/jira/atlassian-plugin-provider.ts": "src-core",
+    "src/core/tools/jira/atlassian-provider-shared.ts": "src-core",
+    "src/core/tools/jira/jira-provider.ts": "src-core",
+    "src/core/tools/jira/preferred-jira-provider.ts": "src-core",
+    "src/core/tools/provider-utils.ts": "src-core",
+    "src/core/tools/tool-factory.ts": "src-core",
+    "src/index.ts": "src"
+  },
+  "edges": [
+    {
+      "from": "src",
+      "to": "src-core",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "export": 1
+      },
+      "evidence": [
+        {
+          "file": "src/index.ts",
+          "line": 1,
+          "to": "src/core/create-app.ts"
+        }
+      ]
+    },
+    {
+      "from": "src-cli",
+      "to": "src-core",
+      "weight": 21,
+      "kinds": {
+        "eager": 8,
+        "static": 21,
+        "typeOnly": 13
+      },
+      "evidence": [
+        {
+          "file": "src/cli/command-context.ts",
+          "line": 1,
+          "to": "src/core/create-app.ts"
+        },
+        {
+          "file": "src/cli/commands/brief.ts",
+          "line": 2,
+          "to": "src/core/shared/types.ts",
+          "typeOnly": true
+        },
+        {
+          "file": "src/cli/commands/clean.ts",
+          "line": 2,
+          "to": "src/core/shared/state-paths.ts"
+        },
+        {
+          "file": "src/cli/commands/done.ts",
+          "line": 2,
+          "to": "src/core/shared/errors.ts"
+        },
+        {
+          "file": "src/cli/commands/fix.ts",
+          "line": 2,
+          "to": "src/core/shared/types.ts",
+          "typeOnly": true
+        }
+      ]
+    }
+  ],
+  "unresolved": {
+    "external": 186,
+    "outside": 0,
+    "unknown": 0,
+    "opaque": 0
+  }
+}
