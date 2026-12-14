@@ -298,7 +298,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 					path.join(this.deps.stateRoot, 'tasks', jiraKey),
 					runId,
 					options,
-					enabledDefinitions
+					enabledDefinitions,
+					classification
 				)
 			: undefined;
 		const branch = renderBranchName(jiraKey, this.deps.config.branchPattern);

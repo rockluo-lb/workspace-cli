@@ -375,9 +375,17 @@ interface PinnedSource {
 	contentHash: string;
 }
 export interface PortableDefinitions {
+	classification?: Classification;
 	manifests: PinnedSource[];
 	documents: PinnedSource[];
-	skills: Array<PinnedSource & { id?: string; roles: BriefRole[]; attachments?: PinnedSource[] }>;
+	skills: Array<
+		PinnedSource & {
+			id?: string;
+			when?: Partial<Record<Signal, boolean>> & { profile?: Profile };
+			roles: BriefRole[];
+			attachments?: PinnedSource[];
+		}
+	>;
 }
 export interface StrictWorkflow {
 	hostPublicKey: string;

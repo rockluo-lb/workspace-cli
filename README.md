@@ -206,3 +206,18 @@ Bare test runners still target changed tests. Explicit test paths and related co
 ## Delivery profiles
 
 Start classifies Jira text, labels and design links once. Narrow copy edits default to quick, shared contracts, migrations and permissions to complex, and other tasks to standard. Review the reason and signals in start output and context. Override with `vibe start KEY --profile standard` or add repeatable `--signal` values from `vibe start --help`. The profile guides planning and portable briefs for the run. It never removes review, signature or verification requirements.
+
+### Conditional project skills
+
+Add an optional `when` to each entry in `vibe.skills.json`. All specified conditions must match. A false flag requires that signal to be absent. Omit `when` for unconditional selection.
+
+```json
+{
+  "skills": [
+    {"path":"skills/browser/SKILL.md","roles":["verify"],"when":{"uiChange":true}},
+    {"path":"skills/contracts/SKILL.md","roles":["lead","branch-review"],"when":{"profile":"complex","sharedComponent":true}}
+  ]
+}
+```
+
+Supported flags are uiChange, sharedComponent, apiContractChange, crossRepository, dataMutation and permissionChange. Vibe retains the classification, profile file and matched bundles in run history at portable start. Skill files must exist even when excluded. Only assigned roles receive their matched files and attachments. Explicitly enabled packaged skills remain independent of these filters. To change the selection, start a new run.
