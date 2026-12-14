@@ -56,7 +56,13 @@ After branch review passes, dispatch a separate verify sub-agent with `vibe brie
 
 ### Sub-agent model selection
 
-Match the worker to the scope. In the legacy workflow, the lead's model and effort cap the worker's settings. Reasoning effort never goes above High in that workflow. See the [legacy workflow notes](references/legacy-workflow.md#sub-agent-model-selection) for the existing selection and reuse rules.
+Before each dispatch, Lead chooses the smallest available model and lowest reasoning effort that can reliably handle that assignment. Judge the worker's actual scope even when the overall task is Complex. Respect host capabilities, role isolation and reviewer requirements.
+
+- Prefer a fast, low-cost model with Low effort for routine Verify (run predefined checks and report unambiguous results), simple context collection and small copy or style edits.
+- Use standard effort for behavior checks that need interpretation. Escalate for ambiguous failures, conflicting evidence, permissions or cross-module risks. A failing test alone is a result to report.
+- Keep every required check and evidence item. Pass only relevant context and summarize outcomes with artifact paths instead of repeating full logs.
+
+In the legacy workflow, the lead's model and effort cap the worker's settings. Reasoning effort never goes above High in that workflow. See the [legacy workflow notes](references/legacy-workflow.md#sub-agent-model-selection) for the existing selection and reuse rules.
 
 ## Progress, recovery, and compatibility
 
