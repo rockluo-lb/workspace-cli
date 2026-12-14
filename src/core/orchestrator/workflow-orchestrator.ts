@@ -29,7 +29,7 @@ import { findingCandidates, retrospective } from '../memory/retrospective.js';
 import { mergePlanTrace } from '../planning/plan-trace.js';
 import { parsePlanAmendment } from '../planning/planner.js';
 import { identifyCriteria, validateAcceptanceIds, validateAcceptancePlan } from '../portable/acceptance.js';
-import { hash, snapshot } from '../portable/artifacts.js';
+import { hash, sameSnapshot, snapshot } from '../portable/artifacts.js';
 import { issueImportSchema, materialSchema, readIssueImport } from '../portable/issue-import.js';
 import { completeCheckedCommit, configureStrict, readCommitIntent, recordCommitIntent } from '../portable/strict.js';
 import { PortableWorkflow } from '../portable/workflow.js';
@@ -896,6 +896,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		}
 
 		if (progress.portable && !options?.dryRun) await this.portable.requireActive(jiraKey, 'coding', stepId);
+		const beforeCheck =
+			!progress.portable && !options?.dryRun ? await snapshot(this.deps.rootDir, progress, plan) : undefined;
 		const result = await this.deps.executor.execute({
 			jiraKey,
 			step,
@@ -908,8 +910,10 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (progress.portable && !options?.dryRun)
 			await this.portable.recordChecks(jiraKey, 'coding', result.verifyResults ?? [], stepId);
 		const failedVerify = (result.verifyResults ?? []).filter((item) => item.code !== 0);
+		const changedDuringCheck =
+			beforeCheck && !sameSnapshot(beforeCheck, await snapshot(this.deps.rootDir, progress, plan));
 		const emptyChecks = !options?.dryRun && !result.verifyResults?.length;
-		if (emptyChecks || failedVerify.length > 0) {
+		if (changedDuringCheck || emptyChecks || failedVerify.length > 0) {
 			if (step.status !== 'failed') {
 				assertStepTransition(step.status, 'failed');
 				step.status = 'failed';
@@ -917,9 +921,12 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			await this.deps.taskStore.savePlan(jiraKey, plan);
 			const failing = progress.status === 'failed' ? progress : updateTaskStatus(progress, 'failed');
 			failing.currentStep = stepId;
-			failing.lastError = emptyChecks
-				? 'No applicable step checks. Configure a check covering the changed files.'
-				: failedVerify.map((item) => `${item.command} exited ${item.code}`).join('; ');
+			delete failing.checkedStep;
+			failing.lastError = changedDuringCheck
+				? 'Files changed during verification. Rerun the step checks.'
+				: emptyChecks
+					? 'No applicable step checks. Configure a check covering the changed files.'
+					: failedVerify.map((item) => `${item.command} exited ${item.code}`).join('; ');
 			await this.deps.taskStore.saveProgress(jiraKey, failing);
 			await this.deps.taskStore.writeReport(
 				jiraKey,
@@ -945,6 +952,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			renderStepReport(step, [result.summary, ...result.warnings], result.verifyResults)
 		);
 		const nextProgress = progress.status === 'coding' ? progress : updateTaskStatus(progress, 'coding');
+		nextProgress.lastError = undefined;
+		if (beforeCheck) nextProgress.checkedStep = { stepId, snapshot: beforeCheck };
 		nextProgress.currentStep = stepId;
 		nextProgress.codeReviewIteration = 0;
 		await this.deps.taskStore.saveProgress(jiraKey, nextProgress);
@@ -1037,6 +1046,14 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		};
 	}
 
+	private async hasCurrentCheck(progress: ProgressState, plan: ExecutionPlan, stepId: number) {
+		const checked = progress.checkedStep;
+		return (
+			checked?.stepId === stepId &&
+			sameSnapshot(checked.snapshot, await snapshot(this.deps.rootDir, progress, plan))
+		);
+	}
+
 	async commitStep(jiraKey: string, stepId: number): Promise<CommitStepResult> {
 		const plan = requireValue(
 			await this.deps.taskStore.loadPlan(jiraKey),
@@ -1078,6 +1095,11 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (progress.portable) {
 			await this.portable.ensureIdle(jiraKey);
 			await this.portable.requirePass(jiraKey, 'coding', stepId);
+		} else if (!(await this.hasCurrentCheck(progress, plan, stepId))) {
+			throw new AppError(
+				'STEP_NOT_CHECKED',
+				`Missing or stale checks. Rerun vibe code ${jiraKey} --step ${stepId} before committing.`
+			);
 		}
 		assertValidCommitMessage(step.commitMessage, this.deps.config.jira.allowedPrefixes);
 		const changedFiles = await this.deps.gitService.getDiffFiles();
@@ -1142,6 +1164,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 				step.expectedFiles = [...new Set([...step.expectedFiles, ...changedFiles])].sort();
 			await this.deps.taskStore.savePlan(jiraKey, plan);
 		}
+		delete progress.checkedStep;
 		const recorded = progress.commits.find((item) => item.step === stepId);
 		if (recorded && recorded.sha !== sha) throw new Error('Step already records a different commit');
 		if (!recorded) {
@@ -1286,6 +1309,14 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const plan = await this.deps.taskStore.loadPlan(jiraKey);
 		const pendingSteps = plan?.steps.filter((step) => step.status !== 'committed').map((step) => step.id) ?? [];
 		const currentStepStatus = plan?.steps.find((step) => step.id === progress.currentStep)?.status;
+		const canCommit =
+			!progress.portable &&
+			progress.status === 'coding' &&
+			plan &&
+			progress.currentStep &&
+			currentStepStatus &&
+			['coded', 'verified', 'reviewed'].includes(currentStepStatus) &&
+			(await this.hasCurrentCheck(progress, plan, progress.currentStep));
 		const portableNext =
 			progress.portable &&
 			!['initialized', 'context_ready', 'aborted'].includes(progress.status) &&
@@ -1307,14 +1338,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 					case 'plan_approved':
 						return `vibe code ${jiraKey} --step ${pendingSteps[0] ?? 1}`;
 					case 'coding':
-						if (
-							progress.currentStep &&
-							(currentStepStatus === 'coded' ||
-								currentStepStatus === 'verified' ||
-								currentStepStatus === 'reviewed')
-						) {
-							return `vibe commit ${jiraKey} --step ${progress.currentStep}`;
-						}
+						if (canCommit) return `vibe commit ${jiraKey} --step ${progress.currentStep}`;
+						if (progress.currentStep && pendingSteps.includes(progress.currentStep))
+							return `vibe code ${jiraKey} --step ${progress.currentStep}`;
 						return pendingSteps.length > 0
 							? `vibe code ${jiraKey} --step ${pendingSteps[0]}`
 							: `vibe verify ${jiraKey}`;
@@ -1556,6 +1582,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const commitMessage = `${type}(${jiraKey}): ${body}`;
 		assertValidCommitMessage(commitMessage, this.deps.config.jira.allowedPrefixes);
 
+		const beforeCheck = await snapshot(this.deps.rootDir, progress, plan);
 		const files = await this.deps.gitService.getDiffFiles();
 		if (files.length === 0) throw new AppError('DIFF_OUT_OF_SCOPE', 'No changes to tweak.');
 		const lines = (await this.deps.gitService.getDiffStat()).reduce(
@@ -1598,6 +1625,11 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			);
 		}
 
+		if (!sameSnapshot(beforeCheck, await snapshot(this.deps.rootDir, progress, plan)))
+			throw new AppError(
+				'STEP_NOT_CHECKED',
+				'Files changed during tweak checks. Review changes and rerun vibe tweak.'
+			);
 		await this.deps.gitService.addFiles(files);
 		const sha = await this.deps.gitService.commit(commitMessage);
 		step.status = 'committed';

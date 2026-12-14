@@ -1,4 +1,5 @@
 import type { EvidenceKind, TaskSpec } from '../contracts/task-spec.js';
+import type { Snapshot } from '../portable/artifacts.js';
 import type { Classification, Profile, Signal } from '../routing/profile.js';
 export type PackageManager = 'npm' | 'pnpm' | 'yarn';
 export type WorkspaceType = 'single' | 'monorepo';
@@ -409,6 +410,8 @@ export interface ProgressState {
 	jiraKey: string;
 	branch: string;
 	currentStep?: number;
+	/** Legacy runs keep only the latest successful step check. Portable runs use worker receipts. */
+	checkedStep?: { stepId: number; snapshot: Snapshot };
 	completedSteps: number[];
 	commits: ProgressCommit[];
 	status: TaskStatus;

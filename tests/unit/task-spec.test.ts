@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { renderSpec, resolveSpec } from '../../src/core/contracts/task-spec.js';
 import { parsePlanDraft } from '../../src/core/planning/planner.js';
-import { planVersion } from '../../src/core/portable/artifacts.js';
+import { planVersion, sameSnapshot } from '../../src/core/portable/artifacts.js';
 import type { ExecutionPlan } from '../../src/core/shared/types.js';
 
 it('keeps legacy plans readable and validates scope fields', () => {
@@ -65,4 +65,12 @@ it('binds plan versions to requirements, impacts and checks but not execution st
 			],
 		})
 	).not.toBe(version);
+});
+
+it('invalidates a step check if any checked input or tracked content changes', () => {
+	const check = { headSha: 'head', planHash: 'plan', clean: false, worktreeHash: 'tree' };
+	expect(sameSnapshot(check, { ...check })).toBe(true);
+	for (const field of ['headSha', 'planHash', 'worktreeHash', 'contextHash']) {
+		expect(sameSnapshot(check, { ...check, [field]: 'different' })).toBe(false);
+	}
 });

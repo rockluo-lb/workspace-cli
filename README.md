@@ -231,3 +231,5 @@ Retro compares current findings with learned findings from the same workspace. A
 ### Review validity
 
 Portable snapshots bind the plan (excluding step status), issue materials, applicable project rules and retained skill selection. After a material change, refresh the brief and repeat branch review over the whole task before verifying again. Ordinary portable receipts created before this version lack the context digest and need fresh checks. Strict tasks continue using the signed brief context.
+
+Legacy commits require a successful step check for the current HEAD, worktree, plan, scope and commands. A code review alone cannot refresh that check. After edits, a check that modifies files, or an upgrade from a version without check snapshots, run `vibe code KEY --step N` again before committing.

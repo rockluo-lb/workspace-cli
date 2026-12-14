@@ -303,6 +303,13 @@ describe('workflow integration', () => {
 		for (const index of [1, 2, 3, 4]) await fs.remove(path.join(rootDir, `extra-${index}.md`));
 
 		await fs.appendFile(path.join(rootDir, 'README.md'), 'padding\n');
+		const priorHead = run('git', ['rev-parse', 'HEAD'], rootDir);
+		app.config.verify.stepCommands = ['echo updated >> README.md'];
+		await expect(app.orchestrator.tweakTask('CRMCN-77', 'fix padding')).rejects.toMatchObject({
+			code: 'STEP_NOT_CHECKED',
+		});
+		expect(run('git', ['rev-parse', 'HEAD'], rootDir)).toBe(priorHead);
+		app.config.verify.stepCommands = ['git diff --check'];
 		const tweak = await app.orchestrator.tweakTask('CRMCN-77', 'fix padding', { type: 'style' });
 		expect(run('git', ['log', '-1', '--pretty=%s'], rootDir)).toBe('style(CRMCN-77): fix padding');
 		expect(tweak.files).toEqual(['README.md']);
@@ -375,6 +382,15 @@ describe('workflow integration', () => {
 		});
 		expect((await app.orchestrator.resumeTask('CRMCN-1234')).nextAction).toBe('vibe commit CRMCN-1234 --step 1');
 
+		await fs.appendFile(path.join(rootDir, 'README.md'), 'Changed after checks');
+		await expect(app.orchestrator.commitStep('CRMCN-1234', 1)).rejects.toMatchObject({ code: 'STEP_NOT_CHECKED' });
+		expect((await app.orchestrator.resumeTask('CRMCN-1234')).nextAction).toBe('vibe code CRMCN-1234 --step 1');
+		await app.orchestrator.executeStep('CRMCN-1234', 1);
+		await app.orchestrator.addStepScope('CRMCN-1234', 1, [], ['node -e "process.exit(1)"']);
+		await expect(app.orchestrator.commitStep('CRMCN-1234', 1)).rejects.toMatchObject({ code: 'STEP_NOT_CHECKED' });
+		expect(run('git', ['diff', '--cached', '--name-only'], rootDir)).toBe('');
+		await app.orchestrator.addStepScope('CRMCN-1234', 1, ['README.md'], ['git diff --check']);
+		await app.orchestrator.executeStep('CRMCN-1234', 1);
 		const commit = await app.orchestrator.commitStep('CRMCN-1234', 1);
 		expect(commit.message).toMatch(/^feat\(CRMCN-1234\): /);
 		expect(run('git', ['log', '-1', '--pretty=%s'], rootDir)).toBe(commit.message);
@@ -442,6 +458,8 @@ describe('workflow integration', () => {
 		expect(run('git', ['diff', '--cached', '--name-only'], rootDir)).toBe('');
 
 		await fs.remove(path.join(rootDir, 'src/other'));
+		await expect(app.orchestrator.commitStep('CRMCN-66', 1)).rejects.toMatchObject({ code: 'STEP_NOT_CHECKED' });
+		await app.orchestrator.executeStep('CRMCN-66', 1);
 		await app.orchestrator.commitStep('CRMCN-66', 1);
 		await fs.outputFile(path.join(rootDir, 'src/b/b.ts'), 'export const b = 1;\n');
 		await app.orchestrator.executeStep('CRMCN-66', 2);
@@ -745,6 +763,10 @@ describe('workflow integration', () => {
 		await fs.appendFile(path.join(rootDir, 'README.md'), 'fix\n', 'utf8');
 		const review = await app.orchestrator.reviewCode('CRMCN-88', fix.stepId);
 		expect(review.review.passed).toBe(true);
+		await expect(app.orchestrator.commitStep('CRMCN-88', fix.stepId)).rejects.toMatchObject({
+			code: 'STEP_NOT_CHECKED',
+		});
+		await app.orchestrator.executeStep('CRMCN-88', fix.stepId);
 		await app.orchestrator.commitStep('CRMCN-88', fix.stepId);
 		expect(run('git', ['log', '-1', '--pretty=%s'], rootDir)).toBe('fix(CRMCN-88): restore lint');
 		await expect(app.orchestrator.preparePR('CRMCN-88')).rejects.toThrow(/not pr_ready/);
