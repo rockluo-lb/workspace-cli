@@ -87,6 +87,7 @@ export class PortableWorkflow {
 		const ruleFiles = plan.steps.flatMap((step) => step.expectedFiles);
 		const rules = await loadProjectRules(this.deps.rootDir, ruleFiles);
 		const inputs = [await this.issueVersion(key), rules];
+		if (plan.spec) inputs.push(JSON.stringify(plan.spec));
 		return hash(
 			JSON.stringify(
 				plan.requirementRevisions?.length || plan.sharedImpacts?.length

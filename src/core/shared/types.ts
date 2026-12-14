@@ -235,6 +235,7 @@ export interface PlanDecision {
 }
 
 export interface ExecutionPlan extends PlanTraceMetadata {
+	spec?: import('../contracts/task-spec.js').TaskSpec;
 	/** Digests of applied amendment requests, used to retry interrupted writes without appending twice. */
 	appliedAmendments?: string[];
 	jiraKey: string;
@@ -248,6 +249,7 @@ export interface ExecutionPlan extends PlanTraceMetadata {
 }
 
 export interface ExecutionPlanDraft extends PlanTraceMetadata {
+	spec?: import('../contracts/task-spec.js').TaskSpec;
 	summary?: string;
 	assumptions?: string[];
 	risks?: string[];

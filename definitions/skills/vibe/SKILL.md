@@ -69,3 +69,7 @@ For printed Markdown, find these paths under `definitions/skills/vibe/` in the V
 - [Command reference](references/command-reference.md) for scope and check options, grouping, productivity records, and compatibility commands.
 - [Configuration and recovery](references/configuration-and-recovery.md) for workspace state paths, inferred checks, and error handling.
 - [Dual-loop workflow](../../workflows/dual-loop/WORKFLOW.md) for the sequence and decision points of both review loops.
+
+## Clarify intent before planning
+
+Restate the intended outcome. Check code, issue materials and existing decisions first. Ask only about unresolved choices that affect product behavior, scope, destructive changes or permissions. Record answers in plan decisions and reversible defaults in assumptions. Use the plan's spec object for objective, currentBehavior, expectedBehavior, inScope, outOfScope, constraints and openQuestions. Each question has question, severity (blocking or advisory) and an optional recommendation. Resolve and remove blockers before submitting. The CLI rejects them before any review limit can approve the draft.

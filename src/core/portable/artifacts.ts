@@ -33,7 +33,8 @@ export async function snapshot(root: string, progress: ProgressState, plan: Exec
 			progress.portable?.strict
 				? JSON.stringify({ ...plan, steps: plan.steps.map(({ status: _status, ...step }) => step) })
 				: JSON.stringify(plan.steps.map(({ status: _status, ...step }) => step)) +
-						JSON.stringify(plan.decisions ?? [])
+						JSON.stringify(plan.decisions ?? []) +
+						(plan.spec ? JSON.stringify(plan.spec) : '')
 		),
 	};
 }

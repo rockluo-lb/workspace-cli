@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { planTraceFields } from './plan-trace-schema.js';
+import { taskSpecSchema } from './task-spec.js';
 
 export const CONTRACT_VERSION = '1.0.0' as const;
 export const roleSchema = z.enum(['lead', 'coding', 'plan-review', 'branch-review', 'verify']);
@@ -37,6 +38,7 @@ const briefBase = runIdentitySchema.extend({
 	...planTraceFields,
 	briefVersion: z.literal(CONTRACT_VERSION),
 	summary: text,
+	spec: taskSpecSchema.optional(),
 	acceptanceCriteria: z.array(text),
 	acceptanceTrace: z
 		.array(

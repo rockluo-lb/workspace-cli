@@ -177,3 +177,22 @@ vibe start PROJ-123 --base origin/feat/PROJ-100 --group PROJ-123
 ```
 
 `--base` is checked on the remote and lists similar branches when it is missing. Already started tasks join with `vibe group PROJ-123 --join PROJ-123`. A group shares the user's decisions between the repositories' plans, keeps a single estimate for the ticket, sums each repository's actual hours, and reports the ticket once. Group state lives under `groups/<id>/` in the vibe state directory.
+
+## Task specification
+
+Include a spec in the JSON passed to `vibe plan KEY --from plan.json`. Without one, replanning keeps the last spec or starts with the issue summary and acceptance criteria. Provide the complete replacement spec when changing scope. Decisions, assumptions and acceptance IDs stay on the plan.
+
+```json
+{
+  "spec": {
+    "objective": "Restore the last saved values on Cancel",
+    "currentBehavior": ["Cancel restores the original values"],
+    "expectedBehavior": ["Cancel restores the most recent successful save"],
+    "outOfScope": ["Create flow"],
+    "openQuestions": [{"question":"Update help text too?", "severity":"advisory"}]
+  },
+  "steps": [{"title":"Restore saved values", "expectedFiles":["src/form.ts"]}]
+}
+```
+
+A blocking question rejects the draft before saving. Resolve it, record the answer in decisions and resubmit. For strict plans include the acceptanceIds from context in steps as usual.

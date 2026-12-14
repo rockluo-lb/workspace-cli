@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
+import { resolveSpec } from '../contracts/task-spec.js';
 import { resolveDefinitions } from '../definitions/resolver.js';
 import { snapshotDefinitions } from '../definitions/snapshot.js';
 import { shellQuote } from '../execution/files-placeholder.js';
@@ -554,6 +555,13 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 					repoContext,
 					config: this.deps.config,
 				});
+		plan.spec = resolveSpec(
+			options?.draft?.spec ??
+				previousPlan?.spec ?? {
+					objective: issue.summary,
+					expectedBehavior: issue.acceptanceCriteria,
+				}
+		);
 		if (!plan.decisions?.length && previousPlan?.decisions?.length) {
 			plan.decisions = previousPlan.decisions;
 		}

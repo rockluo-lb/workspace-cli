@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { planTraceFields } from '../contracts/plan-trace-schema.js';
+import { taskSpecSchema } from '../contracts/task-spec.js';
 import { AppError } from '../shared/errors.js';
 import type {
 	AIPlanInput,
@@ -25,6 +26,7 @@ const planStepDraftSchema = z.object({
 
 const planDraftSchema = z.object({
 	...planTraceFields,
+	spec: taskSpecSchema.optional(),
 	summary: z.string().optional(),
 	assumptions: z.array(z.string()).optional(),
 	risks: z.array(z.string()).optional(),
