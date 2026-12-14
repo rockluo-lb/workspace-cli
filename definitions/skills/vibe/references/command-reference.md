@@ -294,7 +294,7 @@ Agents must not use it: the agent workflow uses a simple check per step and one 
 **What it does:**
 
 1. Runs `verify.taskCommands` from the workspace config. In a task command, `{files}` is replaced with the JS/TS files changed on the whole branch (from the parent of the first step commit to `HEAD`, deleted files excluded); a `{files}` command is skipped when there are none. Use it to keep heavy checks to the branch, for example `pnpm exec eslint {files}`, while type checks and builds run once in full
-    - **Unit tests run only the test files added or modified on the branch.** Any test command in the list (`vitest`, `jest`, `<pm> test`, `<pm> run test`) is replaced by one run of those files, for example `pnpm exec vitest run 'src/a.test.ts'`. When the branch changes no test file, the test command is dropped instead of running the whole suite. Step checks (`vibe code`) apply the same rule to the step's changed test files
+    - **Explicit targets and related-test commands are preserved.** A bare test command in the list (`vitest`, `jest`, `<pm> test`, `<pm> run test`) is replaced by one run of those files, for example `pnpm exec vitest run 'src/a.test.ts'`. When the branch changes no test file, the test command is dropped instead of running the whole suite. Step checks (`vibe code`) apply the same rule to the step's changed test files
     - When the config file is first created, the commands are inferred from the repo's package scripts, in this order when present: `lint:ts`, `lint:js:check`, `lint:css:check`, `typecheck`, `specs:check`, `test`, `build`. With eslint installed, `lint:js:check` becomes `<runner> eslint {files}`; with vitest installed, `test` becomes `<runner> vitest run`
     - Each command runs in the platform's default shell at lowered process priority, with a 15-minute limit. A command that times out is retried once; a second timeout fails with exit code 124 and says so in its output
 2. If any command fails with exit code 127 (command not found), provides a hint to update the vibe config
@@ -400,7 +400,7 @@ vibe fix PROJ-123 --type refactor --message "extract shared fee module" --file '
 **Purpose:** Let lead commit a small change in modes that allow it, such as spacing, copy, or a class name. Strict tasks use `vibe fix` and dispatch coding for every edit.
 
 - Requires every step to be committed and an approved plan. Commits every file changed in the worktree, at most 3 files and 40 changed lines; anything larger fails and needs `vibe fix` plus a coding step
-- Runs the step check commands on the changed files (test commands narrowed to changed test files) and commits only when they pass. The change is recorded as a committed step
+- Runs the step check commands on the changed files (bare test commands narrowed to changed test files) and commits only when they pass. The change is recorded as a committed step
 - Reopens branch review and verification: run them again before `vibe pr`
 
 ### `vibe sync <JIRA_KEY>`

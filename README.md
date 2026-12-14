@@ -196,3 +196,9 @@ Include a spec in the JSON passed to `vibe plan KEY --from plan.json`. Without o
 ```
 
 A blocking question rejects the draft before saving. Resolve it, record the answer in decisions and resubmit. For strict plans include the acceptanceIds from context in steps as usual.
+
+## Behavioral acceptance
+
+Portable context provides criterion IDs. To require specific evidence, set `spec.verificationMethods` to a map such as `{"AC-…":["browser","integration"]}` covering every criterion and assign each ID to at least one step. Each list contains alternatives. Choose from static, unit, integration, browser, api, network, visual and manual. A passed verify outcome needs at least one matching evidence entry such as `{"kind":"browser","reference":"trace.zip","observation":"Save closed the drawer"}`. Report blocked checks with a reason. Vibe validates the kind and outcome against the reviewed revision. The verifier remains responsible for observing the behavior and retaining real artifacts. Existing plans without a policy keep their previous checks.
+
+Bare test runners still target changed tests. Explicit test paths and related commands such as `pnpm exec vitest related --run {files}` are preserved, including when only application source changed.

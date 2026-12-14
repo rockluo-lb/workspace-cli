@@ -1,3 +1,4 @@
+import type { EvidenceKind, TaskSpec } from '../contracts/task-spec.js';
 export type PackageManager = 'npm' | 'pnpm' | 'yarn';
 export type WorkspaceType = 'single' | 'monorepo';
 export type LinkType = 'jira' | 'confluence' | 'figma' | 'prototype' | 'api-doc' | 'other';
@@ -163,6 +164,7 @@ export interface RepoContext {
 }
 
 export interface AcceptanceCriterion {
+	verificationMethods?: EvidenceKind[];
 	id: string;
 	text: string;
 }
@@ -201,6 +203,7 @@ export interface PlanTraceMetadata {
 }
 
 export interface AcceptanceEvidence {
+	kind?: EvidenceKind;
 	reference: string;
 	observation: string;
 }
@@ -235,7 +238,7 @@ export interface PlanDecision {
 }
 
 export interface ExecutionPlan extends PlanTraceMetadata {
-	spec?: import('../contracts/task-spec.js').TaskSpec;
+	spec?: TaskSpec;
 	/** Digests of applied amendment requests, used to retry interrupted writes without appending twice. */
 	appliedAmendments?: string[];
 	jiraKey: string;
@@ -249,7 +252,7 @@ export interface ExecutionPlan extends PlanTraceMetadata {
 }
 
 export interface ExecutionPlanDraft extends PlanTraceMetadata {
-	spec?: import('../contracts/task-spec.js').TaskSpec;
+	spec?: TaskSpec;
 	summary?: string;
 	assumptions?: string[];
 	risks?: string[];

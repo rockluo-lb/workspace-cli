@@ -62,6 +62,14 @@ export function validateAcceptanceResult(result: AcceptanceRoleResult, criteria:
 	if (byId.size !== outcomes.length || byId.size !== criteria.length || criteria.some(({ id }) => !byId.has(id)))
 		throw new Error('Return exactly one acceptance outcome for each criterion in the brief');
 	for (const outcome of outcomes) {
+		const methods = criteria.find((c) => c.id === outcome.id)?.verificationMethods;
+		if (
+			result.role === 'verify' &&
+			outcome.status === 'passed' &&
+			methods &&
+			!outcome.evidence?.some((e) => e.kind && methods.includes(e.kind))
+		)
+			throw new Error(outcome.id + ' requires evidence of kind ' + methods.join(' or '));
 		if (outcome.status === positive && !outcome.evidence?.length)
 			throw new Error(`${outcome.id} requires acceptance evidence with a reference and observation`);
 		if (outcome.status !== positive && !outcome.reason)
@@ -84,6 +92,7 @@ export function validateBranchReviewEvidence(result: Extract<RoleResult, { role:
 
 function renderTraceLinks(criterion: AcceptanceMapping) {
 	return [
+		...(criterion.verificationMethods ? ['  - Verify with: ' + criterion.verificationMethods.join(' or ')] : []),
 		...(criterion.activeRequirements ?? []).map(
 			({ id, decision, source }) => `  - Active decision **${id}** — ${decision} (${source})`
 		),
@@ -108,7 +117,9 @@ export function renderAcceptanceOutcomes(criteria: AcceptanceMapping[], outcomes
 			const item = byId.get(id);
 			const detail = item?.reason ? [`  - ${item.reason}`] : [];
 			for (const evidence of item?.evidence ?? [])
-				detail.push(`  - ${evidence.reference} — ${evidence.observation}`);
+				detail.push(
+					`  - ${evidence.kind ? '[' + evidence.kind + '] ' : ''}${evidence.reference} — ${evidence.observation}`
+				);
 			return [
 				`- **${id} · ${item?.status ?? 'unreported'}** ${text} (${stepIds.map((step) => `step ${step}`).join(', ')})`,
 				...renderTraceLinks(criterion),

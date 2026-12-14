@@ -199,7 +199,7 @@ export function renderPortableBrief(brief: RoleBrief): string {
 		: brief.role === 'plan-review' || brief.role === 'branch-review'
 			? ' Return one acceptance outcome per criterion as covered, failed, blocked or not-covered. Covered requires evidence with a reference and observation, and other outcomes require a reason.'
 			: brief.role === 'verify'
-				? ' Return one acceptance outcome per criterion as passed, failed, blocked or not-covered. Passed requires evidence with a reference and observation, and other outcomes require a reason.'
+				? ' Return one acceptance outcome per criterion as passed, failed, blocked or not-covered. Passed requires evidence with a reference and observation. If verificationMethods are specified, include a matching evidence.kind, and other outcomes require a reason.'
 				: '';
 	const trace = renderPlanTrace(brief);
 	const traceInstructions = brief.requirementRevisions?.length

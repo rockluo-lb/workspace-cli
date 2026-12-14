@@ -467,9 +467,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		});
 
 		await this.deps.taskStore.saveRepoContext(jiraKey, repoContext);
-		const acceptanceCriteria = progress.portable?.strict?.acceptanceTraceVersion
-			? identifyCriteria(issue.acceptanceCriteria)
-			: undefined;
+		const acceptanceCriteria = progress.portable ? identifyCriteria(issue.acceptanceCriteria) : undefined;
 		let content = renderContextMarkdown({
 			issue,
 			acceptanceCriteria,
@@ -565,8 +563,19 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (!plan.decisions?.length && previousPlan?.decisions?.length) {
 			plan.decisions = previousPlan.decisions;
 		}
-		if (progress.portable?.strict?.acceptanceTraceVersion) {
+		const methods = plan.spec.verificationMethods;
+		if (methods && !progress.portable)
+			throw new AppError('PLAN_INVALID', 'Verification methods require portable mode');
+		if (progress.portable?.strict?.acceptanceTraceVersion || methods) {
 			plan.acceptanceCriteria = identifyCriteria(issue.acceptanceCriteria);
+			if (methods) {
+				validateAcceptanceIds(Object.keys(methods), plan.acceptanceCriteria, 'Verification methods');
+				for (const criterion of plan.acceptanceCriteria) {
+					const kinds = methods[criterion.id];
+					if (!kinds) throw new AppError('PLAN_INVALID', 'Specify verification methods for ' + criterion.id);
+					criterion.verificationMethods = kinds;
+				}
+			}
 			validateAcceptancePlan(plan);
 		}
 		mergePlanTrace(plan, options?.draft ?? {}, previousPlan ?? undefined);
@@ -1186,12 +1195,10 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			throw new AppError('VERIFY_FAILED', 'Task verification failed.');
 		}
 
-		const waitsForAcceptance = progress.portable?.strict?.acceptanceTraceVersion;
+		const waitsForAcceptance = progress.portable?.strict?.acceptanceTraceVersion || plan.spec?.verificationMethods;
 		if (!waitsForAcceptance)
 			await this.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(verifying, 'pr_ready'));
-		const outcome = waitsForAcceptance
-			? 'command checks passed; waiting for the signed acceptance result'
-			: 'passed';
+		const outcome = waitsForAcceptance ? 'command checks passed; waiting for the acceptance result' : 'passed';
 		await this.deps.taskStore.appendLog(jiraKey, 'verify.log', `Task verification ${outcome} for ${jiraKey}`);
 		return {
 			jiraKey,

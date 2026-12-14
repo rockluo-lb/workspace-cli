@@ -452,7 +452,7 @@ export class PortableWorkflow {
 				);
 		}
 		if (
-			strict?.acceptanceTraceVersion &&
+			(strict?.acceptanceTraceVersion || (brief.spec?.verificationMethods && result.role === 'verify')) &&
 			(result.role === 'plan-review' || result.role === 'branch-review' || result.role === 'verify')
 		)
 			validateAcceptanceResult(result, this.acceptanceTrace(brief));
@@ -515,7 +515,7 @@ export class PortableWorkflow {
 				acceptedAt: new Date().toISOString(),
 			} satisfies Receipt);
 		}
-		if (strict?.acceptanceTraceVersion) {
+		if (strict?.acceptanceTraceVersion || (brief.spec?.verificationMethods && result.role === 'verify')) {
 			if (result.role === 'plan-review' || result.role === 'branch-review' || result.role === 'verify') {
 				const criteria = this.acceptanceTrace(brief);
 				const planTrace = renderPlanTrace(brief);
@@ -599,7 +599,8 @@ export class PortableWorkflow {
 			}
 		}
 		if (
-			progress.portable!.strict?.acceptanceTraceVersion &&
+			(progress.portable!.strict?.acceptanceTraceVersion ||
+				(brief.spec?.verificationMethods && result.role === 'verify')) &&
 			(result.role === 'branch-review' || result.role === 'verify')
 		) {
 			validateAcceptanceResult(result, this.acceptanceTrace(brief));

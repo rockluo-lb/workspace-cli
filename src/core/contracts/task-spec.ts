@@ -2,8 +2,11 @@ import { z } from 'zod';
 import { AppError } from '../shared/errors.js';
 
 const text = z.string().trim().min(1);
+export const evidenceKind = z.enum(['static', 'unit', 'integration', 'browser', 'api', 'network', 'visual', 'manual']);
+export type EvidenceKind = z.infer<typeof evidenceKind>;
 export const taskSpecSchema = z.strictObject({
 	objective: text,
+	verificationMethods: z.record(text, z.array(evidenceKind).min(1)).optional(),
 	currentBehavior: z.array(text).default([]),
 	expectedBehavior: z.array(text).default([]),
 	inScope: z.array(text).default([]),

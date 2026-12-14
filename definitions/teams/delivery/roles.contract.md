@@ -149,7 +149,7 @@ Portable tasks implement the following CLI checks and retain per-attempt artifac
 - Validate real external input; a synthetic Jira issue is not a real end-to-end task.
 - Persist dispatch/result identities and distinguish coding from review sessions. Enforce role permissions where the host supports them; a shared unrestricted shell cannot be secured by prompt text alone.
 - Require a passing branch review for the current diff before verification and a current verification before PR draft generation. Update resume guidance accordingly.
-- Compare executed verification commands with the required command set; schema success alone does not establish coverage. Unit-test commands run only the test files added or modified on the branch.
+- Compare executed verification commands with the required command set; schema success alone does not establish coverage. Bare unit-test runners target changed test files. Explicit targets and related-test commands are preserved.
 - Preserve each attempt's brief, sources, results and command outputs instead of overwriting historical reports. Validate actual snapshot hashes.
 - Preserve CLI scope/state safeguards and lessons approval behavior. Keep `vibe pr` as local draft generation unless separately authorized and implemented.
 
