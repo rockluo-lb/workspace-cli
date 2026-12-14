@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
+import { requireDecisions } from '../approval/decision.js';
 import { shellQuote } from '../execution/files-placeholder.js';
 import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/strict.js';
 import { AppError } from '../shared/errors.js';
@@ -18,6 +19,7 @@ export async function commitStep(
 ): Promise<CommitStepResult> {
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
+	requireDecisions(progress, plan);
 	const step = plan.steps.find((item) => item.id === stepId);
 	if (!step) {
 		throw new AppError('STEP_NOT_FOUND', `Step ${stepId} not found for ${jiraKey}`);

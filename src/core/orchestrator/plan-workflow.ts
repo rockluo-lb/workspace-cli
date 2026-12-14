@@ -1,4 +1,5 @@
-import { resolveSpec } from '../contracts/task-spec.js';
+import { pendingDecision, requireDecisions } from '../approval/decision.js';
+import { resolveSpec, taskSpecSchema } from '../contracts/task-spec.js';
 import { mergePlanTrace } from '../planning/plan-trace.js';
 import { parsePlanAmendment } from '../planning/planner.js';
 import { identifyCriteria, validateAcceptanceIds, validateAcceptancePlan } from '../portable/acceptance.js';
@@ -60,6 +61,20 @@ export async function generatePlan(
 				repoContext,
 				config: services.deps.config,
 			});
+	const spec = options?.draft?.spec;
+	if (progress.human?.blocked?.length && !spec) requireDecisions(progress, previousPlan);
+	if (spec) {
+		const blockers = taskSpecSchema
+			.parse(spec)
+			.openQuestions.filter((q) => q.severity === 'blocking')
+			.map((q) => q.question);
+		if (blockers.length) {
+			await services.deps.taskStore.saveProgress(jiraKey, {
+				...progress,
+				human: { ...progress.human, blocked: blockers },
+			});
+		}
+	}
 	plan.spec = resolveSpec(
 		options?.draft?.spec ??
 			previousPlan?.spec ?? {
@@ -93,12 +108,22 @@ export async function generatePlan(
 	const rebased =
 		progress.status === 'initialized' ? { ...progress, status: 'context_ready' as TaskStatus } : progress;
 	const nextProgress = updateTaskStatus(rebased, 'planned');
+
+	if (progress.human?.blocked?.length) {
+		nextProgress.human = {
+			...nextProgress.human,
+			blocked: undefined,
+			resolved: progress.human.blocked,
+			revision: (progress.human.revision ?? 0) + 1,
+		};
+	}
 	await services.deps.taskStore.saveProgress(jiraKey, nextProgress);
 	await services.deps.taskStore.appendLog(jiraKey, 'plan.log', `Generated plan with ${plan.steps.length} steps`);
 
 	return {
 		jiraKey,
 		plan,
+		decision: pendingDecision(nextProgress, plan),
 		reportPath,
 		...(shared && {
 			group: { id: shared.group.id, pushed: shared.pushed, pulled: shared.pulled },
@@ -173,7 +198,7 @@ export async function amendPlan(
 		'plan.log',
 		`Amended plan with ${appendedSteps.length} follow-up steps`
 	);
-	return { jiraKey, plan, reportPath };
+	return { jiraKey, plan, reportPath, decision: pendingDecision(nextProgress, plan) };
 }
 
 async function validatePlanCommands(services: WorkflowServices, steps: PlanStep[]) {
@@ -196,7 +221,8 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 	const repoContext = await requireRepoContext(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
 
-	if (progress.portable?.strict) await services.portable.ensureIdle(jiraKey);
+	if (progress.human?.blocked?.length) requireDecisions(progress, plan);
+	if (progress.portable) await services.portable.ensureIdle(jiraKey);
 	const iteration = (progress.reviewIteration ?? 0) + 1;
 	const review = services.deps.planReviewer.review({
 		jiraKey,
@@ -212,12 +238,32 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 		},
 	});
 
+	if (review.approved && progress.human?.escalation) progress.human = { ...progress.human, escalation: undefined };
+	if (review.needsDecision) {
+		progress.human = { ...progress.human, escalation: review.openQuestions.map((q) => q.prompt) };
+	}
+	const pending = pendingDecision(progress, plan);
+	if (pending) {
+		review.approved = false;
+		review.needsDecision = true;
+		review.signals.push(...pending.reasons);
+	} else if (review.needsDecision) {
+		review.needsDecision = false;
+		review.approved = true;
+		review.signals = review.signals.filter((signal) => !signal.includes('human decision required'));
+		review.signals.push('Open questions accepted by human decision');
+	}
 	const report = renderReviewReport(review);
 	if (progress.portable?.strict) {
 		await services.portable.archivePlanCheck(jiraKey, progress, report);
 		const reportPath = await services.deps.taskStore.writeReport(jiraKey, 'plan-check.md', report);
 		await services.deps.taskStore.saveProgress(jiraKey, { ...progress, reviewIteration: iteration });
-		return { jiraKey, review, reportPath, nextAction: `vibe brief ${jiraKey} --role plan-review` };
+		return {
+			jiraKey,
+			review,
+			reportPath,
+			nextAction: pending?.nextAction ?? `vibe brief ${jiraKey} --role plan-review`,
+		};
 	}
 	const reportPath = await services.deps.taskStore.writeReport(jiraKey, 'review.md', report);
 
@@ -226,8 +272,8 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 	reviewing.lastUncertaintyScore = review.uncertaintyScore;
 	await services.deps.taskStore.saveProgress(jiraKey, reviewing);
 
-	const nextAction = review.forcedApproval
-		? `Plan review was force-approved with open questions. Confirm them with the user before \`vibe code ${jiraKey} --step ${plan.steps[0]?.id ?? 1}\`.`
+	const nextAction = pending
+		? pending.nextAction
 		: review.approved
 			? `vibe code ${jiraKey} --step ${plan.steps[0]?.id ?? 1}`
 			: `Ask the user the ${review.openQuestions.length} open question(s), then rerun \`vibe plan ${jiraKey}\` and \`vibe review ${jiraKey}\`.`;

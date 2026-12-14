@@ -35,6 +35,21 @@ vibe pr PROJ-123
 
 Other commands: `skill`, `adopt`, `show`, `brief`, `handoff`, `scope`, `code-review`, `done`, `fix`, `extend`, `tweak`, `sync`, `group`, `estimate`, `close`, `report`, `learn`, `memory`, `resume`, `abort`, `clean`.
 
+## Human decisions and delivery
+
+Use `vibe decision KEY` to inspect a pending requirement or architecture decision. Blocking questions suspend the previous plan. Resolve them in an explicit spec and resubmit with `vibe plan KEY --from <file>`. Requirement decisions also cover user-sourced answers, requirement revisions, missing criteria and sensitive task signals. Complex work, shared interfaces, cross-repo work, permission changes and unresolved uncertainty at the review limit can require architecture confirmation.
+
+- In ordinary mode the engineer runs `vibe decision KEY --confirm` in a terminal, enters a rationale and confirms the ticket. This records a local acknowledgement. A shared shell cannot authenticate human identity.
+- In Strict mode the host authenticates a human and signs only after explicit approval. Use `vibe decision KEY --from approval.json --signature approval.sig`. Sign the UTF-8 bytes of compact JSON in this exact field order with the registered Ed25519 key. Use the displayed request fields and trim both added strings. The signature file contains raw bytes.
+
+```json
+{"kind":"vibe-human-approval-v1","stage":"architecture","jiraKey":"PJ-123","digest":"<request digest>","approvedBy":"<engineer>","reason":"<decision and rationale>"}
+```
+
+To request changes, leave the request pending and revise the plan. Run `vibe resume KEY` after each confirmation. Decisions are bound to their task inputs. A changed verification command invalidates technical checks without restarting architecture approval. Human confirmation never substitutes for Strict independent review.
+
+At delivery, `vibe pr KEY` includes optional human code review suggestions. No human code review receipt is required. For a defect, use `vibe fix KEY --message "<issue>" --file <path>` with applicable `--acceptance <id>` flags, then repeat review and verification and regenerate the draft. Use `extend` for new scope. Publishing still requires separate authorization.
+
 ## Productivity records
 
 Each task can carry the data the engineering AI framework asks for: the engineer's with-AI and without-AI estimates (`vibe estimate`, original kept, revisions recorded with a reason), actual human hours and variance reasons (`vibe close`, `na` when unknown), and a JSON/CSV record (`vibe report`, or `vibe report --all` for the workspace). vibe adds what it already knows: phase timing from status changes, agent execution time kept apart from human hours, and rework counts. Estimated savings are labelled as expectations; records with partial or missing data are excluded from saving rates. Run `vibe --help` for options.

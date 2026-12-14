@@ -104,7 +104,7 @@ Vibe-cli config is stored in `<state dir>/config.json` (see [State Management](#
 In strict mode, `vibe review` produces diagnostic output. An accepted independent result approves the plan.
 
 - `uncertaintyThreshold`: The plan is approved when `uncertaintyScore <= threshold`. Lower it to demand a more certain plan (more loop iterations); raise it to be more permissive.
-- `maxIterations`: Safety cap on the plan → review loop. When reached, the plan is force-approved so the workflow cannot loop forever.
+- `maxIterations`: Safety cap on the plan → review loop. Unresolved uncertainty at the limit requires a human decision.
 
 **Code review settings (`codeReview`):**
 

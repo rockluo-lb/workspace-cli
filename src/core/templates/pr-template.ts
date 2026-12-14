@@ -1,6 +1,7 @@
 import { renderPlanTrace } from '../planning/plan-trace.js';
 import { acceptanceMapping, renderAcceptanceOutcomes } from '../portable/acceptance.js';
 import type { PRBuildInput } from '../shared/types.js';
+import { humanReviewItems } from './human-review.js';
 
 export function renderPrMarkdown(input: PRBuildInput): string {
 	const links =
@@ -52,6 +53,13 @@ ${trace ? `${trace}\n\n` : ''}## PR Context
 - Repository: ${input.prContext?.repositoryFullName ?? 'unknown'}
 - Branch: ${input.prContext?.branchName ?? input.plan.branch}
 - Compare: ${input.prContext?.compareUrl ?? 'n/a'}
+
+## Human code review (optional)
+${humanReviewItems(input)
+	.map((item) => '- ' + item)
+	.join('\n')}
+
+If an issue is found, run \`vibe fix ${input.issue.key} --message "<issue>" --file <path>\` with the applicable acceptance IDs, then repeat review and verification.
 
 ## AI Disclosure
 ${input.aiDisclosure}

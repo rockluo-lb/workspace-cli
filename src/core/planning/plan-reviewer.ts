@@ -41,7 +41,8 @@ export class HeuristicPlanReviewer implements PlanReviewer {
 		let leadDefaultCount = 0;
 
 		const addQuestion = (question: OpenQuestion, source?: string): void => {
-			const decision = decisions.get(question.prompt) ?? (source !== undefined ? decisions.get(source.trim()) : undefined);
+			const decision =
+				decisions.get(question.prompt) ?? (source !== undefined ? decisions.get(source.trim()) : undefined);
 			if (decision?.source === 'user') {
 				decidedCount += 1;
 				return;
@@ -169,11 +170,11 @@ export class HeuristicPlanReviewer implements PlanReviewer {
 		const uncertaintyScore = Number(Math.min(score, 1).toFixed(2));
 		const threshold = config.review.uncertaintyThreshold;
 		const reachedMaxIterations = iteration >= config.review.maxIterations;
-		const forcedApproval = reachedMaxIterations && uncertaintyScore > threshold;
-		const approved = uncertaintyScore <= threshold || forcedApproval;
+		const needsDecision = reachedMaxIterations && uncertaintyScore > threshold;
+		const approved = uncertaintyScore <= threshold;
 
-		if (forcedApproval) {
-			signals.push(`reached max review iterations (${config.review.maxIterations}); forcing approval`);
+		if (needsDecision) {
+			signals.push(`reached max review iterations (${config.review.maxIterations}); human decision required`);
 		}
 
 		signals.push(
@@ -185,7 +186,7 @@ export class HeuristicPlanReviewer implements PlanReviewer {
 			uncertaintyScore,
 			threshold,
 			approved,
-			forcedApproval,
+			needsDecision,
 			openQuestions: openQuestions.sort((a, b) => b.weight - a.weight),
 			signals,
 			iteration,

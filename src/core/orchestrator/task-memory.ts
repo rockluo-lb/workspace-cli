@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { requireDecisions } from '../approval/decision.js';
 import {
 	approvedForBrief,
 	candidatesFromTask,
@@ -38,6 +39,7 @@ export async function buildBrief(
 	const plan = await requirePlan(services, jiraKey);
 	const repoContext = await requireRepoContext(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
+	requireDecisions(progress, plan);
 	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
 
 	let step: PlanStep | undefined;

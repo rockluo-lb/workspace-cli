@@ -1,3 +1,4 @@
+import { requireDecisions } from '../approval/decision.js';
 import { sameSnapshot, snapshot } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
 import type { CodeReviewResult, ExecuteStepResult, PlanStep } from '../shared/types.js';
@@ -16,6 +17,7 @@ export async function executeStep(
 	const plan = await requirePlan(services, jiraKey);
 	const repoContext = await requireRepoContext(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
+	requireDecisions(progress, plan);
 	const step = plan.steps.find((item) => item.id === stepId);
 	if (!step) {
 		throw new AppError('STEP_NOT_FOUND', `Step ${stepId} not found for ${jiraKey}`);

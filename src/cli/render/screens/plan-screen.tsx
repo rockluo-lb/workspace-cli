@@ -33,6 +33,12 @@ export function PlanScreen({ result }: { result: PlanResult }) {
 					</Box>
 				))}
 			</Section>
+			{result.decision ? (
+				<Section title="Human decision">
+					<Text>{result.decision.reasons.join('\n')}</Text>
+					<Text>{result.decision.nextAction}</Text>
+				</Section>
+			) : null}
 		</ScreenFrame>
 	);
 }

@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
+import { requirementRisks } from '../approval/decision.js';
 import { resolveDefinitions } from '../definitions/resolver.js';
 import { snapshotDefinitions } from '../definitions/snapshot.js';
 import { resolveBaseRef } from '../git/base-ref.js';
 import { assertGroupId } from '../group/task-group.js';
+import { hash } from '../portable/artifacts.js';
 import { readIssueImport } from '../portable/issue-import.js';
 import { configureStrict } from '../portable/strict.js';
 import { classify } from '../routing/profile.js';
@@ -113,6 +115,8 @@ export async function startTask(
 		await store.saveLinks(jiraKey, links);
 		if (imported) await store.writeTaskFile(jiraKey, 'issue-import.json', JSON.stringify(imported, null, 2));
 		const progress: ProgressState = {
+			requirementsHash: hash(JSON.stringify(imported ?? issue)),
+			sensitiveRequirements: requirementRisks(issue, classification.signals.includes('permissionChange')),
 			classification,
 			...(imported
 				? {

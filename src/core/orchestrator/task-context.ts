@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { identifyCriteria } from '../portable/acceptance.js';
+import { hash } from '../portable/artifacts.js';
 import { issueImportSchema, materialSchema, readIssueImport } from '../portable/issue-import.js';
 import { describeProfile } from '../routing/profile.js';
 import { AppError } from '../shared/errors.js';
@@ -130,6 +131,10 @@ async function addMaterials(services: WorkflowServices, jiraKey: string, file: s
 		issue?.links.push(link);
 	}
 	await fs.writeFile(importPath, JSON.stringify(issueImportSchema.parse(imported), null, 2));
+	await services.deps.taskStore.saveProgress(jiraKey, {
+		...progress,
+		requirementsHash: hash(JSON.stringify(imported)),
+	});
 	await services.deps.taskStore.saveLinks(jiraKey, links);
 	if (issue) await services.deps.taskStore.saveIssue(jiraKey, issue);
 	await services.deps.taskStore.appendLog(

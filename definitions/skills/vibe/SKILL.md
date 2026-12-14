@@ -24,6 +24,8 @@ Use the [Delivery team contract](../../teams/delivery/roles.contract.md#strict-m
 
 Use the **plan → review → plan** loop until the independent plan review passes.
 
+When a human decision is pending, run `vibe decision KEY`. Present the requirement or architecture trade-off, risks and recommendation. Wait for the human to confirm or request changes. Never confirm on their behalf. Resolve blocking questions in an updated spec first. Follow `vibe resume KEY` after confirmation. Independent review still applies.
+
 1. Gather the relevant requirements, project rules, and design and code evidence. Resolve material scope or design questions with the user and record the decisions in the plan.
 2. Write the smallest dependency-ordered plan. Give every step specific files, an owner boundary, lightweight checks, and a commit message. Copy acceptance IDs from `vibe context KEY` into the owning steps' `acceptanceIds` and cover every criterion. For UI changes, record design coverage by interaction and state, including confirmed gaps.
 3. Run `vibe review KEY` for diagnostics. Build the independent review brief with `vibe brief KEY --role plan-review`, then dispatch and accept the signed plan review. Resolve blocking findings in the plan and return to the same reviewer.
@@ -44,7 +46,7 @@ In the **branch review → fix → branch review** loop, lead queues an in-scope
 
 ### Final verification and PR draft
 
-After branch review passes, dispatch a separate verify sub-agent with `vibe brief KEY --role verify`. It runs `vibe verify KEY` on the reviewed revision, reports acceptance outcomes, and records evidence or blockers. Browser checks, UI smoke, and applicable screenshots happen in this final phase. Import the signed result before running `vibe pr KEY` for the local draft. Publishing the branch or opening a PR requires user authorization.
+After branch review passes, dispatch a separate verify sub-agent with `vibe brief KEY --role verify`. It runs `vibe verify KEY` on the reviewed revision, reports acceptance outcomes, and records evidence or blockers. Browser checks, UI smoke, and applicable screenshots happen in this final phase. Import the signed result before running `vibe pr KEY` for the local draft. At final delivery include the optional human code review suggestions from the draft. Never pause for a separate human code review. If the user identifies a defect, return to `vibe fix`, repeat the applicable review and verification loops, and regenerate the draft. Publishing the branch or opening a PR requires user authorization.
 
 ## Multi-Agent Roles
 

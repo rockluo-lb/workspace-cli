@@ -1,4 +1,5 @@
 import { simpleGit } from 'simple-git';
+import { requireDecisions } from '../approval/decision.js';
 import { prepareCommands } from '../execution/test-scope.js';
 import { sameSnapshot, snapshot } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
@@ -20,6 +21,7 @@ export async function tweakTask(
 ): Promise<TweakResult> {
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
+	requireDecisions(progress, plan);
 	if (progress.portable?.strict)
 		throw new Error('Strict tasks delegate every change; use vibe fix and dispatch coding');
 	if (progress.portable) await services.portable.ensureIdle(jiraKey);

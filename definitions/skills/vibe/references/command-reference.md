@@ -135,10 +135,10 @@ Replacing the plan fails with `STEP_ALREADY_COMMITTED` once any step is committe
 1. Evaluates the plan against heuristics and computes an `uncertaintyScore` (0–1)
 2. Produces `openQuestions` grouped by category: `divergence`, `scope`, `design`, `verification`, `context`
 3. Compares the score to `review.uncertaintyThreshold`:
-    - `score <= threshold` → task becomes `plan_approved`; execution is unlocked
+    - `score <= threshold` → check pending human decisions and any independent review before execution
     - `score > threshold` → task returns to `planned`; you must resolve open questions and re-plan
 4. Saves a `review.md` report and returns a recommended `nextAction`
-5. If `review.maxIterations` is reached, the plan is force-approved to avoid infinite loops (a signal is recorded)
+5. When uncertainty persists at `review.maxIterations`, stop and show `vibe decision KEY`. Only the human may confirm. Use `vibe resume KEY` for the next step.
 
 **Usage:**
 

@@ -1,9 +1,23 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { pendingDecision, recordDecision } from '../../src/core/approval/decision.js';
 import { createApp } from '../../src/core/create-app.js';
 import { resolveWorkspaceStateDir, workspaceId } from '../../src/core/shared/state-paths.js';
 import { createTempDir, initGitRepo, run, useTempStateRoot } from '../helpers/test-env.js';
+
+async function confirmPending(app: Awaited<ReturnType<typeof createApp>>, key: string) {
+	const pending = pendingDecision((await app.taskStore.loadProgress(key))!, await app.taskStore.loadPlan(key));
+	if (!pending?.digest) throw new Error('Expected a pending decision');
+	await recordDecision(app.taskStore, key, {
+		kind: 'vibe-human-approval-v1',
+		jiraKey: key,
+		stage: pending.stage,
+		digest: pending.digest,
+		approvedBy: 'test-reviewer',
+		reason: 'Checked the scoped change',
+	});
+}
 
 describe('workflow integration', () => {
 	afterEach(() => {
@@ -116,8 +130,8 @@ describe('workflow integration', () => {
 				],
 			},
 		});
-		let review = await app.orchestrator.reviewPlan('PJ-1');
-		while (!review.review.approved) review = await app.orchestrator.reviewPlan('PJ-1');
+		const review = await app.orchestrator.reviewPlan('PJ-1');
+		expect(review.review.approved).toBe(true);
 		const prior = await app.orchestrator.buildBrief('PJ-1', { role: 'coding', stepId: 1 });
 		const id = context.acceptanceCriteria![0]!.id;
 		const revisionDraft = {
@@ -143,7 +157,24 @@ describe('workflow integration', () => {
 				},
 			],
 		};
+		await expect(
+			app.orchestrator.generatePlan('PJ-1', {
+				draft: {
+					...revisionDraft,
+					spec: {
+						...revisionDraft.spec,
+						openQuestions: [{ question: 'Which wording?', severity: 'blocking' }],
+					},
+				},
+			})
+		).rejects.toThrow(/Which wording/);
+		await expect(app.orchestrator.portable.dispatch('PJ-1', prior.attemptId!, 'old')).rejects.toThrow(
+			/requirement decision/
+		);
+		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toContain('Resolve blockers');
 		await app.orchestrator.generatePlan('PJ-1', { draft: revisionDraft });
+		expect((await app.orchestrator.resumeTask('PJ-1')).decision?.stage).toBe('requirement');
+		await confirmPending(app, 'PJ-1');
 		await app.orchestrator.reviewPlan('PJ-1');
 		await expect(app.orchestrator.portable.dispatch('PJ-1', prior.attemptId!, 'old')).rejects.toThrow(/stale/);
 		const firstRevision = await app.orchestrator.buildBrief('PJ-1', { role: 'coding', stepId: 1 });
@@ -160,6 +191,8 @@ describe('workflow integration', () => {
 				],
 			},
 		});
+		expect((await app.orchestrator.resumeTask('PJ-1')).decision?.stage).toBe('requirement');
+		await confirmPending(app, 'PJ-1');
 		await app.orchestrator.reviewPlan('PJ-1');
 		await expect(app.orchestrator.portable.dispatch('PJ-1', firstRevision.attemptId!, 'old')).rejects.toThrow(
 			/stale/
@@ -297,7 +330,8 @@ describe('workflow integration', () => {
 				},
 			],
 		});
-		await app.orchestrator.preparePR('PJ-1');
+		const delivered = await app.orchestrator.preparePR('PJ-1');
+		expect(delivered.content).toContain('Recorded evidence is static only');
 		// Material retrieved after start is added to the imported issue and the context.
 		const material = path.join(state, 'material.json');
 		await fs.writeJson(material, {
@@ -305,6 +339,8 @@ describe('workflow integration', () => {
 			content: 'Delivered design for the empty state',
 		});
 		await app.orchestrator.buildContext('PJ-1', { materialsFile: material });
+		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toThrow(/requirement decision/);
+		await confirmPending(app, 'PJ-1');
 		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toMatchObject({ code: 'CODE_REVIEW_NOT_PASSED' });
 		await expect(app.orchestrator.portable.requirePass('PJ-1', 'verify')).rejects.toMatchObject({
 			code: 'TASK_NOT_VERIFIED',
@@ -419,7 +455,12 @@ describe('workflow integration', () => {
 		expect(await fs.pathExists(path.join(stateRoot, 'tasks/CRMCN-1234/reports/review.md'))).toBe(true);
 		if (!review.review.approved) {
 			await app.orchestrator.reviewPlan('CRMCN-1234');
-			await app.orchestrator.reviewPlan('CRMCN-1234');
+			const waiting = await app.orchestrator.reviewPlan('CRMCN-1234');
+			if (waiting.review.needsDecision) {
+				await expect(app.orchestrator.executeStep('CRMCN-1234', 1)).rejects.toThrow(/decision required/);
+				await confirmPending(app, 'CRMCN-1234');
+				await app.orchestrator.reviewPlan('CRMCN-1234');
+			}
 		}
 
 		const preview = await app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true });
@@ -502,7 +543,8 @@ describe('workflow integration', () => {
 			},
 		});
 		let review = await app.orchestrator.reviewPlan('CRMCN-66');
-		while (!review.review.approved) {
+		for (let n = 0; !review.review.approved && n < 3; n++) {
+			if (review.review.needsDecision) await confirmPending(app, 'CRMCN-66');
 			review = await app.orchestrator.reviewPlan('CRMCN-66');
 		}
 
@@ -763,6 +805,10 @@ describe('workflow integration', () => {
 			await app.orchestrator.reviewPlan('CRMCN-42');
 			review = await app.orchestrator.reviewPlan('CRMCN-42');
 		}
+		if (review.review.needsDecision) {
+			await confirmPending(app, 'CRMCN-42');
+			review = await app.orchestrator.reviewPlan('CRMCN-42');
+		}
 		expect(review.review.approved).toBe(true);
 
 		const plan = await app.taskStore.loadPlan('CRMCN-42');
@@ -861,8 +907,14 @@ describe('workflow integration', () => {
 		await app.orchestrator.verifyTask('CRMCN-99');
 		const pr = await app.orchestrator.preparePR('CRMCN-99');
 		expect(pr.content).toContain('CRMCN-99');
+		expect(pr.content).toContain('Human code review (optional)');
+		expect(pr.humanReview?.length).toBeGreaterThan(0);
+		expect(pr.content).toContain('vibe fix CRMCN-99');
 		expect(pr.content).toContain('This PR draft was generated with vibe-cli AI assistance.');
 		expect(await fs.pathExists(path.join(stateRoot, 'tasks/CRMCN-99/reports/pr.md'))).toBe(true);
+		const fix = await app.orchestrator.addFixStep('CRMCN-99', 'handle empty input', ['README.md']);
+		expect(fix.stepId).toBe(plan.steps.length + 1);
+		await expect(app.orchestrator.preparePR('CRMCN-99')).rejects.toThrow(/not committed/);
 	});
 
 	it('rebuilds task state from commits on the feature branch', async () => {

@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
+import { requireDecisions } from '../approval/decision.js';
 import { briefSchema, type RoleBrief } from '../contracts/brief-schema.js';
 import { roleResultSchema, type RoleResult } from '../contracts/role-result-schema.js';
 import { renderPlanTrace, validatePlanTrace } from '../planning/plan-trace.js';
@@ -211,6 +212,7 @@ export class PortableWorkflow {
 			validateAcceptancePlan(plan);
 			validatePlanTrace(plan);
 		}
+		if (options.role !== 'lead') requireDecisions(progress, plan);
 		if (options.role === 'plan-review' && !strict) throw new Error('Plan-review briefs require a strict task');
 		if (strict && options.role !== 'plan-review' && options.role !== 'lead')
 			await this.requirePlanPass(key, progress, plan, current);
@@ -292,7 +294,10 @@ export class PortableWorkflow {
 		const envelope = await this.envelope(key, attemptId);
 		if (envelope.brief.runId !== progress.portable!.runId) throw new Error('Brief belongs to a different task run');
 		if (!sameSnapshot(current, envelope.snapshot)) throw new Error('Brief is stale; build a fresh brief');
+		requireDecisions(progress, plan);
 		const role = envelope.brief.role;
+		if (role === 'coding' && !['plan_approved', 'coding'].includes(progress.status))
+			throw new AppError('PLAN_NOT_APPROVED', 'Review the current plan before dispatch');
 		if (role === 'lead') throw new Error('Lead is the main session, not a dispatched worker');
 		if (sessionId === progress.portable!.leadSessionId) throw new Error('Worker cannot use the lead session');
 		const strict = progress.portable!.strict;

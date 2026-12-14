@@ -1,3 +1,4 @@
+import type { DecisionState } from '../approval/decision.js';
 import type { EvidenceKind, TaskSpec } from '../contracts/task-spec.js';
 import type { Snapshot } from '../portable/artifacts.js';
 import type { Classification, Profile, Signal } from '../routing/profile.js';
@@ -396,6 +397,9 @@ export interface StrictWorkflow {
 }
 
 export interface ProgressState {
+	human?: DecisionState;
+	sensitiveRequirements?: string[];
+	requirementsHash?: string;
 	classification?: Classification;
 	portable?: {
 		runId: string;
@@ -640,6 +644,7 @@ export interface ContextResult {
 }
 
 export interface PlanResult {
+	decision?: ResumeResult['decision'];
 	jiraKey: string;
 	plan: ExecutionPlan;
 	reportPath: string;
@@ -681,7 +686,7 @@ export interface PlanReview {
 	uncertaintyScore: number;
 	threshold: number;
 	approved: boolean;
-	forcedApproval: boolean;
+	needsDecision: boolean;
 	openQuestions: OpenQuestion[];
 	signals: string[];
 	iteration: number;
@@ -737,12 +742,14 @@ export interface VerifyResult {
 }
 
 export interface PRResult {
+	humanReview?: string[];
 	jiraKey: string;
 	reportPath: string;
 	content: string;
 }
 
 export interface ResumeResult {
+	decision?: { stage: string; reasons: string[]; nextAction: string };
 	jiraKey: string;
 	status: TaskStatus;
 	nextAction: string;

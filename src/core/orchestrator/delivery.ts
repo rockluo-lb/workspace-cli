@@ -1,6 +1,8 @@
+import { requireDecisions } from '../approval/decision.js';
 import { prepareCommands } from '../execution/test-scope.js';
 import { AppError } from '../shared/errors.js';
 import type { PRBuildInput, PRResult, VerifyResult } from '../shared/types.js';
+import { humanReviewItems } from '../templates/human-review.js';
 import { renderVerifyReport } from '../templates/report-template.js';
 import type { WorkflowServices } from './workflow-services.js';
 import {
@@ -15,6 +17,7 @@ import {
 export async function verifyTask(services: WorkflowServices, jiraKey: string): Promise<VerifyResult> {
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
+	requireDecisions(progress, plan);
 	assertAllStepsCommitted(jiraKey, plan);
 	if (progress.portable) {
 		await services.portable.requirePass(jiraKey, 'branch-review');
@@ -72,6 +75,7 @@ export async function preparePR(services: WorkflowServices, jiraKey: string): Pr
 	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
+	requireDecisions(progress, plan);
 	assertAllStepsCommitted(jiraKey, plan);
 	if (progress.status !== 'pr_ready') {
 		throw new AppError(
@@ -104,6 +108,7 @@ export async function preparePR(services: WorkflowServices, jiraKey: string): Pr
 	return {
 		jiraKey,
 		reportPath,
+		humanReview: humanReviewItems({ plan, progress, acceptance }),
 		content,
 	};
 }

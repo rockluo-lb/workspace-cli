@@ -10,6 +10,7 @@ import { registerCodeReviewCommand } from './commands/code-review.js';
 import { registerCodeCommand } from './commands/code.js';
 import { registerCommitCommand } from './commands/commit.js';
 import { registerContextCommand } from './commands/context.js';
+import { registerDecisionCommand } from './commands/decision.js';
 import { registerDispatchCommands } from './commands/dispatch.js';
 import { registerDoneCommand } from './commands/done.js';
 import { registerFixCommand } from './commands/fix.js';
@@ -42,6 +43,7 @@ async function main(): Promise<void> {
 	registerContextCommand(program, getApp);
 	registerPlanCommand(program, getApp);
 	registerReviewCommand(program, getApp);
+	registerDecisionCommand(program, getApp);
 	registerCodeCommand(program, getApp);
 	registerCommitCommand(program, getApp);
 	registerVerifyCommand(program, getApp);
