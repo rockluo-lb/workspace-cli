@@ -201,7 +201,7 @@ A blocking question rejects the draft before saving. Resolve it, record the answ
 
 Portable context provides criterion IDs. To require specific evidence, set `spec.verificationMethods` to a map such as `{"AC-…":["browser","integration"]}` covering every criterion and assign each ID to at least one step. Each list contains alternatives. Choose from static, unit, integration, browser, api, network, visual and manual. A passed verify outcome needs at least one matching evidence entry such as `{"kind":"browser","reference":"trace.zip","observation":"Save closed the drawer"}`. Report blocked checks with a reason. Vibe validates the kind and outcome against the reviewed revision. The verifier remains responsible for observing the behavior and retaining real artifacts. Existing plans without a policy keep their previous checks.
 
-Bare test runners still target changed tests. Explicit test paths and related commands such as `pnpm exec vitest related --run {files}` are preserved, including when only application source changed.
+Bare test runners and runners with only an unqualified `--changed` target changed tests using the step or branch diff, including committed test files. Empty check sets fail step, tweak and final verification. Explicit Vitest/Jest no-tests messages also fail the check even when the runner exits successfully. Explicit test paths and related commands such as `pnpm exec vitest related --run {files}` are preserved, including when only application source changed.
 
 ## Delivery profiles
 

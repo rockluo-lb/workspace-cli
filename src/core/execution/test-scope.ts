@@ -35,10 +35,14 @@ async function testRunner(rootDir: string): Promise<string> {
 	return `${manager} run test --`;
 }
 
-// Only narrow bare runners. Preserve explicit targets, related tests and runner options.
+// A standalone --changed sees an empty worktree after commit. Use Vibe's diff
+// instead. Explicit targets, related commands and named bases keep their semantics.
 function bareRunner(command: string) {
 	return /^(?:(?:pnpm|npm|yarn) (?:run )?test|(?:(?:pnpm exec|npx|yarn) )?(?:vitest(?: run)?|jest))$/.test(
-		command.trim().replace(/\s+/g, ' ')
+		command
+			.trim()
+			.replace(/\s+/g, ' ')
+			.replace(/ (?:-- )?--changed$/, '')
 	);
 }
 
@@ -64,5 +68,10 @@ export async function scopeTestCommands(
 
 /** Scopes test commands to changed test files, then expands `{files}` with the changed lintable files. */
 export async function prepareCommands(rootDir: string, commands: string[], changedFiles: string[]): Promise<string[]> {
-	return expandFilesPlaceholder(rootDir, await scopeTestCommands(rootDir, commands, changedFiles), changedFiles);
+	const scoped = await scopeTestCommands(
+		rootDir,
+		commands.filter((command) => command.trim()),
+		changedFiles
+	);
+	return expandFilesPlaceholder(rootDir, scoped, changedFiles);
 }

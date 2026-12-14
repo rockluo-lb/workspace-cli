@@ -249,7 +249,9 @@ describe('workflow integration', () => {
 		const stateRoot = resolveWorkspaceStateDir(rootDir, stateBaseDir);
 		await initGitRepo(rootDir);
 		await fs.ensureDir(stateRoot);
-		await fs.writeJson(path.join(stateRoot, 'config.json'), { verify: { stepCommands: [], taskCommands: [] } });
+		await fs.writeJson(path.join(stateRoot, 'config.json'), {
+			verify: { stepCommands: ['git status --short'], taskCommands: [] },
+		});
 
 		const app = await createApp(rootDir);
 		const start = await app.orchestrator.startTask('CRMCN-1234');
@@ -287,6 +289,10 @@ describe('workflow integration', () => {
 		await expect(app.orchestrator.commitStep('CRMCN-1234', 1)).rejects.toMatchObject({
 			code: 'STEP_NOT_CHECKED',
 		});
+		await app.orchestrator.addStepScope('CRMCN-1234', 1, [], ['git status --short {files}']);
+		await expect(app.orchestrator.executeStep('CRMCN-1234', 1)).rejects.toThrow(/No applicable step checks/);
+		await expect(app.orchestrator.commitStep('CRMCN-1234', 1)).rejects.toMatchObject({ code: 'STEP_NOT_CHECKED' });
+		await app.orchestrator.addStepScope('CRMCN-1234', 1, [], ['git status --short']);
 		await app.orchestrator.executeStep('CRMCN-1234', 1);
 		await expect(app.orchestrator.commitStep('CRMCN-1234', 2)).rejects.toMatchObject({
 			code: 'STEP_NOT_CHECKED',
@@ -317,7 +323,7 @@ describe('workflow integration', () => {
 		await fs.ensureDir(stateRoot);
 		await fs.writeJson(path.join(stateRoot, 'config.json'), {
 			verify: {
-				stepCommands: [],
+				stepCommands: ['git status --short'],
 				taskCommands: [
 					`node -e "require('fs').writeFileSync(process.argv[1], process.argv.slice(2).join(','))" '${argsFile}' {files}`,
 				],
@@ -626,7 +632,7 @@ describe('workflow integration', () => {
 		await initGitRepo(rootDir);
 		await fs.ensureDir(stateRoot);
 		await fs.writeJson(path.join(stateRoot, 'config.json'), {
-			verify: { stepCommands: [], taskCommands: ['node -e "process.exit(1)"'] },
+			verify: { stepCommands: ['git status --short'], taskCommands: ['node -e "process.exit(1)"'] },
 		});
 		const app = await createApp(rootDir);
 		await app.orchestrator.startTask('CRMCN-88');
@@ -647,6 +653,10 @@ describe('workflow integration', () => {
 			throw new Error('missing progress');
 		}
 		await app.taskStore.saveProgress('CRMCN-88', { ...progress, status: 'coding' });
+		app.config.verify.taskCommands = ['pnpm test'];
+		await expect(app.orchestrator.verifyTask('CRMCN-88')).rejects.toThrow(/no applicable checks/);
+		await expect(app.orchestrator.preparePR('CRMCN-88')).rejects.toThrow(/not pr_ready/);
+		app.config.verify.taskCommands = ['node -e "process.exit(1)"'];
 		await expect(app.orchestrator.verifyTask('CRMCN-88')).rejects.toThrow(/verification failed/);
 
 		const fix = await app.orchestrator.addFixStep('CRMCN-88', 'restore lint', ['README.md']);

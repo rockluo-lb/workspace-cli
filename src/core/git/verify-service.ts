@@ -1,5 +1,7 @@
 import { exec } from 'node:child_process';
 import os from 'node:os';
+import { stripVTControlCharacters } from 'node:util';
+import { isTestCommand } from '../execution/test-scope.js';
 import type { CommandResult, VerifyService } from '../shared/types.js';
 
 /** Per-command limit; a timed-out command is retried once before it counts as a failure. */
@@ -65,7 +67,14 @@ export class ShellVerifyService implements VerifyService {
 			} else if (outcome.code === 127) {
 				stderr = `${stderr}\n\nHint: Command not found. Check that the script exists in your project's package.json and update vibe config (verify.taskCommands / verify.stepCommands) to match.`;
 			}
-			results.push({ command, code: outcome.code, stdout: outcome.stdout, stderr });
+			const noTests =
+				outcome.code === 0 &&
+				isTestCommand(command) &&
+				/^\s*No (?:affected )?test(?:s| files) found\b/im.test(
+					stripVTControlCharacters(outcome.stdout + '\n' + stderr)
+				);
+			if (noTests) stderr += '\nTest runner reported no tests. Check the selected files or base.';
+			results.push({ command, code: noTests ? 1 : outcome.code, stdout: outcome.stdout, stderr });
 		}
 
 		return results;

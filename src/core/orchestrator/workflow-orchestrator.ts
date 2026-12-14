@@ -908,7 +908,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		if (progress.portable && !options?.dryRun)
 			await this.portable.recordChecks(jiraKey, 'coding', result.verifyResults ?? [], stepId);
 		const failedVerify = (result.verifyResults ?? []).filter((item) => item.code !== 0);
-		if (failedVerify.length > 0) {
+		const emptyChecks = !options?.dryRun && !result.verifyResults?.length;
+		if (emptyChecks || failedVerify.length > 0) {
 			if (step.status !== 'failed') {
 				assertStepTransition(step.status, 'failed');
 				step.status = 'failed';
@@ -916,7 +917,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			await this.deps.taskStore.savePlan(jiraKey, plan);
 			const failing = progress.status === 'failed' ? progress : updateTaskStatus(progress, 'failed');
 			failing.currentStep = stepId;
-			failing.lastError = failedVerify.map((item) => `${item.command} exited ${item.code}`).join('; ');
+			failing.lastError = emptyChecks
+				? 'No applicable step checks. Configure a check covering the changed files.'
+				: failedVerify.map((item) => `${item.command} exited ${item.code}`).join('; ');
 			await this.deps.taskStore.saveProgress(jiraKey, failing);
 			await this.deps.taskStore.writeReport(
 				jiraKey,
@@ -1198,13 +1201,15 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			'verify-report.md',
 			renderVerifyReport(results)
 		);
-		const hasFailure = results.some((result) => result.code !== 0);
+		const hasFailure = !results.length || results.some((result) => result.code !== 0);
 
 		if (hasFailure) {
 			const failed = updateTaskStatus(verifying, 'failed');
-			failed.lastError = 'Task verification failed.';
+			failed.lastError = results.length
+				? 'Task verification failed.'
+				: 'Task verification failed: no applicable checks.';
 			await this.deps.taskStore.saveProgress(jiraKey, failed);
-			throw new AppError('VERIFY_FAILED', 'Task verification failed.');
+			throw new AppError('VERIFY_FAILED', failed.lastError);
 		}
 
 		const waitsForAcceptance = progress.portable?.strict?.acceptanceTraceVersion || plan.spec?.verificationMethods;
@@ -1584,6 +1589,7 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 			`step-${stepId}-report.md`,
 			renderStepReport(step, [`Lead tweak: ${body}`], results)
 		);
+		if (!results.length) throw new AppError('VERIFY_FAILED', 'No applicable tweak checks.');
 		const failed = results.filter((item) => item.code !== 0);
 		if (failed.length > 0) {
 			throw new AppError(
