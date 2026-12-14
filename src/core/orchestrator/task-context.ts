@@ -86,8 +86,11 @@ export async function buildContext(
 	}
 	if (progress.classification) content += '\n## Delivery profile\n' + describeProfile(progress.classification) + '\n';
 	const reportPath = await services.deps.taskStore.writeReport(jiraKey, 'context.md', content);
+	// A context refresh must not replace a retryable portable failure with a request to regenerate its plan.
+	const retryingPlan =
+		progress.status === 'failed' && progress.portable && (await services.deps.taskStore.loadPlan(jiraKey));
 	const nextProgress =
-		progress.status === 'initialized' || progress.status === 'failed'
+		progress.status === 'initialized' || (progress.status === 'failed' && !retryingPlan)
 			? updateTaskStatus(progress, 'context_ready')
 			: progress;
 	await services.deps.taskStore.saveProgress(jiraKey, nextProgress);

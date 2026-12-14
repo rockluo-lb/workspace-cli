@@ -100,6 +100,8 @@ Apply the card for the role in your brief. The reviewer card covers both the `pl
 - Each attempt normally uses a fresh worker. A coding worker may be reused for a later attempt of the **same step**, so a retry keeps what it learned about that step. Branch review and verify always use fresh workers, and no session ever serves two different roles or steps.
 - Host system instructions and automatically loaded policies cannot be erased by this SOP. Portable task inputs can be identical without claiming identical entire model contexts.
 
+When an ordinary portable plan opts into `spec.verificationMethods`, each branch review (including incremental reviews) and final verification must cover every acceptance ID in the brief. Reviews use `covered` with evidence and include `checked` evidence and explicit `unreviewed` scope on pass. Findings require trigger, impact and evidence. Only final verification checks the specified evidence kinds for `passed` outcomes. These results retain the acceptance reports described below. Ordinary plans without verification methods keep their existing contract.
+
 ## Host requirements
 
 The protocol is host-mediated dispatch plus CLI artifact validation; the CLI itself does not spawn agents. A host can run portable tasks when it can:

@@ -35,7 +35,7 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 				case 'initialized':
 					return `vibe context ${jiraKey}`;
 				case 'context_ready':
-					return `vibe plan ${jiraKey}`;
+					return progress.portable ? `vibe plan ${jiraKey} --from <plan.json>` : `vibe plan ${jiraKey}`;
 				case 'planned':
 					return `vibe review ${jiraKey}`;
 				case 'reviewing':

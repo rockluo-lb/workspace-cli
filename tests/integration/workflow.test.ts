@@ -134,6 +134,7 @@ describe('workflow integration', () => {
 		const app = await createApp(root);
 		await app.orchestrator.startTask('PJ-1', { issueFile: input, leadSessionId: 'lead' });
 		const context = await app.orchestrator.buildContext('PJ-1');
+		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toBe('vibe plan PJ-1 --from <plan.json>');
 		await expect(app.orchestrator.generatePlan('PJ-1')).rejects.toThrow(/agent-authored/);
 		await app.orchestrator.generatePlan('PJ-1', {
 			draft: {
@@ -162,7 +163,14 @@ describe('workflow integration', () => {
 				constraints: [],
 				openQuestions: [],
 			},
-			steps: [{ title: 'Update README', expectedFiles: ['README.md'], acceptanceIds: [id] }],
+			steps: [
+				{
+					title: 'Update README',
+					expectedFiles: ['README.md'],
+					acceptanceIds: [id],
+					verifyCommands: ['git diff --check'],
+				},
+			],
 			requirementRevisions: [
 				{
 					id: 'R1',
@@ -236,6 +244,32 @@ describe('workflow integration', () => {
 				},
 			};
 		};
+		await makeBrief('coding', 'coding-1', 1);
+		const readme = path.join(root, 'README.md');
+		const original = await fs.readFile(readme, 'utf8');
+		await fs.appendFile(readme, 'Trailing spaces  \n');
+		await expect(app.orchestrator.executeStep('PJ-1', 1)).rejects.toMatchObject({ code: 'VERIFY_FAILED' });
+		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toContain('Wait for coding-1');
+		await app.orchestrator.portable.cancel('PJ-1', true);
+		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toContain('Preserve unfinished changes');
+		expect(await fs.readFile(readme, 'utf8')).toContain('Trailing spaces');
+		await fs.writeFile(readme, original);
+		await app.orchestrator.buildContext('PJ-1');
+		expect(await app.orchestrator.resumeTask('PJ-1')).toMatchObject({
+			status: 'failed',
+			nextAction: 'vibe brief PJ-1 --role coding --step 1',
+		});
+		const noChange = await makeBrief('coding', 'coding-1', 1);
+		const noChangeCheck = await app.orchestrator.executeStep('PJ-1', 1);
+		const noChangeHandoff = await app.orchestrator.recordHandoff('PJ-1', 1, 'No changes');
+		await app.orchestrator.portable.accept('PJ-1', {
+			...noChange.base,
+			step: 1,
+			changedFiles: [],
+			checks: noChangeCheck.verifyResults,
+			handoffPath: noChangeHandoff.logPath,
+		});
+		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toBe('vibe brief PJ-1 --role coding --step 1');
 		const coding = await makeBrief('coding', 'coding-1', 1);
 		await expect(app.orchestrator.portable.dispatch('PJ-1', coding.built.attemptId!, 'other')).rejects.toThrow();
 		await fs.appendFile(path.join(root, 'README.md'), 'Update\n');
@@ -250,6 +284,7 @@ describe('workflow integration', () => {
 		};
 		await expect(app.orchestrator.commitStep('PJ-1', 1)).rejects.toThrow(/active worker/);
 		await app.orchestrator.portable.accept('PJ-1', codingResult);
+		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toBe('vibe commit PJ-1 --step 1');
 		await fs.appendFile(path.join(root, 'README.md'), 'Unchecked\n');
 		await expect(app.orchestrator.commitStep('PJ-1', 1)).rejects.toMatchObject({ code: 'STEP_NOT_CHECKED' });
 		await fs.writeFile(path.join(root, 'README.md'), '# Test Repo\nUpdate\n');
@@ -264,7 +299,14 @@ describe('workflow integration', () => {
 		await expect(app.orchestrator.portable.cancel('PJ-1', false)).rejects.toThrow(/Stop/);
 		await app.orchestrator.portable.cancel('PJ-1', true);
 		const branch = await makeBrief('branch-review', 'review-1');
+		const checkedFiles = [{ reference: 'README.md', observation: 'Read updated wording' }];
+		const reviewEvidence = {
+			acceptance: [{ id, status: 'covered', evidence: checkedFiles }],
+			checked: checkedFiles,
+			unreviewed: [],
+		};
 		const branchResult = {
+			...reviewEvidence,
 			...branch.base,
 			baseSha: branch.brief.repository.baseSha,
 			headSha: branch.brief.repository.headSha,
@@ -273,7 +315,32 @@ describe('workflow integration', () => {
 		await expect(app.orchestrator.portable.accept('PJ-1', { ...branchResult, headSha: 'stale' })).rejects.toThrow(
 			/endpoints/
 		);
-		await app.orchestrator.portable.accept('PJ-1', branchResult);
+		await expect(app.orchestrator.portable.accept('PJ-1', { ...branchResult, acceptance: [] })).rejects.toThrow(
+			/one acceptance outcome/
+		);
+		await expect(app.orchestrator.portable.accept('PJ-1', { ...branchResult, checked: [] })).rejects.toThrow(
+			/checked evidence/
+		);
+		await expect(
+			app.orchestrator.portable.accept('PJ-1', { ...branchResult, unreviewed: undefined })
+		).rejects.toThrow(/unreviewed scope/);
+		const receipt = await app.orchestrator.portable.accept('PJ-1', branchResult);
+		const attempt = path.dirname(receipt.receiptPath);
+		expect(await fs.readFile(path.join(attempt, 'acceptance.md'), 'utf8')).toContain(id);
+		expect(await fs.readFile(path.join(attempt, 'branch-review-evidence.md'), 'utf8')).toContain(
+			'Read updated wording'
+		);
+		const taskCommands = app.config.verify.taskCommands;
+		app.config.verify.taskCommands = ['node -e "process.exit(1)"'];
+		await makeBrief('verify', 'verify-interrupted');
+		await expect(app.orchestrator.verifyTask('PJ-1')).rejects.toMatchObject({ code: 'VERIFY_FAILED' });
+		await app.orchestrator.portable.cancel('PJ-1', true);
+		await app.orchestrator.buildContext('PJ-1');
+		expect(await app.orchestrator.resumeTask('PJ-1')).toMatchObject({
+			status: 'failed',
+			nextAction: 'vibe brief PJ-1 --role verify',
+		});
+		app.config.verify.taskCommands = taskCommands;
 		const verify = await makeBrief('verify', 'verify-1');
 		const verified = await app.orchestrator.verifyTask('PJ-1');
 		await expect(app.orchestrator.portable.ensureIdle('PJ-1')).rejects.toThrow(/active worker/);
@@ -321,6 +388,7 @@ describe('workflow integration', () => {
 		expect(second.brief.reviewBaseSha).toBe(branch.brief.repository.headSha);
 		expect(second.brief.diffRange).toBe(`${branch.brief.repository.headSha}..${second.brief.repository.headSha}`);
 		const secondResult = {
+			...reviewEvidence,
 			...second.base,
 			baseSha: second.brief.reviewBaseSha,
 			headSha: second.brief.repository.headSha,
@@ -329,6 +397,9 @@ describe('workflow integration', () => {
 		await expect(
 			app.orchestrator.portable.accept('PJ-1', { ...secondResult, baseSha: second.brief.repository.baseSha })
 		).rejects.toThrow(/endpoints/);
+		await expect(
+			app.orchestrator.portable.accept('PJ-1', { ...secondResult, acceptance: [{ id, status: 'covered' }] })
+		).rejects.toThrow(/requires acceptance evidence/);
 		await app.orchestrator.portable.accept('PJ-1', secondResult);
 		await app.orchestrator.portable.requirePass('PJ-1', 'branch-review');
 
