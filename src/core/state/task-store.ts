@@ -1,4 +1,5 @@
 import fs from 'fs-extra';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { writeJsonAtomic } from '../shared/fs-utils.js';
 import type {
@@ -19,6 +20,31 @@ export class FileTaskStore implements TaskStore {
 
 	taskDir(jiraKey: string): string {
 		return path.join(this.stateDir, 'tasks', jiraKey);
+	}
+
+	/** Give each start a clean directory. Resume and replan never rotate state. */
+	async startRun<T>(jiraKey: string, initialize: () => Promise<T>): Promise<T> {
+		const dir = this.taskDir(jiraKey);
+		const archive = path.join(this.stateDir, 'runs', jiraKey, randomUUID());
+		await fs.ensureDir(path.dirname(dir));
+		const lock = path.join(this.stateDir, '.start-' + jiraKey);
+		await fs.mkdir(lock);
+		try {
+			const replacing = await fs.pathExists(dir);
+			if (replacing) {
+				await fs.ensureDir(path.dirname(archive));
+				await fs.rename(dir, archive);
+			}
+			try {
+				return await initialize();
+			} catch (error) {
+				await fs.remove(dir);
+				if (replacing) await fs.rename(archive, dir);
+				throw error;
+			}
+		} finally {
+			await fs.rmdir(lock);
+		}
 	}
 
 	async ensureTaskDirs(jiraKey: string): Promise<void> {

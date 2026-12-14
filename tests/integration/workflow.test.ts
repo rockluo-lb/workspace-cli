@@ -11,6 +11,69 @@ describe('workflow integration', () => {
 		delete process.env.VIBE_JIRA_FIXTURES;
 	});
 
+	it('starts a fresh Jira run without inheriting the previous plan or dispatch state', async () => {
+		const root = await createTempDir('vibe-restart-');
+		const state = await useTempStateRoot();
+		await initGitRepo(root);
+		const app = await createApp(root);
+		const key = 'PJ-1';
+		const issueFile = path.join(state, 'issue.json');
+		const start = async (summary: string) => {
+			await fs.writeJson(issueFile, {
+				version: '1.0.0',
+				source: {
+					provider: 'integration-harness',
+					url: 'https://example.atlassian.net/browse/PJ-1',
+					fetchedAt: '2026-11-30T00:00:00Z',
+				},
+				issue: { key, summary, acceptanceCriteria: [summary], labels: [], links: [] },
+				materials: [],
+			});
+			return app.orchestrator.startTask(key, { issueFile, leadSessionId: 'lead' });
+		};
+		const { taskDir } = await start('First requirement');
+		const first = (await app.taskStore.loadProgress(key))!.portable!;
+		const context = await app.orchestrator.buildContext(key);
+		const id = context.acceptanceCriteria![0]!.id;
+		const steps = [{ title: 'Update README', expectedFiles: ['README.md'] }];
+		await app.orchestrator.generatePlan(key, {
+			draft: {
+				spec: {
+					objective: 'Old objective',
+					verificationMethods: { [id]: ['static'] },
+					currentBehavior: [],
+					expectedBehavior: [],
+					inScope: [],
+					outOfScope: [],
+					constraints: [],
+					openQuestions: [],
+				},
+				steps: [{ ...steps[0]!, acceptanceIds: [id] }],
+			},
+		});
+		await app.orchestrator.abortTask(key);
+		const artifacts = [
+			'plan.json',
+			'repo-context.json',
+			'reports/context.md',
+			'logs/handoff.md',
+			'attempts/old/dispatch.json',
+			'active-dispatch.json',
+		];
+		for (const file of artifacts.slice(3)) await fs.outputJson(path.join(taskDir, file), { old: true });
+		await expect(start('Second requirement')).rejects.toThrow(/Branch already exists/);
+		expect((await app.taskStore.loadPlan(key))?.spec?.objective).toBe('Old objective');
+		run('git', ['branch', '-m', 'previous-run'], root);
+		await start('Second requirement');
+		for (const file of artifacts) {
+			expect(await fs.pathExists(path.join(taskDir, file)), file).toBe(false);
+		}
+		expect((await app.taskStore.loadProgress(key))?.portable?.runId).not.toBe(first.runId);
+		await app.orchestrator.buildContext(key);
+		await app.orchestrator.generatePlan(key, { draft: { steps } });
+		expect((await app.taskStore.loadPlan(key))?.spec?.objective).toBe('Second requirement');
+	});
+
 	it('runs portable roles with immutable briefs, independent review and stale-result gates', async () => {
 		const root = await createTempDir('vibe-portable-');
 		const state = await useTempStateRoot();

@@ -881,6 +881,7 @@ export interface VerifyService {
 }
 
 export interface TaskStore {
+	startRun<T>(jiraKey: string, initialize: () => Promise<T>): Promise<T>;
 	loadIssue(jiraKey: string): Promise<JiraIssueContext | null>;
 	saveIssue(jiraKey: string, issue: JiraIssueContext): Promise<void>;
 	loadLinks(jiraKey: string): Promise<ExternalLink[] | null>;

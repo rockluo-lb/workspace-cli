@@ -246,7 +246,6 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const existing = await this.deps.taskStore.loadProgress(jiraKey);
 		if (existing?.portable?.strict && existing.status !== 'aborted')
 			throw new Error('Resume the current strict task or abort it before starting again');
-		const runId = randomUUID();
 		const strict = await configureStrict(options);
 		const imported = options?.issueFile ? await readIssueImport(options.issueFile, jiraKey) : undefined;
 		if (imported && !options?.leadSessionId?.trim()) throw new Error('Portable start requires --lead-session');
@@ -293,65 +292,71 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		const baseSha = imported
 			? (resolvedBase?.sha ?? (await simpleGit(this.deps.rootDir).revparse(['HEAD'])))
 			: undefined;
-		const definitions = imported
-			? await snapshotDefinitions(
-					this.deps.rootDir,
-					path.join(this.deps.stateRoot, 'tasks', jiraKey),
-					runId,
-					options,
-					enabledDefinitions,
-					classification
-				)
-			: undefined;
 		const branch = renderBranchName(jiraKey, this.deps.config.branchPattern);
-		await this.deps.gitService.createBranch(branch, resolvedBase?.ref);
-		const currentBranch = await this.deps.gitService.getCurrentBranch();
+		const { currentBranch, definitions } = await this.deps.taskStore.startRun(jiraKey, async () => {
+			const store = this.deps.taskStore;
+			const runId = randomUUID();
+			const definitions = imported
+				? await snapshotDefinitions(
+						this.deps.rootDir,
+						path.join(this.deps.stateRoot, 'tasks', jiraKey),
+						runId,
+						options,
+						enabledDefinitions,
+						classification
+					)
+				: undefined;
 
-		await this.deps.taskStore.saveIssue(jiraKey, issue);
-		await this.deps.taskStore.saveLinks(jiraKey, links);
-		if (imported)
-			await this.deps.taskStore.writeTaskFile(jiraKey, 'issue-import.json', JSON.stringify(imported, null, 2));
-		const progress: ProgressState = {
-			classification,
-			...(imported
-				? {
-						portable: {
-							runId,
-							baseSha: baseSha!,
-							leadSessionId: options!.leadSessionId!,
-							definitions,
-							...(strict && { strict }),
-						},
-					}
-				: {}),
-			jiraKey,
-			branch,
-			completedSteps: [],
-			commits: [],
-			status: 'initialized',
-			statusHistory: [{ status: 'initialized', at: new Date().toISOString() }],
-			targetRoot: this.deps.rootDir,
-			sourceRoot: options?.sourceRoot,
-			...(resolvedBase && {
-				baseRef: resolvedBase.ref,
-				...(resolvedBase.remoteBranch && { baseRemoteBranch: resolvedBase.remoteBranch }),
-			}),
-			...(options?.group && { group: options.group }),
-		};
-		await this.deps.taskStore.saveProgress(jiraKey, progress);
-		if (options?.group) await this.groups.join(options.group, jiraKey, this.groupMember(progress));
-		await this.deps.taskStore.appendLog(
-			jiraKey,
-			'start.log',
-			`Initialized ${jiraKey} from ${initialBranch} via ${baseBranch} onto ${currentBranch}; target=${this.deps.rootDir}; source=${options?.sourceRoot ?? 'none'}`
-		);
-		if (isMigrationText(issuePlainText(issue))) {
-			await this.deps.taskStore.writeReport(
+			await this.deps.gitService.createBranch(branch, resolvedBase?.ref);
+			const currentBranch = await this.deps.gitService.getCurrentBranch();
+
+			await store.saveIssue(jiraKey, issue);
+			await store.saveLinks(jiraKey, links);
+			if (imported) await store.writeTaskFile(jiraKey, 'issue-import.json', JSON.stringify(imported, null, 2));
+			const progress: ProgressState = {
+				classification,
+				...(imported
+					? {
+							portable: {
+								runId,
+								baseSha: baseSha!,
+								leadSessionId: options!.leadSessionId!,
+								definitions,
+								...(strict && { strict }),
+							},
+						}
+					: {}),
 				jiraKey,
-				'parity.md',
-				parityChecklistTemplate(jiraKey, this.deps.rootDir, options?.sourceRoot)
+				branch,
+				completedSteps: [],
+				commits: [],
+				status: 'initialized',
+				statusHistory: [{ status: 'initialized', at: new Date().toISOString() }],
+				targetRoot: this.deps.rootDir,
+				sourceRoot: options?.sourceRoot,
+				...(resolvedBase && {
+					baseRef: resolvedBase.ref,
+					...(resolvedBase.remoteBranch && { baseRemoteBranch: resolvedBase.remoteBranch }),
+				}),
+				...(options?.group && { group: options.group }),
+			};
+			await store.saveProgress(jiraKey, progress);
+
+			await store.appendLog(
+				jiraKey,
+				'start.log',
+				`Initialized ${jiraKey} from ${initialBranch} via ${baseBranch} onto ${currentBranch}; target=${this.deps.rootDir}; source=${options?.sourceRoot ?? 'none'}`
 			);
-		}
+			if (isMigrationText(issuePlainText(issue))) {
+				await store.writeReport(
+					jiraKey,
+					'parity.md',
+					parityChecklistTemplate(jiraKey, this.deps.rootDir, options?.sourceRoot)
+				);
+			}
+			if (options?.group) await this.groups.join(options.group, jiraKey, this.groupMember(progress));
+			return { currentBranch, definitions };
+		});
 		const confirmation = [
 			`Target repository: ${this.deps.rootDir}`,
 			`Base branch: ${baseBranch}${resolvedBase?.remoteBranch ? ` (PR target: ${resolvedBase.remoteBranch})` : ''}`,
