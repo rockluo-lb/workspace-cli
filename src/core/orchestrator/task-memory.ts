@@ -10,6 +10,7 @@ import { workspaceId } from '../shared/state-paths.js';
 import type { BriefOptions, BriefResult, HandoffResult, LearnResult, PlanStep } from '../shared/types.js';
 import { assertValidJiraKey } from '../shared/validation.js';
 import { renderBrief } from '../templates/brief-template.js';
+import { requireDelivery } from './delivery.js';
 import type { WorkflowServices } from './workflow-services.js';
 import {
 	branchDiffRange,
@@ -128,19 +129,7 @@ export async function retroTask(services: WorkflowServices, jiraKey: string) {
 }
 
 export async function learnTask(services: WorkflowServices, jiraKey: string): Promise<LearnResult> {
-	const plan = await requirePlan(services, jiraKey);
-	const progress = await requireProgress(services, jiraKey);
-	if (progress.status !== 'pr_ready') {
-		throw new AppError(
-			'TASK_NOT_VERIFIED',
-			`Task ${jiraKey} is ${progress.status}. Run \`vibe learn\` only after \`vibe verify\` has passed.`
-		);
-	}
-	let verified;
-	if (progress.portable) {
-		await services.portable.ensureIdle(jiraKey);
-		verified = await services.portable.requirePass(jiraKey, 'verify');
-	}
+	const { plan, progress, verified } = await requireDelivery(services, jiraKey, 'learn');
 	const handoffLog = (await services.deps.taskStore.readLog(jiraKey, 'handoff.md')) ?? '';
 	const merged = await learnLessons(services.deps.rootDir, jiraKey, [
 		...candidatesFromTask(jiraKey, plan, handoffLog, workspaceId(services.deps.rootDir)),
