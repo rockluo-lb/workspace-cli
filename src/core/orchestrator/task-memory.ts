@@ -7,7 +7,15 @@ import { findingCandidates, retrospective } from '../memory/retrospective.js';
 import { loadProjectRules } from '../repo/project-rules.js';
 import { AppError } from '../shared/errors.js';
 import { workspaceId } from '../shared/state-paths.js';
-import type { BriefOptions, BriefResult, HandoffResult, LearnResult, PlanStep } from '../shared/types.js';
+import type {
+	BriefOptions,
+	BriefResult,
+	ExecutionPlan,
+	HandoffResult,
+	LearnResult,
+	PlanStep,
+	ProgressState,
+} from '../shared/types.js';
 import { assertValidJiraKey } from '../shared/validation.js';
 import { renderBrief } from '../templates/brief-template.js';
 import { requireDelivery } from './delivery.js';
@@ -113,7 +121,20 @@ export async function retroTask(services: WorkflowServices, jiraKey: string) {
 		'Task not found'
 	);
 	const plan = requireValue(await services.deps.taskStore.loadPlan(jiraKey), 'PLAN_NOT_FOUND', 'Plan not found');
-	const results = progress.portable ? await services.portable.runResults(jiraKey, progress.portable.runId) : [];
+	return writeRetro(services, jiraKey, progress, plan, await runHistory(services, jiraKey, progress));
+}
+
+async function runHistory(services: WorkflowServices, jiraKey: string, progress: ProgressState) {
+	return progress.portable ? services.portable.runResults(jiraKey, progress.portable.runId) : [];
+}
+
+async function writeRetro(
+	services: WorkflowServices,
+	jiraKey: string,
+	progress: ProgressState,
+	plan: ExecutionPlan,
+	results: Awaited<ReturnType<typeof runHistory>>
+) {
 	const { report, ...summary } = retrospective(
 		progress,
 		plan,
@@ -128,22 +149,25 @@ export async function retroTask(services: WorkflowServices, jiraKey: string) {
 	return { jiraKey, reportPath, ...summary };
 }
 
-export async function learnTask(services: WorkflowServices, jiraKey: string): Promise<LearnResult> {
+export async function learnTask(
+	services: WorkflowServices,
+	jiraKey: string,
+	options?: { retro?: boolean }
+): Promise<LearnResult> {
 	const { plan, progress, verified } = await requireDelivery(services, jiraKey, 'learn');
+	const results = await runHistory(services, jiraKey, progress);
+	const retro = options?.retro === false ? undefined : await writeRetro(services, jiraKey, progress, plan, results);
+	const scope = workspaceId(services.deps.rootDir);
 	const handoffLog = (await services.deps.taskStore.readLog(jiraKey, 'handoff.md')) ?? '';
 	const merged = await learnLessons(services.deps.rootDir, jiraKey, [
-		...candidatesFromTask(jiraKey, plan, handoffLog, workspaceId(services.deps.rootDir)),
-		...findingCandidates(
-			progress.portable ? await services.portable.runResults(jiraKey, progress.portable.runId) : [],
-			workspaceId(services.deps.rootDir),
-			plan,
-			verified
-		),
+		...candidatesFromTask(jiraKey, plan, handoffLog, scope),
+		...findingCandidates(results, scope, plan, verified),
 	]);
 
 	await services.deps.taskStore.appendLog(jiraKey, 'learn.log', `created=${merged.created} merged=${merged.merged}`);
 	return {
 		jiraKey,
+		...(retro && { retroPath: retro.reportPath }),
 		created: merged.created,
 		merged: merged.merged,
 		outcomes: merged.outcomes,

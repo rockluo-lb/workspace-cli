@@ -157,8 +157,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		return retroTask(this.services, jiraKey);
 	}
 
-	learnTask(jiraKey: string): Promise<LearnResult> {
-		return learnTask(this.services, jiraKey);
+	learnTask(jiraKey: string, options?: { retro?: boolean }): Promise<LearnResult> {
+		return learnTask(this.services, jiraKey, options);
 	}
 
 	listLessons(): Promise<LessonRecord[]> {

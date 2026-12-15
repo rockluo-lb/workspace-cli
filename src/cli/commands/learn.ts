@@ -14,10 +14,11 @@ export function registerLearnCommand(program: Command, getApp: () => Promise<App
 	program
 		.command('learn')
 		.argument('<jiraKey>')
-		.description('After verification, suggest repo lessons. They stay pending until approved')
-		.action(async (jiraKey: string) => {
+		.option('--no-retro', 'Keep the existing retrospective report untouched')
+		.description('After verification, write a local retrospective and suggest lessons for approval')
+		.action(async (jiraKey: string, options: { retro: boolean }) => {
 			const app = await getApp();
-			const result = await app.orchestrator.learnTask(jiraKey);
+			const result = await app.orchestrator.learnTask(jiraKey, { retro: options.retro });
 			printValue('Learn', result);
 		});
 }

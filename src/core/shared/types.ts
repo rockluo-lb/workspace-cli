@@ -590,6 +590,7 @@ export interface HandoffResult {
 }
 
 export interface LearnResult {
+	retroPath?: string;
 	corrections: string[];
 	outcomes: Record<'ACCEPT' | 'MERGE' | 'DEFER' | 'DROP', number>;
 	jiraKey: string;
@@ -956,7 +957,7 @@ export interface WorkflowOrchestrator {
 	buildBrief(jiraKey: string, options: BriefOptions): Promise<BriefResult>;
 	recordHandoff(jiraKey: string, stepId: number, text: string): Promise<HandoffResult>;
 	retroTask(jiraKey: string): Promise<{ jiraKey: string; reportPath: string }>;
-	learnTask(jiraKey: string): Promise<LearnResult>;
+	learnTask(jiraKey: string, options?: { retro?: boolean }): Promise<LearnResult>;
 	listLessons(): Promise<LessonRecord[]>;
 	setLessonStatus(id: string, status: 'approved' | 'rejected'): Promise<LessonRecord>;
 }
