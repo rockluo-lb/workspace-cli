@@ -732,6 +732,7 @@ export interface CodeReview {
 	riskScore: number;
 	threshold: number;
 	passed: boolean;
+	retryExhausted?: boolean;
 	findings: CodeReviewFinding[];
 	signals: string[];
 	iteration: number;

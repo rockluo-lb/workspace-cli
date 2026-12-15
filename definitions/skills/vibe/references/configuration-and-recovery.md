@@ -109,7 +109,7 @@ In strict mode, `vibe review` produces diagnostic output. An accepted independen
 **Code review settings (`codeReview`):**
 
 - `riskThreshold`: The diff passes when `riskScore <= threshold`. Lower it to be stricter about over-engineering.
-- `maxIterations`: Safety cap on repeated `vibe code-review` runs. When reached, the review is force-passed.
+- `maxIterations`: Safety cap on repeated `vibe code-review` runs. At the limit, stop automatic retries if risk still exceeds the threshold. Resolve the findings and rerun step checks before reviewing again.
 - These settings drive the optional `vibe code-review`; the branch review sub-agent applies the same limits.
 - `maxInsertions`: Total inserted code lines above this is flagged as too large a step.
 - `maxFileLines`: A code file that this step creates or grows past this many lines must be split when it has a clear split boundary (see the single-file size rule above).

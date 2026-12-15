@@ -170,7 +170,7 @@ describe('HeuristicCodeReviewer', () => {
 		expect(review.signals.some((signal) => signal.includes('sizedFiles=1 insertions=20'))).toBe(true);
 	});
 
-	it('force-passes when max iterations are reached', () => {
+	it('keeps high risk unapproved when max iterations are reached', () => {
 		const review = reviewer.review(
 			makeInput({
 				scopeResult: { ok: false, errors: ['File out of scope for step 1: src/other.ts'], warnings: [] },
@@ -178,7 +178,7 @@ describe('HeuristicCodeReviewer', () => {
 			})
 		);
 
-		expect(review.passed).toBe(true);
-		expect(review.signals.some((signal) => signal.includes('forcing pass'))).toBe(true);
+		expect(review.passed).toBe(false);
+		expect(review.retryExhausted).toBe(true);
 	});
 });

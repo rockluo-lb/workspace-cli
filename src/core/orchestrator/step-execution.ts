@@ -119,7 +119,7 @@ export async function reviewCode(
 	const changedFiles = await services.deps.gitService.getDiffFiles();
 	const diffStats = await services.deps.gitService.getDiffStat();
 	const scopeResult = services.deps.diffGuard.validate(step, changedFiles, otherStepFiles(plan, stepId));
-	const iteration = (progress.codeReviewIteration ?? 0) + 1;
+	const iteration = progress.currentStep === stepId ? (progress.codeReviewIteration ?? 0) + 1 : 1;
 	const review = services.deps.codeReviewer.review({
 		jiraKey,
 		step,
@@ -159,7 +159,9 @@ export async function reviewCode(
 
 	const nextAction = review.passed
 		? `vibe commit ${jiraKey} --step ${stepId}`
-		: `Fix the ${review.findings.length} finding(s) in the code review report (remove over-engineering first), then rerun \`vibe code-review ${jiraKey} --step ${stepId}\`.`;
+		: review.retryExhausted
+			? `Stop automatic retries. Resolve the remaining risk in step-${stepId}-code-review.md and rerun step checks before review.`
+			: `Fix the ${review.findings.length} finding(s) in the code review report (remove over-engineering first), then rerun \`vibe code-review ${jiraKey} --step ${stepId}\`.`;
 
 	return {
 		jiraKey,

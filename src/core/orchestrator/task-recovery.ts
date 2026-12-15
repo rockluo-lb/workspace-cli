@@ -14,6 +14,21 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 	if (pending)
 		return { jiraKey, status: progress.status, nextAction: pending.nextAction, pendingSteps, decision: pending };
 	const currentStepStatus = plan?.steps.find((step) => step.id === progress.currentStep)?.status;
+	if (
+		!progress.portable &&
+		progress.status === 'coding' &&
+		progress.currentStep &&
+		pendingSteps.includes(progress.currentStep) &&
+		(progress.codeReviewIteration ?? 0) > 0 &&
+		(progress.lastRiskScore ?? 0) > services.deps.config.codeReview.riskThreshold
+	) {
+		return {
+			jiraKey,
+			status: progress.status,
+			pendingSteps,
+			nextAction: `Resolve the remaining findings in step-${progress.currentStep}-code-review.md, then rerun vibe code ${jiraKey} --step ${progress.currentStep}`,
+		};
+	}
 	const canCommit =
 		!progress.portable &&
 		progress.status === 'coding' &&

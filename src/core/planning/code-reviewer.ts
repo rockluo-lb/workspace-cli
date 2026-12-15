@@ -153,10 +153,10 @@ export class HeuristicCodeReviewer implements CodeReviewer {
 		const riskScore = Number(Math.min(score, 1).toFixed(2));
 		const threshold = config.codeReview.riskThreshold;
 		const reachedMaxIterations = iteration >= config.codeReview.maxIterations;
-		const passed = riskScore <= threshold || reachedMaxIterations;
+		const passed = riskScore <= threshold;
 
 		if (reachedMaxIterations && riskScore > threshold) {
-			signals.push(`reached max code review iterations (${config.codeReview.maxIterations}); forcing pass`);
+			signals.push(`reached max code review iterations (${config.codeReview.maxIterations}); unresolved risk remains above threshold`);
 		}
 
 		signals.push(
@@ -169,6 +169,7 @@ export class HeuristicCodeReviewer implements CodeReviewer {
 			riskScore,
 			threshold,
 			passed,
+			retryExhausted: reachedMaxIterations && !passed,
 			findings: findings.sort((a, b) => b.weight - a.weight),
 			signals,
 			iteration,
