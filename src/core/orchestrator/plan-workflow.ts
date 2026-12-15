@@ -4,6 +4,7 @@ import { mergePlanTrace } from '../planning/plan-trace.js';
 import { parsePlanAmendment } from '../planning/planner.js';
 import { identifyCriteria, validateAcceptanceIds, validateAcceptancePlan } from '../portable/acceptance.js';
 import { hash, planVersion, snapshot } from '../portable/artifacts.js';
+import { dispatchAction } from '../portable/workflow.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
 import type {
@@ -275,12 +276,15 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 			jiraKey,
 			review,
 			reportPath,
-			nextAction: pending?.nextAction ?? `vibe brief ${jiraKey} --role plan-review`,
+			nextAction: pending?.nextAction ?? dispatchAction(jiraKey, 'plan-review').nextAction,
 		};
 	}
 	const reportPath = await services.deps.taskStore.writeReport(jiraKey, 'review.md', report);
 
-	const reviewing = updateTaskStatus(progress, 'reviewing');
+	// Older hosts still issue a separate review after an imported plan was auto-approved.
+	const ready =
+		progress.portable && progress.status === 'plan_approved' ? updateTaskStatus(progress, 'planned') : progress;
+	const reviewing = updateTaskStatus(ready, 'reviewing');
 	reviewing.reviewIteration = iteration;
 	reviewing.lastUncertaintyScore = review.uncertaintyScore;
 	await services.deps.taskStore.saveProgress(jiraKey, reviewing);
@@ -299,6 +303,9 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 		`Reviewed plan (iteration ${iteration}): score=${review.uncertaintyScore}, approved=${review.approved}`
 	);
 
+	const retry = progress.portable
+		? `vibe plan ${jiraKey} --from <plan.json>`
+		: `vibe plan ${jiraKey} and vibe review ${jiraKey}`;
 	return {
 		jiraKey,
 		review,
@@ -307,6 +314,6 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 			pending?.nextAction ??
 			(review.approved
 				? (await resumeTask(services, jiraKey)).nextAction
-				: `Ask the user the ${review.openQuestions.length} open question(s), then rerun \`vibe plan ${jiraKey}\` and \`vibe review ${jiraKey}\`.`),
+				: `Ask the user the ${review.openQuestions.length} open question(s), then rerun ${retry}.`),
 	};
 }

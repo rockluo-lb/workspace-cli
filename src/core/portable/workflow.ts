@@ -42,6 +42,17 @@ import { verificationCommands } from './verification.js';
 
 const isReview = (role: RoleBrief['role']) => role === 'plan-review' || role === 'branch-review';
 
+export function dispatchAction(
+	key: string,
+	...[actionKind, stepId]: ['coding', number] | ['plan-review' | 'branch-review' | 'verify']
+) {
+	const step = actionKind === 'coding' ? ` --step ${stepId}` : '';
+	return {
+		actionKind,
+		nextAction: `vibe dispatch ${key} --role ${actionKind}${step} --session <worker-id>`,
+	} as const;
+}
+
 function canStartCoding(progress: ProgressState, plan: ExecutionPlan, stepId: number | undefined) {
 	if (progress.status === 'plan_approved' || progress.status === 'coding') return true;
 	return (
@@ -144,7 +155,7 @@ export class PortableWorkflow {
 		if (!latest || latest.result.verdict !== 'pass' || current.planHash !== latest.snapshot.planHash)
 			throw new AppError(
 				'PLAN_NOT_APPROVED',
-				`Dispatch plan-review for the current plan: vibe brief ${key} --role plan-review`
+				`Dispatch plan-review for the current plan: ${dispatchAction(key, 'plan-review').nextAction}`
 			);
 		const { brief } = await this.envelope(key, latest.result.attemptId);
 		this.validateTrace(progress, brief, latest.result);
@@ -153,7 +164,10 @@ export class PortableWorkflow {
 			brief.strict?.contextVersion !== contextVersion ||
 			brief.strict?.issueVersion !== (await this.issueVersion(key))
 		)
-			throw new AppError('PLAN_NOT_APPROVED', `Plan evidence changed: vibe brief ${key} --role plan-review`);
+			throw new AppError(
+				'PLAN_NOT_APPROVED',
+				`Plan evidence changed: ${dispatchAction(key, 'plan-review').nextAction}`
+			);
 	}
 	/** Apply the same evidence policy at receipt creation and reuse. */
 	private validateTrace(progress: ProgressState, brief: RoleBrief, result: RoleResult) {
@@ -725,7 +739,7 @@ export class PortableWorkflow {
 				await this.requirePlanPass(key, progress, plan, current, { receipts: await receipts() });
 			} catch (error) {
 				if (!(error instanceof AppError) || error.code !== 'PLAN_NOT_APPROVED') throw error;
-				return { actionKind: 'plan-review', nextAction: `vibe brief ${key} --role plan-review` };
+				return dispatchAction(key, 'plan-review');
 			}
 		}
 		const open = plan.steps.filter((step) => step.status !== 'committed');
@@ -746,20 +760,20 @@ export class PortableWorkflow {
 		if (step) {
 			if (!canStartCoding(progress, plan, step.id))
 				return { actionKind: 'review', nextAction: `Inspect the current plan and run vibe review ${key}` };
-			return { actionKind: 'coding', nextAction: `vibe brief ${key} --role coding --step ${step.id}` };
+			return dispatchAction(key, 'coding', step.id);
 		}
 		try {
 			await this.checkedReceipt(key, 'branch-review', undefined, true, context, await receipts());
 		} catch {
-			return { actionKind: 'branch-review', nextAction: `vibe brief ${key} --role branch-review` };
+			return dispatchAction(key, 'branch-review');
 		}
 		try {
 			await this.checkedReceipt(key, 'verify', undefined, true, context, await receipts());
 		} catch {
-			return { actionKind: 'verify', nextAction: `vibe brief ${key} --role verify` };
+			return dispatchAction(key, 'verify');
 		}
 		return progress.status === 'pr_ready'
 			? { actionKind: 'pr', nextAction: `vibe pr ${key}` }
-			: { actionKind: 'verify', nextAction: `vibe brief ${key} --role verify` };
+			: dispatchAction(key, 'verify');
 	}
 }

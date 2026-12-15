@@ -16,3 +16,11 @@ export function createAppLoader(rootDir: string) {
 export function printValue(title: string, value: unknown): void {
 	process.stdout.write(renderValueScreen(title, value));
 }
+
+// Guidance is best-effort after a durable action. A read failure must never trigger a replay.
+export function nextAfterWrite(app: QueryContext, key: string) {
+	return app.orchestrator.resumeTask(key).then(
+		(result) => result.nextAction,
+		() => `vibe resume ${key}`
+	);
+}

@@ -257,7 +257,7 @@ describe('workflow integration', () => {
 		await app.orchestrator.buildContext('PJ-1');
 		expect(await app.orchestrator.resumeTask('PJ-1')).toMatchObject({
 			status: 'failed',
-			nextAction: 'vibe brief PJ-1 --role coding --step 1',
+			nextAction: 'vibe dispatch PJ-1 --role coding --step 1 --session <worker-id>',
 		});
 		const noChange = await makeBrief('coding', 'coding-1', 1);
 		const noChangeCheck = await app.orchestrator.executeStep('PJ-1', 1);
@@ -269,7 +269,9 @@ describe('workflow integration', () => {
 			checks: noChangeCheck.verifyResults,
 			handoffPath: noChangeHandoff.logPath,
 		});
-		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toBe('vibe brief PJ-1 --role coding --step 1');
+		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toBe(
+			'vibe dispatch PJ-1 --role coding --step 1 --session <worker-id>'
+		);
 		const coding = await makeBrief('coding', 'coding-1', 1);
 		await expect(app.orchestrator.portable.dispatch('PJ-1', coding.built.attemptId!, 'other')).rejects.toThrow();
 		await fs.appendFile(path.join(root, 'README.md'), 'Update\n');
@@ -338,7 +340,7 @@ describe('workflow integration', () => {
 		await app.orchestrator.buildContext('PJ-1');
 		expect(await app.orchestrator.resumeTask('PJ-1')).toMatchObject({
 			status: 'failed',
-			nextAction: 'vibe brief PJ-1 --role verify',
+			nextAction: 'vibe dispatch PJ-1 --role verify --session <worker-id>',
 		});
 		app.config.verify.taskCommands = taskCommands;
 		const verify = await makeBrief('verify', 'verify-1');

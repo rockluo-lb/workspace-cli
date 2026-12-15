@@ -1,6 +1,7 @@
 import { requireDecisions } from '../approval/decision.js';
 import { resolveScopeFiles } from '../execution/scope-files.js';
 import { repairFiles, validateAcceptanceIds } from '../portable/acceptance.js';
+import { dispatchAction } from '../portable/workflow.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
 import type { AddStepOptions, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';
@@ -183,9 +184,11 @@ export async function addFixStep(
 		commitMessage,
 		expectedFiles: step.expectedFiles,
 		nextAction: progress.portable?.strict
-			? `vibe brief ${jiraKey} --role plan-review`
+			? dispatchAction(jiraKey, 'plan-review').nextAction
 			: options.replan
 				? `vibe review ${jiraKey}`
-				: `vibe code ${jiraKey} --step ${stepId}`,
+				: progress.portable
+					? dispatchAction(jiraKey, 'coding', stepId).nextAction
+					: `vibe code ${jiraKey} --step ${stepId}`,
 	};
 }

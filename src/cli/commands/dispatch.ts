@@ -2,7 +2,7 @@ import { InvalidArgumentError, Option, type Command } from 'commander';
 import fs from 'fs-extra';
 import type { BriefRole } from '../../core/shared/types.js';
 import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { nextAfterWrite, printValue } from '../runtime.js';
 
 export function registerDispatchCommands(program: Command, getApp: () => Promise<AppContext>) {
 	program
@@ -72,19 +72,15 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 		.option('--signature <path>', 'Binary Ed25519 host signature of exact result JSON bytes')
 		.description('Validate and retain the active role result')
 		.action(async (key: string, options: { from: string; signature?: string }) => {
-			const { orchestrator } = await getApp();
-			const receipt = await orchestrator.portable.acceptFile(
+			const app = await getApp();
+			const receipt = await app.orchestrator.portable.acceptFile(
 				key,
 				await fs.readFile(options.from),
 				options.signature ? await fs.readFile(options.signature) : undefined
 			);
-			// A guidance failure cannot undo the receipt. Never ask the host to resubmit it.
 			const nextAction =
 				receipt.verdict === 'pass'
-					? await orchestrator.resumeTask(key).then(
-							(r) => r.nextAction,
-							() => `vibe resume ${key}`
-						)
+					? await nextAfterWrite(app, key)
 					: `Inspect the ${receipt.verdict} result and resolve its findings before retrying. Run vibe resume ${key} for recovery.`;
 			printValue('Accept Result', { ...receipt, nextAction });
 		});
