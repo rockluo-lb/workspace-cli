@@ -121,7 +121,7 @@ Run `vibe dashboard --allow-approvals` in an interactive terminal. In **人工�
 
 The server rechecks the session, run, plan revision, decision digest and worker state under a lock shared with the CLI. A stale request returns HTTP 409 and refreshes the task. A repeated request ID with the same payload cannot create another decision. The server records the local OS user and reason. Human confirmation leaves the existing review gates in place.
 
-Change requests are available before any step is committed, when the workflow can regenerate a plan. The request remains unresolved until the lead submits a changed plan with `vibe plan KEY --from <file>`. Review the new decision digest and run `vibe review KEY` again.
+Change requests are available before any step is committed, when the workflow can regenerate a plan. The request remains unresolved until the lead submits a changed plan with `vibe plan KEY --from <file>`. Review the new decision digest. If a pending decision deferred diagnostics, run `vibe review KEY` after confirmation.
 
 Preview retained Markdown, text, PNG, JPEG and WebP files up to 8 MiB under the task's `reports/`, `screenshots/` and `evidence/` directories. Accepted attempts can also provide reports and images. External evidence references are displayed as text. The local PR draft and optional human review suggestions appear at delivery.
 
@@ -208,19 +208,20 @@ Keep a project skill in one entry with all its applicable roles. If a file is se
 New portable tasks explicitly import retrieved Jira input:
 
 ```bash
-vibe start PROJ-123 --issue /absolute/issue.json --lead-session <main-session-id>
-vibe context PROJ-123
+vibe start PROJ-123 --issue /absolute/issue.json --lead-session "$LEAD_ID"
 vibe plan PROJ-123 --from /absolute/plan.json
-vibe review PROJ-123
-vibe brief PROJ-123 --role coding --step 1
-# Create a clean-context worker that waits for its brief; then register it and send the brief:
-vibe dispatch PROJ-123 --attempt <attemptId> --session <worker-id>
-# Worker implements, runs vibe code and vibe handoff, then returns a result:
+# After approval, create a waiting worker in the host.
+vibe dispatch PROJ-123 --role coding --step 1 --session "$WORKER_ID"
+# Send the registered brief to the worker. After editing, the worker runs
+vibe code PROJ-123 --step 1 --handoff "Describe the change and remaining work"
+# Lead accepts the worker's result and commits the checked step.
 vibe result PROJ-123 --from /absolute/result.json
 vibe commit PROJ-123 --step 1
 # After all steps: dispatch/accept branch-review, then dispatch/accept verify.
 vibe pr PROJ-123
 ```
+
+Portable starts collect context and print acceptance IDs. Plans run local diagnostics unless a human decision is pending. Follow the next action printed after each result and commit. Use `vibe resume KEY` after interruptions. For an existing host script, the [command reference](definitions/skills/vibe/references/command-reference.md#portable-shortcuts) lists the separate commands and opt-outs.
 
 The import format is validated by `src/core/portable/issue-import.ts`:
 
@@ -265,21 +266,20 @@ vibe start PROJ-123 --strict --issue /absolute/issue.json \
   --lead-session <main-session-id> --host-enforced --host-public-key /absolute/host-public.pem \
   --skill /absolute/migration/SKILL.md \
   --verify-skill /absolute/browser-verification/SKILL.md
-vibe context PROJ-123
 vibe plan PROJ-123 --from /absolute/plan.json
-vibe review PROJ-123
-vibe brief PROJ-123 --role plan-review
+# Resolve any human decisions and wait for the independent reviewer session.
+vibe dispatch PROJ-123 --role plan-review --session "$REVIEWER_ID"
 ```
 
 `--skill` is optional and repeatable. Use it for files shared by the whole task. Use the optional, repeatable `--verify-skill` for BrowserSkill or other project instructions that only the verify worker needs. `vibe review` runs local plan checks. Coding is gated on the independent `plan-review` worker result.
 
-Register the reviewer with `vibe dispatch` as usual. Once the host signs the exact bytes of the worker's result JSON, import it with `vibe result PROJ-123 --from /absolute/result.json --signature /absolute/result.sig`. Reuse that reviewer session for later plan reviews and all rounds of `branch-review`. Register separate workers for coding and verification. If the reviewer is gone, stop it before recording a replacement with `vibe reviewer-replace PROJ-123 --session <new-reviewer-id> --reason "<reason>" --stopped`.
+Send the registered brief to the waiting reviewer. Once the host signs the exact bytes of the worker's result JSON, import it with `vibe result PROJ-123 --from /absolute/result.json --signature /absolute/result.sig`. Reuse that reviewer session for later plan reviews and all rounds of `branch-review`. Register separate workers for coding and verification. If the reviewer is gone, stop it before recording a replacement with `vibe reviewer-replace PROJ-123 --session <new-reviewer-id> --reason "<reason>" --stopped`.
 
 All repository changes, including design-gap TODOs, go through coding dispatch. Use `vibe fix` to queue a follow-up within scope and `vibe extend` for a scope change. In strict mode, both reopen plan review for the new revision. The task directory retains versioned plans, review results, deviations, and checks. See the [strict mode contract](definitions/teams/delivery/roles.contract.md#strict-mode) for artifact paths, result fields, and host requirements.
 
 #### Acceptance trace for new strict runs
 
-Run `vibe context KEY` to get stable acceptance IDs for the imported Jira criteria. In the plan JSON, set `acceptanceIds` on the steps that own each criterion. A criterion may span multiple steps. Foundation steps may have no IDs. For a repair, use `vibe fix KEY --acceptance <id>` alongside the step's message and file scope.
+Read the context printed by `vibe start` or refresh it with `vibe context KEY` to get stable acceptance IDs for the imported Jira criteria. In the plan JSON, set `acceptanceIds` on the steps that own each criterion. A criterion may span multiple steps. Foundation steps may have no IDs. For a repair, use `vibe fix KEY --acceptance <id>` alongside the step's message and file scope.
 
 The reviewer records criterion coverage and the verify worker records the final result and evidence for each criterion. A passing result needs evidence for every criterion. Branch findings also record the trigger, impact, and evidence. The task directory retains each round's trace and the PR draft includes the current verification summary. See the [acceptance and evidence contract](definitions/teams/delivery/roles.contract.md#acceptance-and-evidence).
 
@@ -343,7 +343,7 @@ Supported flags are uiChange, sharedComponent, apiContractChange, crossRepositor
 
 ## Retrospectives and corrections
 
-Run `vibe retro KEY` on any planned task, including blocked work. It writes a local `reports/retro.md` with step counts, verification failures, recorded portable reviews and blockers. Once verified, `vibe learn KEY` saves decisions, handoffs and review findings as workspace-scoped candidates. Existing global lessons remain global.
+Run `vibe retro KEY` on any planned task, including blocked work. It writes a local `reports/retro.md` with step counts, verification failures, recorded portable reviews and blockers. After delivery checks pass, `vibe learn KEY` refreshes this report and saves decisions, authored handoffs and review findings as workspace-scoped candidates. Use `--no-retro` to preserve the existing report. Existing global lessons remain global.
 
 Retro compares current findings with learned findings from the same workspace. A matching problem on two distinct Jira keys produces a correction proposal with sources. Matching ignores case and whitespace. Multiple rounds on one ticket count once for recurrence. Rejected findings stay excluded. Only approved lessons enter briefs. Retro never approves lessons or edits the repository.
 

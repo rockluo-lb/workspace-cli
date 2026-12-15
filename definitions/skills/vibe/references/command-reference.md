@@ -2,6 +2,19 @@
 
 Open only the command you need. Run `vibe <command> --help` for current options. The [Delivery team contract](../../../teams/delivery/roles.contract.md) describes portable dispatch, signed results, acceptance tracing, and strict mode restrictions. The examples below identify behavior exclusive to older modes where relevant.
 
+## Portable shortcuts
+
+| Operation | Default behavior | Separate commands |
+| --- | --- | --- |
+| `start KEY --issue FILE --lead-session ID` | Build context and print acceptance IDs | Use `--no-context` then `vibe context KEY`. If context fails after startup, retry only the context command. |
+| `plan KEY --from FILE` | Run a local diagnostic unless a decision is pending. Strict tasks still require independent plan review. | Use `--no-review` then `vibe review KEY`. Resolve pending decisions before running deferred checks. |
+| `dispatch KEY --role ROLE --session ID` | Generate a brief and register a waiting worker. Specify `--step N` for coding only. Repeat `--note` for additional instructions. | Preview with `vibe brief`, then register with `vibe dispatch KEY --attempt ID --session WORKER_ID`. |
+| `code KEY --step N` | After passing checks, record a file and check summary. Supply `--handoff "text"` for an authored note. Failed checks and dry runs write no handoff. | Use `--manual-handoff` then `vibe handoff KEY --step N --text "text"`. |
+| `result` and `commit` | Return guidance after successful writes. A commit always requires an explicit command. | Recover with `vibe resume KEY`. Do not replay an accepted result. |
+| `learn KEY` | Refresh the local retrospective after delivery checks. Only authored notes are eligible for learning. | Use `--no-retro` to skip this refresh. Run `vibe retro KEY` independently for blocked work. |
+
+The host must create or resume the assigned waiting session first. Send the brief only after registration succeeds. See the [dispatch protocol](../../../teams/delivery/roles.contract.md#dispatch-and-return) for handoff fields and failure recovery.
+
 ### `vibe skill`
 
 Print this prerequisite guide. Coding and branch review sub-agents read their brief instead.
@@ -122,13 +135,13 @@ Portable tasks require an agent-authored file with `--from`. In legacy mode, the
 
 Replacing the plan fails with `STEP_ALREADY_COMMITTED` once any step is committed. Add later work with `vibe fix` or `vibe extend`. In strict runs with acceptance tracing, use `vibe plan KEY --amend --from /absolute/changes.json` to append requirement or shared-interface records.
 
-**After this:** Run `vibe review <JIRA_KEY>` to evaluate the plan. In strict mode, dispatch the independent plan reviewer and accept its signed result before coding.
+Use `vibe review <JIRA_KEY>` for deferred or legacy checks. In strict mode, dispatch the independent plan reviewer and accept its signed result before coding.
 
 ---
 
 ### `vibe review <JIRA_KEY>`
 
-**Purpose:** Evaluate the plan and score its uncertainty. In strict mode this command is diagnostic. Use `vibe brief KEY --role plan-review`, dispatch the reviewer, and accept its signed result to approve the plan. The transitions and iteration cap below apply to the heuristic gate in other modes.
+**Purpose:** Evaluate the plan and score its uncertainty. In strict mode this command is diagnostic. Use `vibe dispatch KEY --role plan-review --session REVIEWER_ID` and accept the independent reviewer’s signed result to approve the plan. The transitions and iteration cap below apply to the heuristic gate in other modes.
 
 **What it does:**
 
@@ -151,7 +164,7 @@ vibe review PROJ-123
 - Read the `openQuestions` in the returned result / `review.md`
 - Skip questions the user already answered earlier in the conversation: add them to `decisions` instead of asking again
 - **Ask the user** to resolve the remaining divergence and uncertainty
-- Rerun `vibe plan <JIRA_KEY> --from <file>` with the answers in `decisions`, then `vibe review <JIRA_KEY>` again
+- Rerun `vibe plan <JIRA_KEY> --from <file>` with the answers in `decisions`. Run `vibe review <JIRA_KEY>` separately for legacy or deferred checks
 
 **After this (when approved):** For each step, starting from step 1, the lead dispatches a coding sub-agent (`vibe code`), then runs `vibe commit`. After the last step, one branch review sub-agent reviews the whole branch.
 
@@ -196,7 +209,7 @@ The file is outside the repository. Do not `git add` it.
 
 ### `vibe learn <JIRA_KEY>`
 
-**Purpose:** Run by the lead only after `vibe verify` has passed (`pr_ready`). Suggests lessons from plan decisions, review findings and handoff notes, not committed-file lists, and stores them in `~/.vibe/lessons.json` with status `pending`. This file is shared by every repo, not kept inside one workspace directory.
+Lead runs this after all steps are committed and verified. Portable tasks require valid branch review and verification receipts with no active worker. Suggestions from decisions, findings and authored handoffs stay pending in the configured local memory store.
 
 Fails with `TASK_NOT_VERIFIED` before that. A repeated run merges evidence into an existing lesson instead of adding a duplicate. A rejected lesson stays rejected.
 

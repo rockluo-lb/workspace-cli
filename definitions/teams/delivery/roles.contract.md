@@ -116,15 +116,14 @@ If any capability is missing, stop and report it; do not emulate independent rol
 
 ## Dispatch and return
 
-For each coding step, then branch review, then verify:
+For each assigned role, including strict plan review, use the following sequence.
 
-1. Lead runs `vibe brief KEY --role ROLE [--step N]` and keeps the `attemptId`, `briefHash`, `jsonPath` and Markdown `reportPath`. The brief's own `reportPath` is the worker's report destination.
-2. Lead creates a worker with clean context. Its first instruction is to **wait for the brief before reading task files, running commands or editing**. This handshake gives lead the worker ID without allowing task work before registration.
-3. Lead runs `vibe dispatch KEY --attempt ID --session WORKER_ID`. This reserves the active role. If registration fails, stop the waiting worker and send it nothing.
-4. Lead sends the worker the brief JSON path, hash and report destination, plus the instruction to read the role contract snapshot referenced in `contextSources`.
-5. Lead waits. The worker follows its brief, writes its Markdown report and returns JSON matching `role-result-schema.ts`. Coding runs `vibe code` and `vibe handoff`; verify runs `vibe verify`.
-6. Lead saves the returned JSON outside the business worktree and runs `vibe result KEY --from /absolute/result.json`. The CLI validates the schema, identity, artifact existence, input hash and current code snapshot. Only a passing accepted result authorizes the next phase.
-7. Lead follows the result: ask unresolved questions, append a step, dispatch the next role, or commit a checked coding step with `vibe commit`. Any repair invalidates the previous branch review and verification for the old diff; the next review covers only the new changes.
+1. Lead creates a clean-context worker or resumes the assigned session. Tell it to **wait for registration before reading task files, running commands or editing**.
+2. Run `vibe dispatch KEY --role ROLE --session WORKER_ID`. Add `--step N` only for coding. To preview first, run `vibe brief KEY --role ROLE [--step N]` and register that exact brief with `vibe dispatch KEY --attempt ID --session WORKER_ID`. On registration failure, send nothing and stop the waiting worker.
+3. Keep the attempt ID. Send the worker the returned `jsonPath`, `briefHash` and `resultReportPath` (the JSON brief's own `reportPath`). The dispatch output's `reportPath` points to the Markdown brief.
+4. Workers read the retained team contract, their assigned role card and required sources. Reuse unchanged sources by hash. The workflow overview is available on demand to workers in new runs. Coding runs `vibe code KEY --step N --handoff "<change and remaining work>"` and returns its handoff path. Verify runs `vibe verify KEY`. Each worker writes its report and returns JSON matching `role-result-schema.ts`.
+5. Lead saves the exact JSON outside the business worktree and runs `vibe result KEY --from /absolute/result.json`. Strict mode requires `--signature /absolute/result.sig`. The CLI checks identity, schema, artifacts, hashes and the current snapshot. Only an accepted pass authorizes progression.
+6. Follow the returned action. Resolve questions and repair findings before retrying. Commit checked steps explicitly with `vibe commit KEY --step N`. Repairs invalidate earlier branch and verification results.
 
 When a task is interrupted, `vibe resume KEY` names the active worker or the next missing gate.
 
@@ -213,7 +212,7 @@ Import the signed result with `vibe result KEY --from /absolute/result.json --si
 
 New strict runs track criterion ownership and verification. Older strict runs and ordinary portable runs use their recorded contracts without the new evidence requirements.
 
-1. Run `vibe context KEY` to see the stable IDs alongside the imported Jira criterion text. IDs derive from the text and survive reordering. Exact duplicate criteria share one ID.
+1. Read the context printed by `vibe start` or refresh it with `vibe context KEY` to see the stable IDs alongside the imported Jira criterion text. IDs derive from the text and survive reordering. Exact duplicate criteria share one ID.
 2. Add `acceptanceIds: ["AC-…"]` to the responsible steps in the plan JSON. The plan must cover every ID. Several steps may own one criterion, and a step may have no acceptance IDs. Use the repeatable `--acceptance <id>` option on `vibe fix` or `vibe extend` to add ownership to a repair.
 3. Use the brief's `acceptanceTrace` as the current mapping. Coding sees the criteria assigned to its step. Plan review, branch review and verify each report the whole task's criteria.
 
