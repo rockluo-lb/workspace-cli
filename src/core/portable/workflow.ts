@@ -14,6 +14,7 @@ import type {
 	CommandResult,
 	ExecutionPlan,
 	ProgressState,
+	ResumeResult,
 	WorkflowOrchestratorDeps,
 } from '../shared/types.js';
 import { assertValidJiraKey } from '../shared/validation.js';
@@ -597,19 +598,25 @@ export class PortableWorkflow {
 		return this.checkedReceipt(key, role, step, true);
 	}
 
-	/** Include failures for read-only inspection, retaining the same freshness checks. */
-	async currentOutcome(key: string, role: 'branch-review' | 'verify') {
-		return this.checkedReceipt(key, role, undefined, false);
+	/** Share a single read snapshot, while allowing either role to have stale evidence. */
+	async currentOutcomes(key: string) {
+		const context = await this.context(key);
+		const receipts = await this.receipts(key);
+		const inspect = (role: 'branch-review' | 'verify') =>
+			this.checkedReceipt(key, role, undefined, false, context, receipts).catch(() => undefined);
+		return { 'branch-review': await inspect('branch-review'), 'verify': await inspect('verify') };
 	}
 
 	private async checkedReceipt(
 		key: string,
 		role: 'coding' | 'branch-review' | 'verify',
 		step: number | undefined,
-		passing: boolean
+		passing: boolean,
+		context?: { current: Snapshot; progress: ProgressState; plan: ExecutionPlan },
+		history?: Receipt[]
 	) {
-		const { current, progress, plan } = await this.context(key);
-		const receipts = await this.receipts(key);
+		const { current, progress, plan } = context ?? (await this.context(key));
+		const receipts = history ?? (await this.receipts(key));
 		if (progress.portable!.strict && role !== 'coding')
 			await this.requirePlanPass(key, progress, plan, current, { receipts });
 		const latest = receipts.find(
@@ -694,53 +701,65 @@ export class PortableWorkflow {
 		await fs.remove(path.join(this.taskDir(key), 'active-dispatch.json'));
 		return { cancelled: active.attemptId };
 	}
-	async nextAction(key: string) {
+	async nextAction(key: string): Promise<Pick<ResumeResult, 'nextAction' | 'actionKind'>> {
 		const saved = await this.deps.taskStore.loadProgress(key);
 		if (saved?.portable?.strict) {
 			const intent = await readCommitIntent(this.commitIntentPath(key, saved));
-			if (intent) return `vibe commit ${key} --step ${intent.step}`;
+			if (intent) return { actionKind: 'commit', nextAction: `vibe commit ${key} --step ${intent.step}` };
 		}
 		const active = await this.active(key);
 		if (active) {
-			const strict = (await this.deps.taskStore.loadProgress(key))?.portable?.strict;
+			const strict = saved?.portable?.strict;
 			const signature = strict ? ' --signature <result.sig>' : '';
-			return `Wait for ${active.sessionId}, then vibe result ${key} --from <result.json>${signature}; if unavailable, stop it and run vibe dispatch-cancel ${key} --stopped`;
+			return {
+				actionKind: 'wait',
+				nextAction: `Wait for ${active.sessionId}, then vibe result ${key} --from <result.json>${signature}; if unavailable, stop it and run vibe dispatch-cancel ${key} --stopped`,
+			};
 		}
-		const { progress, plan, current } = await this.context(key);
+		const context = await this.context(key);
+		const { progress, plan, current } = context;
+		let history: Receipt[] | undefined;
+		const receipts = async () => (history ??= await this.receipts(key));
 		if (progress.portable!.strict && current.clean) {
 			try {
-				await this.requirePlanPass(key, progress, plan, current);
+				await this.requirePlanPass(key, progress, plan, current, { receipts: await receipts() });
 			} catch (error) {
 				if (!(error instanceof AppError) || error.code !== 'PLAN_NOT_APPROVED') throw error;
-				return `vibe brief ${key} --role plan-review`;
+				return { actionKind: 'plan-review', nextAction: `vibe brief ${key} --role plan-review` };
 			}
 		}
 		const open = plan.steps.filter((step) => step.status !== 'committed');
 		const step = open.find((item) => item.id === progress.currentStep) ?? open[0];
 		if (!current.clean && step && step.status !== 'pending' && step.status !== 'failed') {
 			try {
-				await this.requirePass(key, 'coding', step.id);
-				return `vibe commit ${key} --step ${step.id}`;
+				await this.checkedReceipt(key, 'coding', step.id, true, context, await receipts());
+				return { actionKind: 'commit', nextAction: `vibe commit ${key} --step ${step.id}` };
 			} catch (error) {
 				if (!(error instanceof AppError) || error.code !== 'STEP_NOT_CHECKED') throw error;
 			}
 		}
 		if (!current.clean)
-			return `Preserve unfinished changes, restore a clean worktree without discarding edits, then run vibe resume ${key}`;
+			return {
+				actionKind: 'recover',
+				nextAction: `Preserve unfinished changes, restore a clean worktree without discarding edits, then run vibe resume ${key}`,
+			};
 		if (step) {
-			if (!canStartCoding(progress, plan, step.id)) return `Inspect the current plan and run vibe review ${key}`;
-			return `vibe brief ${key} --role coding --step ${step.id}`;
+			if (!canStartCoding(progress, plan, step.id))
+				return { actionKind: 'review', nextAction: `Inspect the current plan and run vibe review ${key}` };
+			return { actionKind: 'coding', nextAction: `vibe brief ${key} --role coding --step ${step.id}` };
 		}
 		try {
-			await this.requirePass(key, 'branch-review');
+			await this.checkedReceipt(key, 'branch-review', undefined, true, context, await receipts());
 		} catch {
-			return `vibe brief ${key} --role branch-review`;
+			return { actionKind: 'branch-review', nextAction: `vibe brief ${key} --role branch-review` };
 		}
 		try {
-			await this.requirePass(key, 'verify');
+			await this.checkedReceipt(key, 'verify', undefined, true, context, await receipts());
 		} catch {
-			return `vibe brief ${key} --role verify`;
+			return { actionKind: 'verify', nextAction: `vibe brief ${key} --role verify` };
 		}
-		return progress.status === 'pr_ready' ? `vibe pr ${key}` : `vibe brief ${key} --role verify`;
+		return progress.status === 'pr_ready'
+			? { actionKind: 'pr', nextAction: `vibe pr ${key}` }
+			: { actionKind: 'verify', nextAction: `vibe brief ${key} --role verify` };
 	}
 }

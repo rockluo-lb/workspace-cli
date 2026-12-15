@@ -61,8 +61,9 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		)
 			throw Error('Inconsistent identity');
 		const revision = hash(JSON.stringify([inventoryRevision, p, plan, issue]));
-		const runId = p.portable?.runId ?? null;
-		if (p.portable && (typeof runId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(runId))) throw Error('Invalid run');
+		const runId = p.portable?.runId ?? p.runId ?? null;
+		if ((p.portable || runId !== null) && (typeof runId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(runId)))
+			throw Error('Invalid run');
 		const mode = !p.portable ? 'legacy' : p.portable.strict ? 'strict' : 'portable';
 		const timeline: Task['timeline'] = (p.statusHistory ?? []).map((h) => ({
 			at: h.at,
@@ -73,20 +74,23 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			timeline.push({ at: change.at, label: '要求调整 · ' + change.stage });
 			if (change.revisedAt) timeline.push({ at: change.revisedAt, label: '已修订方案 · ' + change.stage });
 		}
-		const { attempts, role } = await attemptsFor(dir, files, key, runId, timeline);
+		const { attempts, role } = await attemptsFor(dir, files, key, p.portable?.runId ?? null, timeline);
 		const pending = pendingDecision(p, plan);
 		const steps = plan?.steps ?? [];
 		const committed = steps.filter((s) => s.status === 'committed').length;
 		const warnings: string[] = [];
 		if (!runId) warnings.push('Legacy 任务没有运行 ID，仅显示已记录的信息。');
-		const current = async (kind: 'verify' | 'branch-review') => {
+		// Open steps invalidate delivery receipts even before a worker changes Git.
+		const outcomes =
+			p.portable &&
+			committed === steps.length &&
+			attempts.some((a) => a.acceptedAt && (a.role === 'branch-review' || a.role === 'verify'))
+				? await portable.currentOutcomes(key).catch(() => undefined)
+				: undefined;
+		const current = (kind: 'verify' | 'branch-review') => {
 			const latest = attempts.find((a) => a.role === kind && a.acceptedAt);
 			if (!latest) return;
-			// A new open step invalidates delivery receipts even before a worker changes Git.
-			const result =
-				committed === steps.length
-					? await portable.currentOutcome(key, kind).catch(() => undefined)
-					: undefined;
+			const result = outcomes?.[kind];
 			for (const item of attempts)
 				if (item.role === kind && item.acceptedAt) item.current = item.id === result?.attemptId;
 			if (!result || result.role !== kind || !attempts.some((a) => a.current && a.role === kind)) {
@@ -95,8 +99,8 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			}
 			return result;
 		};
-		const review = await current('branch-review');
-		const verification = await current('verify');
+		const review = current('branch-review');
+		const verification = current('verify');
 		const trace = !!(p.portable?.strict?.acceptanceTraceVersion || plan?.spec?.verificationMethods);
 		const dispatched = !!role || files.has('active-dispatch.json');
 		const feedback = (p.acceptanceFeedback ?? []).filter((f) => f.runId === runId);
@@ -209,21 +213,19 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 				}
 			}
 		}
-		let nextAction =
+		const guidance =
 			displayStatus === 'Ready'
-				? 'vibe pr ' + key
-				: await orchestrator.resumeTask(key).then(
-						(r) => r.nextAction,
-						() => undefined
-					);
+				? { actionKind: 'pr', nextAction: 'vibe pr ' + key }
+				: await orchestrator.resumeTask(key).catch(() => undefined);
+		let nextAction = guidance?.nextAction;
 		if (!nextAction || (p.status === 'failed' && !p.portable)) nextAction = 'vibe resume ' + key;
 		if (role && p.status !== 'aborted' && !pending)
 			nextAction = '等待 ' + role + ' 回执，使用 vibe resume ' + key + ' 查看派发详情。';
 		if (displayStatus === 'Developing' && p.portable && !role && committed === steps.length) {
-			if (nextAction === 'vibe brief ' + key + ' --role branch-review') displayStatus = 'Reviewing';
-			else if (nextAction === 'vibe brief ' + key + ' --role verify') displayStatus = 'Verifying';
+			if (guidance?.actionKind === 'branch-review') displayStatus = 'Reviewing';
+			else if (guidance?.actionKind === 'verify') displayStatus = 'Verifying';
 		}
-		if (displayStatus === 'Blocked' && nextAction.startsWith('vibe pr ')) nextAction = 'vibe resume ' + key;
+		if (displayStatus === 'Blocked' && guidance?.actionKind === 'pr') nextAction = 'vibe resume ' + key;
 		const artifacts: Task['artifacts'] = [];
 		const available = new Map<string, string>();
 		for (const [name, identity] of files) {
@@ -386,7 +388,8 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			await directory(dir);
 			const file = path.join(dir, 'progress.json');
 			if ((await realpath(file)) !== file) return null;
-			const value = JSON.parse(await readFile(file, 'utf8')).portable?.runId;
+			const progress = JSON.parse(await readFile(file, 'utf8'));
+			const value = progress.portable?.runId ?? progress.runId;
 			return typeof value === 'string' && /^[\w-]+$/.test(value) ? value : null;
 		} catch {
 			return null;
