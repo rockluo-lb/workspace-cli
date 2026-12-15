@@ -15,6 +15,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 			collect,
 			[] as string[]
 		)
+		.option('--no-context', 'Defer automatic context collection for an imported issue')
 		.option('--issue <path>', 'Start a portable task from a retrieved Jira snapshot')
 		.option(
 			'--base <branch>',
@@ -60,6 +61,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					source?: string;
 					confirmTarget?: boolean;
 					issue?: string;
+					context: boolean;
 					leadSession?: string;
 					strict?: boolean;
 					hostEnforced?: boolean;
@@ -93,6 +95,14 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 						? 'created on this first start; every later start reuses it'
 						: `already present; kept its ${app.stateBase.existingWorkspaces.length} workspace director(ies) untouched`,
 				});
+				if (options.issue && options.context) {
+					try {
+						printValue('Build Context', await app.orchestrator.buildContext(jiraKey));
+					} catch (error) {
+						console.error(`Task already started. Retry with vibe context ${jiraKey} without restarting.`);
+						throw error;
+					}
+				}
 			}
 		);
 }
