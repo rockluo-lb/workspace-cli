@@ -9,7 +9,7 @@ import { normalized, unsafeInput } from './policy.js';
 import { openLibrary, transaction, type Db } from './sqlite.js';
 import { audit } from './store.js';
 
-type Context = { user: Db; project: Db; actor: string; projectId: string };
+type Context = { indexed: boolean; user: Db; project: Db; actor: string; projectId: string };
 type Input = z.infer<typeof proposal>;
 const hash = (...args: unknown[]) => digest(JSON.stringify(args));
 const stale = () => Error('Memory decision expired or outside this directory. Refresh preferences.');
@@ -25,9 +25,9 @@ async function libraries<T>(root: string, fn: (ctx: Context) => T) {
 		throw Error('Enable the local memory library first.');
 	const { db: user } = await openLibrary(identity, 'user');
 	try {
-		const { db: project } = await openLibrary(identity, 'project');
+		const { db: project, indexed } = await openLibrary(identity, 'project');
 		try {
-			return fn({ project, user, actor: identity.store.userId, projectId: identity.projectId });
+			return fn({ project, indexed, user, actor: identity.store.userId, projectId: identity.projectId });
 		} finally {
 			project.close();
 		}
@@ -122,6 +122,23 @@ function snapshot(ctx: Context): Preferences {
 }
 export function preferences(root: string) {
 	return locked(root, () => libraries(root, snapshot));
+}
+// Re-read the binding under the same lock as review and rollback. Never return an open library.
+export function withRecallSources<T>(
+	root: string,
+	task: string | undefined,
+	run: string | undefined,
+	select: (ctx: Context, view: Preferences, once: Row[]) => T
+) {
+	return locked(root, () =>
+		libraries(root, (ctx) => {
+			const view = snapshot(ctx);
+			const choices = view.decisions.filter((d) => task && d.task === task && d.choice === 'once');
+			const rows = choices.length ? entries(ctx.project, 'proposal') : [];
+			const once = choices.flatMap((d) => rows.filter((row) => row.id === d.id && row.run === run));
+			return select(ctx, view, once);
+		})
+	);
 }
 function append(db: Db, actor: string, kind: 'proposal' | 'preference', row: Row) {
 	const { id, topic, role, value, version, time, archived, task, host, run } = row;

@@ -3,6 +3,7 @@ import type { LessonRecord } from '../shared/types.js';
 import { digest } from './identity.js';
 import { lessonId } from './lessons.js';
 import type { Db } from './sqlite.js';
+import { terms } from './terms.js';
 
 export const lessonSchema = z.object({
 	id: z.string().min(1),
@@ -96,7 +97,12 @@ export function persist(lib: Library, actor: string, lesson: LessonRecord, sourc
 		if (saved.changes) audit(db, actor, 'evidence', id, null, key);
 	}
 	if (indexed && !found && status === 'approved')
-		db.prepare('INSERT INTO memory_fts(title,text,symbols,terms) VALUES(?,?,?,?)').run(id, text, '', kind);
+		db.prepare('INSERT INTO memory_fts(title,text,symbols,terms) VALUES(?,?,?,?)').run(
+			id,
+			text,
+			'',
+			terms(text).join(' ')
+		);
 	return !found;
 }
 
@@ -116,7 +122,7 @@ export function review(lib: Library, actor: string, id: string, status: 'approve
 				id,
 				lesson.text,
 				'',
-				lesson.kind
+				terms(lesson.text).join(' ')
 			);
 	}
 	audit(db, actor, status, id, digest(lesson.status), digest(status));

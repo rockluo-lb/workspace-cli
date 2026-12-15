@@ -2,9 +2,12 @@ import type { Command } from 'commander';
 import { learningAction } from '../../contracts/learning.js';
 import { operationSchema } from '../../contracts/palace.js';
 import { choices } from '../../contracts/preferences.js';
+import { roleSchema } from '../../core/contracts/brief-schema.js';
 import { learning, listLessons, reviseLearning, setLessonStatus } from '../../core/memory/backend.js';
 import { managePalace, palaceStatus } from '../../core/memory/palace.js';
 import { preferences, propose, resolveProposal, undoPreference } from '../../core/memory/preferences.js';
+import { recall } from '../../core/memory/retrieval.js';
+import { profileSchema } from '../../core/routing/profile.js';
 import { printValue } from '../runtime.js';
 
 export function registerMemoryCommand(program: Command): void {
@@ -15,6 +18,23 @@ export function registerMemoryCommand(program: Command): void {
 	const output = async (result: Promise<unknown>) => {
 		console.log(JSON.stringify(await result, null, 2));
 	};
+	memory
+		.command('recall')
+		.description('Explain a local role-specific memory selection')
+		.requiredOption('--role <role>', roleSchema.options.join(', '))
+		.requiredOption('--query <text>')
+		.option('--files <paths...>')
+		.option('--profile <profile>', 'quick, standard or complex', 'standard')
+		.action(async ({ role, query, files, profile }) => {
+			const result = await recall(process.cwd(), {
+				role: roleSchema.parse(role),
+				query,
+				files: files ?? [],
+				profile: profileSchema.parse(profile),
+			});
+			if (!result) throw Error('Enable this local library before previewing retrieval.');
+			await output(Promise.resolve(result));
+		});
 	memory
 		.command('learning')
 		.description('Inspect independent findings, verified fixes and review history')
