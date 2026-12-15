@@ -48,10 +48,10 @@ export async function snapshotDefinitions(
 		);
 	}
 
-	const pinned = {
+	const pinned: PortableDefinitions = {
 		...(classification && { classification }),
 		manifests: [...(await Promise.all(manifests.map(archive))), ...(project.manifest ? [project.manifest] : [])],
-		documents: await Promise.all([workflowDocument, teamContract].map(archive)),
+		documents: [{ ...(await archive(workflowDocument)), requiredFor: ['lead'] }, await archive(teamContract)],
 		skills: [
 			...packaged,
 			...(await external(

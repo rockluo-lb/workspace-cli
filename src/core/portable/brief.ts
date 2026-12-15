@@ -6,7 +6,13 @@ import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
 import { latestHandoffByStep } from '../memory/lessons.js';
 import { activeRequirements, renderPlanTrace } from '../planning/plan-trace.js';
 import { loadProjectRules } from '../repo/project-rules.js';
-import type { BriefOptions, ExecutionPlan, JiraIssueContext, ProgressState } from '../shared/types.js';
+import type {
+	BriefOptions,
+	ExecutionPlan,
+	JiraIssueContext,
+	PortableDefinitions,
+	ProgressState,
+} from '../shared/types.js';
 import { acceptanceMapping, renderAcceptanceMapping } from './acceptance.js';
 import { hash, sharedSource, type Snapshot } from './artifacts.js';
 
@@ -40,16 +46,17 @@ export async function assembleBrief(input: {
 	}
 	const rules: RoleBrief['rules'] = [];
 	if (portable.definitions || portable.strict?.skills) {
-		const pinned = portable.definitions
+		const pinned: PortableDefinitions['documents'] = portable.definitions
 			? [
 					...portable.definitions.documents,
 					...portable.definitions.skills.filter((skill) => skill.roles.includes(options.role)),
 				]
 			: (portable.strict?.skills ?? []);
-		for (const { reference, snapshotPath, contentHash } of pinned) {
+		for (const { reference, snapshotPath, contentHash, requiredFor } of pinned) {
+			const required = requiredFor?.includes(options.role) ?? true;
 			const id = `source-${sources.length + 1}`;
 			sources.push({ id, kind: 'rule', reference, snapshotPath, contentHash });
-			rules.push({ sourceId: id, required: true });
+			rules.push({ sourceId: id, required });
 		}
 		for (const skill of portable.definitions?.skills ?? []) {
 			if (!skill.roles.includes(options.role)) continue;
@@ -187,7 +194,7 @@ export function renderPortableBrief(brief: RoleBrief): string {
 	const reusableRules =
 		brief.strict || brief.contextSources.some((source) => source.reference.startsWith('definitions/'));
 	const sourceInstructions = reusableRules
-		? 'Read the required rule and skill snapshots the first time their content hashes appear. Reuse unchanged snapshots in later rounds.'
+		? 'Read required sources once per content hash. Apply the shared contract and your assigned role card. Open optional sources only when relevant.'
 		: 'Read the role contract snapshot in contextSources first.';
 	const reviewInstructions = brief.strict?.previousReviewPath
 		? ' Read the prior review receipt and explicitly close or carry forward its findings.'

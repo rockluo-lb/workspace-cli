@@ -380,7 +380,8 @@ interface PinnedSource {
 export interface PortableDefinitions {
 	classification?: Classification;
 	manifests: PinnedSource[];
-	documents: PinnedSource[];
+	/** Older snapshots require both documents for every role. */
+	documents: Array<PinnedSource & { requiredFor?: BriefRole[] }>;
 	skills: Array<
 		PinnedSource & {
 			id?: string;
