@@ -53,6 +53,9 @@ export function renderHandoff(entries: Array<{ stepId: number; text: string }>):
 	return entries.map((entry) => `### Step ${entry.stepId}\n\n${entry.text.slice(0, 400)}`).join('\n\n');
 }
 
+// Operational summaries are useful to the next worker but are not reusable lessons.
+export const automaticHandoff = '[step checks]';
+
 export function candidatesFromTask(
 	jiraKey: string,
 	plan: ExecutionPlan,
@@ -65,12 +68,14 @@ export function candidatesFromTask(
 		source: `${jiraKey} plan.decisions`,
 		scope: workspaceId,
 	}));
-	const notes = latestHandoffByStep(handoffLog).map((entry) => ({
-		kind: 'review' as const,
-		text: entry.text,
-		source: `${jiraKey} logs/handoff.md step ${entry.stepId}`,
-		scope: workspaceId,
-	}));
+	const notes = latestHandoffByStep(handoffLog)
+		.filter((entry) => !entry.text.startsWith(automaticHandoff))
+		.map((entry) => ({
+			kind: 'review' as const,
+			text: entry.text,
+			source: `${jiraKey} logs/handoff.md step ${entry.stepId}`,
+			scope: workspaceId,
+		}));
 	return [...decisions, ...notes];
 }
 

@@ -35,13 +35,14 @@ export async function executeStep(
 	if (progress.portable && !options?.dryRun) await services.portable.requireActive(jiraKey, 'coding', stepId);
 	const beforeCheck =
 		!progress.portable && !options?.dryRun ? await snapshot(services.deps.rootDir, progress, plan) : undefined;
+	const changedFiles = options?.dryRun ? [] : await services.deps.gitService.getDiffFiles();
 	const result = await services.deps.executor.execute({
 		jiraKey,
 		step,
 		repoContext,
 		dryRun: options?.dryRun,
 		maxFiles: services.deps.config.planning.maxFilesPerStep,
-		changedFiles: options?.dryRun ? [] : await services.deps.gitService.getDiffFiles(),
+		changedFiles,
 	});
 
 	if (progress.portable && !options?.dryRun)
@@ -78,6 +79,7 @@ export async function executeStep(
 		return result;
 	}
 
+	result.changedFiles = changedFiles;
 	const nextStatus = nextStatusForExecution(result);
 	assertStepTransition(step.status, nextStatus);
 	step.status = nextStatus;

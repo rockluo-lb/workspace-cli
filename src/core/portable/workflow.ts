@@ -466,7 +466,7 @@ export class PortableWorkflow {
 				});
 			}
 			if (result.role === 'coding' && result.handoffPath !== path.join(this.taskDir(key), 'logs', 'handoff.md'))
-				throw new Error('Strict coding must return the handoff written by vibe handoff');
+				throw new Error('Strict coding must return the handoff written by vibe code or vibe handoff');
 		}
 		if (result.role !== 'coding' && (!current.clean || !sameSnapshot(current, envelope.snapshot)))
 			throw new Error('Read-only role modified the worktree');
