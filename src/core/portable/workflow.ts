@@ -594,6 +594,20 @@ export class PortableWorkflow {
 		return { accepted: true, verdict: result.verdict, receiptPath };
 	}
 	async requirePass(key: string, role: 'coding' | 'branch-review' | 'verify', step?: number) {
+		return this.checkedReceipt(key, role, step, true);
+	}
+
+	/** Include failures for read-only inspection, retaining the same freshness checks. */
+	async currentOutcome(key: string, role: 'branch-review' | 'verify') {
+		return this.checkedReceipt(key, role, undefined, false);
+	}
+
+	private async checkedReceipt(
+		key: string,
+		role: 'coding' | 'branch-review' | 'verify',
+		step: number | undefined,
+		passing: boolean
+	) {
 		const { current, progress, plan } = await this.context(key);
 		const receipts = await this.receipts(key);
 		if (progress.portable!.strict && role !== 'coding')
@@ -604,7 +618,7 @@ export class PortableWorkflow {
 				result.role === role &&
 				(result.role !== 'coding' || result.step === step)
 		);
-		if (!latest || latest.result.verdict !== 'pass' || !sameSnapshot(current, latest.snapshot))
+		if (!latest || (passing && latest.result.verdict !== 'pass') || !sameSnapshot(current, latest.snapshot))
 			throw new AppError(
 				role === 'branch-review'
 					? 'CODE_REVIEW_NOT_PASSED'

@@ -1,0 +1,304 @@
+import { readFile, realpath } from 'node:fs/promises';
+import path from 'node:path';
+import {
+	detailSchema,
+	keySchema,
+	overviewSchema,
+	summarySchema,
+	type Summary,
+	type Task,
+} from '../../contracts/dashboard.js';
+import { pendingDecision } from '../../core/approval/decision.js';
+import { renderSpec } from '../../core/contracts/task-spec.js';
+import { createQueryApp } from '../../core/create-app.js';
+import { acceptanceMapping } from '../../core/portable/acceptance.js';
+import { hash } from '../../core/portable/artifacts.js';
+import { workspaceId } from '../../core/shared/state-paths.js';
+import type { TaskStatus } from '../../core/shared/types.js';
+import { humanReviewItems } from '../../core/templates/human-review.js';
+import { attemptsFor } from './attempts.js';
+import { directory, inventory, readArtifact, redact, types } from './files.js';
+
+const phases: Record<TaskStatus, Summary['displayStatus']> = {
+	initialized: 'Planning',
+	context_ready: 'Planning',
+	planned: 'Reviewing',
+	reviewing: 'Reviewing',
+	plan_approved: 'Developing',
+	coding: 'Developing',
+	code_review: 'Reviewing',
+	verifying: 'Verifying',
+	pr_ready: 'Ready',
+	failed: 'Blocked',
+	aborted: 'Aborted',
+};
+
+export async function dashboardQueries(root: string) {
+	const { taskStore, orchestrator, stateRoot } = await createQueryApp(root);
+	const base = path.dirname(path.dirname(stateRoot));
+	const tasksDir = path.join(stateRoot, 'tasks');
+	const portable = orchestrator.portable;
+	async function canonicalTasks() {
+		const canonical = path.join(await realpath(base), path.relative(base, tasksDir));
+		await directory(canonical);
+		return canonical;
+	}
+	async function snapshot(key: string) {
+		keySchema.parse(key);
+		const dir = path.join(await canonicalTasks(), key);
+		const { files, revision } = await inventory(dir);
+		const p = await taskStore.loadProgress(key);
+		const plan = await taskStore.loadPlan(key);
+		const issue = await taskStore.loadIssue(key);
+		if (
+			!p ||
+			p.jiraKey !== key ||
+			!Object.hasOwn(phases, p.status) ||
+			issue?.key !== key ||
+			(plan && plan.jiraKey !== key)
+		)
+			throw Error('Inconsistent identity');
+		const runId = p.portable?.runId ?? null;
+		if (p.portable && (typeof runId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(runId))) throw Error('Invalid run');
+		const mode = !p.portable ? 'legacy' : p.portable.strict ? 'strict' : 'portable';
+		const timeline: Task['timeline'] = (p.statusHistory ?? []).map((h) => ({
+			at: h.at,
+			label: h.status === 'failed' ? '检查失败 · failed' : h.status,
+		}));
+		const { attempts, role } = await attemptsFor(dir, files, key, runId, timeline);
+		const pending = pendingDecision(p, plan);
+		const steps = plan?.steps ?? [];
+		const committed = steps.filter((s) => s.status === 'committed').length;
+		const warnings: string[] = [];
+		if (!runId) warnings.push('Legacy 任务没有运行 ID，仅显示已记录的信息。');
+		const current = async (kind: 'verify' | 'branch-review') => {
+			const latest = attempts.find((a) => a.role === kind && a.acceptedAt);
+			if (!latest) return;
+			const result = await portable.currentOutcome(key, kind).catch(() => undefined);
+			for (const item of attempts)
+				if (item.role === kind && item.acceptedAt) item.current = item.id === result?.attemptId;
+			if (!result || result.role !== kind || !attempts.some((a) => a.current && a.role === kind)) {
+				warnings.push(kind + ' 回执已过期或无法核实当前分支和快照，仅作历史记录。');
+				return;
+			}
+			return result;
+		};
+		const review = await current('branch-review');
+		const verification = await current('verify');
+		const trace = !!(p.portable?.strict?.acceptanceTraceVersion || plan?.spec?.verificationMethods);
+		const matrix =
+			trace && plan
+				? (acceptanceMapping(plan) ?? []).map((c) => ({
+						...c,
+						review: review?.acceptance?.find((a) => a.id === c.id),
+						verification:
+							review?.verdict === 'pass'
+								? verification?.acceptance?.find((a) => a.id === c.id)
+								: undefined,
+					}))
+				: [];
+		const count = (status: string) => matrix.filter((c) => c.verification?.status === status).length;
+		const acceptance =
+			trace && matrix.length
+				? {
+						total: matrix.length,
+						passed: count('passed'),
+						failed: count('failed'),
+						blocked: count('blocked'),
+						notCovered: count('not-covered'),
+					}
+				: null;
+		let displayStatus = phases[p.status];
+		let blocker = p.status === 'failed' ? p.lastError || '执行失败，请检查任务日志。' : undefined;
+		if (pending) displayStatus = 'Awaiting Decision';
+		else if (p.status === 'pr_ready') {
+			const idle = await portable.ensureIdle(key).then(
+				() => true,
+				() => false
+			);
+			if (
+				!plan ||
+				committed !== steps.length ||
+				!idle ||
+				(p.portable && (review?.verdict !== 'pass' || verification?.verdict !== 'pass')) ||
+				(trace && (!acceptance || acceptance.total !== acceptance.passed))
+			) {
+				displayStatus = 'Blocked';
+				blocker = '交付条件尚未满足，请检查未完成步骤、活跃派发和当前快照的评审及验证回执。';
+			}
+		} else if (p.status !== 'aborted' && !blocker) {
+			if (role?.endsWith('review')) displayStatus = 'Reviewing';
+			else if (role === 'verify') displayStatus = 'Verifying';
+			else if (!role) {
+				const last = attempts[0];
+				if (
+					last &&
+					last.current !== false &&
+					['blocked', 'fail'].includes(last.verdict ?? '') &&
+					last.acceptedAt &&
+					last.acceptedAt >= (p.statusHistory?.at(-1)?.at ?? '')
+				) {
+					displayStatus = 'Blocked';
+					blocker = last.notes[0] ?? last.role + ' · ' + last.verdict;
+				}
+			}
+		}
+		let nextAction =
+			displayStatus === 'Ready'
+				? 'vibe pr ' + key
+				: await orchestrator.resumeTask(key).then(
+						(r) => r.nextAction,
+						() => undefined
+					);
+		if (!nextAction || (p.status === 'failed' && !p.portable)) nextAction = 'vibe resume ' + key;
+		if (role && p.status !== 'aborted' && !pending)
+			nextAction = '等待 ' + role + ' 回执，使用 vibe resume ' + key + ' 查看派发详情。';
+		if (displayStatus === 'Blocked' && nextAction.startsWith('vibe pr ')) nextAction = 'vibe resume ' + key;
+		const artifacts: Task['artifacts'] = [];
+		const available = new Map<string, string>();
+		for (const [name, identity] of files) {
+			const type = types[path.extname(name).toLowerCase()];
+			if (!type) continue;
+			const attempt = attempts.find((a) => name.startsWith('attempts/' + a.id + '/') && a.acceptedAt);
+			if (!(
+				name.startsWith('reports/') ||
+				name.startsWith('screenshots/') ||
+				name.startsWith('evidence/') ||
+				(attempt &&
+					(/\/(accepted-report|acceptance|branch-review-evidence)\.md$/.test(name) ||
+						type.startsWith('image/')))
+			))
+				continue;
+			if (name === 'reports/pr.md' && displayStatus !== 'Ready') continue;
+			const id = hash(JSON.stringify([key, runId, name, identity]));
+			available.set(id, name);
+			artifacts.push({ id, name, type });
+		}
+		timeline.sort((a, b) => b.at.localeCompare(a.at));
+		const scores = [];
+		if (p.lastUncertaintyScore !== undefined) scores.push('计划评审 · 不确定性评分 ' + p.lastUncertaintyScore);
+		if (p.lastRiskScore !== undefined) scores.push('代码评审 · 风险评分 ' + p.lastRiskScore);
+		const parsed = detailSchema.parse({
+			scores,
+			jiraKey: key,
+			title: issue.summary,
+			runId,
+			mode,
+			status: p.status,
+			profile: p.classification?.profile,
+			displayStatus,
+			revision,
+			steps: { total: steps.length, committed },
+			acceptance,
+			role,
+			blocker,
+			nextAction,
+			latest: timeline[0],
+			availableActions: [],
+			pendingDecision: pending && {
+				...pending,
+				instruction: !pending.digest
+					? '请先澄清问题，再更新规格和计划。'
+					: mode === 'strict'
+						? '请在可信宿主核实身份并签名，通过 --from 和 --signature 提交。'
+						: '在交互终端运行 vibe decision ' + key + ' --confirm',
+			},
+			description: issue.description ?? '',
+			criteria: issue.acceptanceCriteria ?? [],
+			branch: p.branch,
+			currentStep: p.currentStep,
+			plan: plan && {
+				summary: plan.summary,
+				spec: renderSpec(plan.spec),
+				risks: plan.risks ?? [],
+				steps,
+				choices: [
+					...(plan.assumptions ?? []),
+					...(plan.decisions ?? []).map((d) => d.question + ' → ' + d.answer),
+					...(plan.requirementRevisions ?? []).map((d) => d.decision + ' · ' + d.rationale),
+				],
+				scope: [
+					...new Set([
+						...steps.flatMap((s) => s.expectedFiles),
+						...(plan.sharedImpacts ?? []).flatMap((i) => [i.interface, ...i.affectedCallers]),
+					]),
+				],
+			},
+			timeline,
+			attempts,
+			reviews: attempts.filter((a) => a.role.endsWith('review')),
+			matrix,
+			artifacts,
+			warnings,
+			guidance:
+				displayStatus === 'Ready' && plan
+					? humanReviewItems({ plan, progress: p, acceptance: verification?.acceptance })
+					: [],
+		});
+		if ((await inventory(dir)).revision !== revision) throw Error('Updating');
+		const task: Task = JSON.parse(JSON.stringify(parsed, (_k, v) => (typeof v === 'string' ? redact(v) : v)));
+		return {
+			task,
+			async artifact(id: string) {
+				const name = available.get(id);
+				if (!name) throw Error('Unknown evidence');
+				return readArtifact(dir, name, files.get(name)!);
+			},
+		};
+	}
+	async function get(key: string) {
+		try {
+			return await snapshot(key);
+		} catch {
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			return snapshot(key);
+		}
+	}
+	async function overview() {
+		const tasks: Summary[] = [];
+		const unreadable: string[] = [];
+		const keys = await canonicalTasks().then(
+			() => taskStore.listTaskKeys(),
+			(error) => {
+				if (error.code === 'ENOENT') return [];
+				throw error;
+			}
+		);
+		for (const key of keys) {
+			if (!keySchema.safeParse(key).success) continue;
+			try {
+				tasks.push(summarySchema.parse((await get(key)).task));
+			} catch {
+				unreadable.push(key);
+			}
+		}
+		tasks.sort((a, b) => (b.latest?.at ?? '').localeCompare(a.latest?.at ?? ''));
+		const count = (...states: Summary['displayStatus'][]) =>
+			tasks.filter((t) => states.includes(t.displayStatus)).length;
+		return overviewSchema.parse({
+			workspace: workspaceId(root),
+			name: path.basename(root),
+			tasks,
+			unreadable,
+			counts: {
+				running: count('Planning', 'Developing', 'Reviewing', 'Verifying'),
+				pending: count('Awaiting Decision'),
+				blocked: count('Blocked'),
+				ready: count('Ready'),
+			},
+		});
+	}
+	async function run(key: string) {
+		try {
+			const dir = path.join(await canonicalTasks(), keySchema.parse(key));
+			await directory(dir);
+			const file = path.join(dir, 'progress.json');
+			if ((await realpath(file)) !== file) return null;
+			const value = JSON.parse(await readFile(file, 'utf8')).portable?.runId;
+			return typeof value === 'string' && /^[\w-]+$/.test(value) ? value : null;
+		} catch {
+			return null;
+		}
+	}
+	return { get, overview, tasksDir, run };
+}

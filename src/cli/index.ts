@@ -10,6 +10,7 @@ import { registerCodeReviewCommand } from './commands/code-review.js';
 import { registerCodeCommand } from './commands/code.js';
 import { registerCommitCommand } from './commands/commit.js';
 import { registerContextCommand } from './commands/context.js';
+import { registerDashboardCommand } from './commands/dashboard.js';
 import { registerDecisionCommand } from './commands/decision.js';
 import { registerDispatchCommands } from './commands/dispatch.js';
 import { registerDoneCommand } from './commands/done.js';
@@ -67,6 +68,7 @@ async function main(): Promise<void> {
 	program.helpCommand(true);
 
 	program.commandsGroup('Optional features:');
+	registerDashboardCommand(program);
 	registerGroupCommand(program, getApp);
 	registerProductivityCommands(program, getApp);
 	registerLearnCommand(program, getApp);

@@ -1,0 +1,119 @@
+import Fastify from 'fastify';
+import { randomBytes } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { dashboardQueries } from '../application/queries/dashboard.js';
+import { keySchema } from '../contracts/dashboard.js';
+import { AppError } from '../core/shared/errors.js';
+import { taskEvents } from './events.js';
+
+const secret = () => randomBytes(32).toString('hex');
+const sections = ['plan', 'timeline', 'attempts', 'reviews', 'acceptance'] as const;
+const api = '/api/v1';
+export async function startDashboard(root: string, port: number, key?: string) {
+	if (key && !keySchema.safeParse(key).success) throw new AppError('INVALID_JIRA_KEY', 'Invalid Jira key');
+	const host = '127.0.0.1:' + port;
+	const queries = await dashboardQueries(root);
+	const dist = fileURLToPath(
+		new URL(import.meta.url.endsWith('.ts') ? '../../dist/dashboard/' : '../../dashboard/', import.meta.url)
+	);
+	const html = await readFile(path.join(dist, 'index.html')).catch(() => {
+		throw new AppError('CAPABILITY_UNAVAILABLE', 'Missing dashboard. Run pnpm build:dashboard.');
+	});
+	const assets = await readdir(path.join(dist, 'assets'));
+	const app = Fastify({ logger: false, bodyLimit: 1024, forceCloseConnections: true });
+	let token = secret();
+	const session = secret();
+	const cookie = 'vibe_' + port + '=' + session;
+	let expires = 0;
+	const events = taskEvents(queries.tasksDir, queries.run, () => expires);
+	app.addHook('onRequest', async (req, reply) => {
+		reply.headers({
+			'Cache-Control': 'no-store',
+			'Referrer-Policy': 'no-referrer',
+			'X-Content-Type-Options': 'nosniff',
+			'Content-Security-Policy':
+				"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+		});
+		if (
+			req.headers.host !== host ||
+			(req.headers.origin !== undefined && req.headers.origin !== 'http://' + host) ||
+			['same-site', 'cross-site'].includes(String(req.headers['sec-fetch-site']))
+		)
+			return reply.code(403).send();
+		if (
+			req.routeOptions.url?.startsWith(api) &&
+			req.routeOptions.url !== api + '/session' &&
+			(expires <= Date.now() || !req.headers.cookie?.split(/;\s*/).includes(cookie))
+		)
+			return reply.code(401).send();
+	});
+	app.setErrorHandler((_error, _req, reply) => reply.code(503).send({ error: '暂时无法读取，请稍后重试。' }));
+	app.setNotFoundHandler((_req, reply) => reply.code(404).send());
+	app.post(api + '/session', async (req, reply) => {
+		if (!token || !z.object({ token: z.literal(token) }).safeParse(req.body).success) return reply.code(401).send();
+		token = '';
+		expires = Date.now() + 3600000;
+		return reply
+			.header('Set-Cookie', cookie + '; HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age=3600')
+			.code(204)
+			.send();
+	});
+	app.get(api + '/events', async (_req, reply) => {
+		reply.hijack();
+		events.connect(reply.raw);
+	});
+	app.get(api + '/overview', () => queries.overview());
+	app.get(api + '/tasks', async () => (await queries.overview()).tasks);
+	app.get(api + '/decisions', async () => (await queries.overview()).tasks.filter((t) => t.pendingDecision));
+	app.get<{ Params: { key: string } }>(api + '/tasks/:key', async (req, reply) => {
+		if (!keySchema.safeParse(req.params.key).success) return reply.code(404).send();
+		return (await queries.get(req.params.key)).task;
+	});
+	for (const section of sections)
+		app.get<{ Params: { key: string } }>(api + '/tasks/:key/' + section, async (req) => {
+			const { task } = await queries.get(req.params.key);
+			return section === 'acceptance'
+				? { runId: task.runId, counts: task.acceptance, matrix: task.matrix }
+				: task[section];
+		});
+	app.get<{ Params: { key: string; id: string } }>(api + '/tasks/:key/artifacts/:id', async (req, reply) => {
+		try {
+			const { key, id } = req.params;
+			if (!/^[a-f0-9]{64}$/.test(id)) return reply.code(404).send();
+			const file = await (await queries.get(key)).artifact(id);
+			return reply.type(file.type).send(file.bytes);
+		} catch {
+			return reply.code(404).send();
+		}
+	});
+	app.get<{ Params: { file: string } }>('/assets/:file', async (req, reply) => {
+		const file = req.params.file;
+		if (!assets.includes(file) || !/(\.js|\.css)$/.test(file)) return reply.code(404).send();
+		return reply
+			.type(file.endsWith('.js') ? 'text/javascript' : 'text/css')
+			.send(await readFile(path.join(dist, 'assets', file)));
+	});
+	for (const route of ['/', '/decisions', '/acceptance', '/tasks/:key'])
+		app.get(route, async (_req, reply) => reply.type('text/html; charset=utf-8').send(html));
+	async function close() {
+		token = '';
+		expires = 0;
+		await events.close();
+		await app.close();
+	}
+	try {
+		await app.listen({ host: '127.0.0.1', port });
+	} catch (error) {
+		await close();
+		if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE')
+			throw new AppError(
+				'CAPABILITY_UNAVAILABLE',
+				'Port ' + port + ' is in use. Try vibe dashboard --port ' + (port === 65535 ? 8787 : port + 1)
+			);
+		throw error;
+	}
+	return { url: 'http://' + host + (key ? '/tasks/' + key : '/') + '#' + token, close };
+}

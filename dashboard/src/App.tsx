@@ -1,0 +1,314 @@
+import { useQuery } from '@tanstack/react-query';
+import { Alert, Button, Empty, Input, Progress, Select, Spin, Table, Tag } from 'antd';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router';
+import { statuses, type Overview, type Summary } from '../../src/contracts/dashboard';
+import { client, overview } from './api';
+import s from './style.module.css';
+const Detail = lazy(() => import('./Detail'));
+
+const metrics = [
+	['running', '执行中', '#4762d9', 'M3 12h4l3-8 4 16 3-8h4'],
+	['pending', '待人工决策', '#bd750d', 'M4 4h16v13H9l-5 4z M9 9h6 M9 12h3'],
+	['blocked', '受阻', '#d45050', 'M12 3 2 20h20z M12 9v4 M12 16v.3'],
+	['ready', '可交付', '#008866', 'M4 12l5 5L20 6'],
+] as const;
+function badgeColor(state: string) {
+	if (state === 'Ready') return 'green';
+	if (state === 'Blocked') return 'red';
+	if (state === 'Awaiting Decision') return 'gold';
+	return state === 'Aborted' ? 'default' : 'blue';
+}
+function destination(t: Summary, area: string) {
+	const view =
+		area === '/acceptance'
+			? 'acceptance'
+			: t.pendingDecision
+				? 'decision'
+				: t.acceptance || t.displayStatus === 'Ready'
+					? 'acceptance'
+					: 'plan';
+	return '/tasks/' + t.jiraKey + '?view=' + view;
+}
+function Home({ data }: { data: Overview }) {
+	const { pathname } = useLocation();
+	const [filter, setFilter] = useState<string>();
+	const [search, setSearch] = useState('');
+	const decisions = pathname === '/decisions';
+	const acceptance = pathname === '/acceptance';
+	const home = !decisions && !acceptance;
+	const tasks = data.tasks.filter(
+		(t) =>
+			(!decisions || t.pendingDecision) &&
+			(!filter ||
+				t.displayStatus === filter ||
+				(filter === 'running' &&
+					['Planning', 'Developing', 'Reviewing', 'Verifying'].includes(t.displayStatus))) &&
+			(t.jiraKey + ' ' + t.title).toLowerCase().includes(search.trim().toLowerCase())
+	);
+	return (
+		<>
+			<h1>{home ? '工作台概览' : decisions ? '人工决策' : '验收与交付'}</h1>
+			{home && (
+				<div className={s.metrics}>
+					{metrics.map(([key, title, color, icon], i) => {
+						const state = ['running', 'Awaiting Decision', 'Blocked', 'Ready'][i];
+						return (
+							<button
+								key={key}
+								aria-pressed={filter === state}
+								onClick={() => setFilter(filter === state ? undefined : state)}
+							>
+								<span>{title}</span>
+								<strong>{data.counts[key]}</strong>
+								<svg
+									width="36"
+									height="36"
+									viewBox="0 0 24 24"
+									style={{ color, backgroundColor: color + '12' }}
+								>
+									<path
+										d={icon}
+										stroke="currentColor"
+										strokeWidth="1.8"
+										fill="none"
+										strokeLinecap="round"
+										strokeLinejoin="round"
+									/>
+								</svg>
+							</button>
+						);
+					})}
+				</div>
+			)}
+			<section>
+				<div className={s.tools}>
+					<h2>
+						{home ? '全部任务' : decisions ? '待确认事项' : '验收进度'} <small>{tasks.length}</small>
+					</h2>
+					<Input
+						allowClear
+						aria-label="搜索任务"
+						placeholder="搜索工单号或标题"
+						value={search}
+						onChange={(e) => setSearch(e.target.value)}
+						style={{ width: 220 }}
+					/>
+					{!decisions && (
+						<Select
+							aria-label="任务状态"
+							allowClear
+							placeholder="全部状态"
+							style={{ width: 170 }}
+							value={filter}
+							onChange={setFilter}
+							options={[
+								{ value: 'running', label: '执行中' },
+								...statuses.map((value) => ({ value, label: value })),
+							]}
+						/>
+					)}
+				</div>
+				<Table<Summary>
+					rowKey="jiraKey"
+					pagination={tasks.length > 12 ? { pageSize: 12, showSizeChanger: false } : false}
+					scroll={{ x: 800 }}
+					dataSource={tasks}
+					locale={{
+						emptyText: (
+							<Empty
+								image={Empty.PRESENTED_IMAGE_SIMPLE}
+								description={
+									search || filter
+										? '没有匹配的任务'
+										: decisions
+											? '暂无待决策事项'
+											: '当前工作区暂无任务'
+								}
+							/>
+						),
+					}}
+					columns={[
+						{
+							title: '任务',
+							width: '34%',
+							render: (_, t) => (
+								<Link className={s.title} to={destination(t, pathname)}>
+									<b>{t.jiraKey}</b>
+									{t.title}
+								</Link>
+							),
+						},
+						{
+							title: '状态',
+							render: (_, t) => <Tag color={badgeColor(t.displayStatus)}>{t.displayStatus}</Tag>,
+						},
+						...(decisions
+							? [
+									{
+										title: '触发原因',
+										render: (_: unknown, t: Summary) => (
+											<>
+												{t.pendingDecision?.reasons.join('，')}
+												<br />
+												{t.pendingDecision?.instruction}
+											</>
+										),
+									},
+								]
+							: [
+									{
+										title: '已提交步骤',
+										width: 150,
+										render: (_: unknown, t: Summary) => (
+											<div className={s.progress}>
+												<Progress
+													percent={
+														t.steps.total ? (100 * t.steps.committed) / t.steps.total : 0
+													}
+													showInfo={false}
+													size="small"
+												/>
+												{t.steps.committed}/{t.steps.total}
+											</div>
+										),
+									},
+									{
+										title: '逐项验收',
+										render: (_: unknown, t: Summary) =>
+											t.acceptance
+												? t.acceptance.passed + ' / ' + t.acceptance.total + ' 通过'
+												: '未启用',
+									},
+								]),
+						{
+							title: acceptance ? '阻塞原因' : '当前提示',
+							render: (_, t) => (
+								<Link to={destination(t, pathname)}>
+									{t.blocker ??
+										t.pendingDecision?.reasons[0] ??
+										(acceptance ? '查看证据 →' : t.role ? '已派发 ' + t.role : '查看详情 →')}
+								</Link>
+							),
+						},
+					]}
+				/>
+			</section>
+			{home && (
+				<section>
+					<h2>最近活动</h2>
+					{data.tasks
+						.filter((t) => t.latest)
+						.slice(0, 6)
+						.map((t) => (
+							<Link key={t.jiraKey} to={'/tasks/' + t.jiraKey + '?view=activity'} className={s.activity}>
+								<b>{t.jiraKey}</b>
+								<span>{t.latest?.label}</span>
+								<time>{new Date(t.latest!.at).toLocaleString()}</time>
+							</Link>
+						))}
+					{!data.tasks.some((t) => t.latest) && <p>暂无活动记录</p>}
+				</section>
+			)}
+		</>
+	);
+}
+export function App() {
+	const [connected, setConnected] = useState(false);
+	const location = useLocation();
+	const q = useQuery({ queryKey: ['overview', window.location.origin], queryFn: overview });
+	const workspace = q.data?.workspace;
+	useEffect(() => {
+		if (!workspace) return;
+		const source = new EventSource('/api/v1/events');
+		source.onopen = () => {
+			setConnected(true);
+			void client.invalidateQueries();
+		};
+		source.onerror = () => setConnected(false);
+		const update = (e: MessageEvent) => {
+			const { jiraKey } = JSON.parse(e.data);
+			void client.invalidateQueries({ queryKey: ['overview'] });
+			void client.invalidateQueries({ queryKey: [workspace, jiraKey] });
+		};
+		source.addEventListener('task.updated', update);
+		return () => {
+			source.removeEventListener('task.updated', update);
+			source.close();
+		};
+	}, [workspace]);
+	const data = q.data;
+	return (
+		<>
+			<header>
+				<div className={s.bar}>
+					<Link className={s.brand} to="/">
+						<svg width="32" height="32" viewBox="0 0 32 32">
+							<rect width="32" height="32" fill="#4662de" rx="9" />
+							<path
+								d="M7 10l7 13 6-13m4 0-6 13"
+								fill="none"
+								stroke="white"
+								strokeWidth="2.6"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+							/>
+						</svg>
+						Vibe
+					</Link>
+					<nav>
+						{[
+							['/', '概览'],
+							['/decisions', '人工决策'],
+							['/acceptance', '验收与交付'],
+						].map(([url, title]) => (
+							<NavLink key={url} to={url}>
+								{title}
+							</NavLink>
+						))}
+					</nav>
+					<div className={s.live}>
+						<i style={{ background: connected ? '#16ab81' : '#e59328' }} />
+						{connected ? '已连接' : '连接中断 · 正在重连'}
+					</div>
+				</div>
+			</header>
+			<main>
+				<div className={s.meta}>
+					<span>{data?.name} / 只读工作区</span>
+					<span>
+						{q.dataUpdatedAt ? '最后同步 ' + new Date(q.dataUpdatedAt).toLocaleTimeString() : '正在同步'}{' '}
+						<Button
+							size="small"
+							type="text"
+							loading={q.isFetching}
+							onClick={() => void client.invalidateQueries()}
+						>
+							刷新
+						</Button>
+					</span>
+				</div>
+				{q.isError && <Alert type="error" title={q.error.message} />}
+				{q.isPending && <Spin />}
+				{data && !q.isError && (
+					<>
+						{data.unreadable.length > 0 && (
+							<Alert type="warning" title={'任务暂不可读或正在同步 · ' + data.unreadable.join('、')} />
+						)}
+						<Routes>
+							<Route
+								path="/tasks/:key"
+								element={
+									<Suspense fallback={<Spin />}>
+										<Detail data={data} />
+									</Suspense>
+								}
+							/>
+							<Route path="*" element={<Home key={location.pathname} data={data} />} />
+						</Routes>
+					</>
+				)}
+			</main>
+		</>
+	);
+}

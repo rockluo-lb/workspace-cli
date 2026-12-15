@@ -35,6 +35,24 @@ vibe pr PROJ-123
 
 Other commands: `skill`, `adopt`, `show`, `brief`, `handoff`, `scope`, `code-review`, `done`, `fix`, `extend`, `tweak`, `sync`, `group`, `estimate`, `close`, `report`, `learn`, `memory`, `resume`, `abort`, `clean`.
 
+## Local dashboard
+
+Run the dashboard in a separate terminal in the target repository.
+
+```bash
+vibe dashboard
+vibe dashboard PROJ-123
+vibe dashboard --port 8788 --no-open
+```
+
+The dashboard listens on `127.0.0.1:8787` by default. It prints a private, single-use link and opens the browser unless you pass `--no-open`. The browser exchanges the link fragment for a one-hour session. To renew it, restart the dashboard. Ctrl+C stops the server and its file watcher. Task commands work independently.
+
+The dashboard reads the current workspace under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes trigger refreshes across processes. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. Approvals stay in the interactive terminal or trusted Strict host.
+
+Preview retained Markdown, text, PNG, JPEG and WebP files up to 8 MiB under the task's `reports/`, `screenshots/` and `evidence/` directories. Accepted attempts can also provide reports and images. External evidence references are displayed as text. The local PR draft and optional human review suggestions appear at delivery.
+
+For UI development, run `pnpm build`, then `pnpm dev dashboard --no-open` and `pnpm dev:dashboard` in separate terminals. Open the printed link with the port changed from `8787` to `5173` before using the link elsewhere. Production installs serve the built UI directly from `dist/dashboard`.
+
 ## Human decisions and delivery
 
 Use `vibe decision KEY` to inspect a pending requirement or architecture decision. Blocking questions suspend the previous plan. Resolve them in an explicit spec and resubmit with `vibe plan KEY --from <file>`. Requirement decisions also cover user-sourced answers, requirement revisions, missing criteria and sensitive task signals. Complex work, shared interfaces, cross-repo work, permission changes and unresolved uncertainty at the review limit can require architecture confirmation.

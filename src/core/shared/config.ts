@@ -128,8 +128,16 @@ export async function loadOrCreateConfig(rootDir: string, stateRoot = resolveWor
 		return created;
 	}
 
+	const merged = await readConfig(rootDir, stateRoot);
+	await fs.writeJson(configPath, merged, { spaces: 2 });
+	return merged;
+}
+
+export async function readConfig(rootDir: string, stateRoot = resolveWorkspaceStateDir(rootDir)): Promise<VibeConfig> {
+	const configPath = getConfigPath(rootDir, stateRoot);
+	if (!(await fs.pathExists(configPath))) return defaultConfig;
 	const raw = await fs.readJson(configPath);
-	const merged = configSchema.parse({
+	return configSchema.parse({
 		...defaultConfig,
 		...raw,
 		jira: { ...defaultConfig.jira, ...raw.jira },
@@ -141,7 +149,4 @@ export async function loadOrCreateConfig(rootDir: string, stateRoot = resolveWor
 		review: { ...defaultConfig.review, ...raw.review },
 		codeReview: { ...defaultConfig.codeReview, ...raw.codeReview },
 	});
-
-	await fs.writeJson(configPath, merged, { spaces: 2 });
-	return merged;
 }
