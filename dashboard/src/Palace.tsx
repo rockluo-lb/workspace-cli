@@ -1,0 +1,165 @@
+import { useQuery } from '@tanstack/react-query';
+import { Alert, Button, Spin, Tag, Typography } from 'antd';
+import type { PalaceOperation, PalaceView } from '../../src/contracts/palace';
+import { palace } from './api';
+import s from './Palace.module.css';
+import common from './style.module.css';
+
+const labels = {
+	unbound: '未绑定',
+	changed: '目录已变更',
+	bound: '已绑定',
+	staged: '待核对',
+	active: '已启用',
+	rollback: '已回退',
+};
+const steps = { bind: '确认绑定', migrate: '备份并导入', enable: '启用项目库', rollback: '导出增量并回退' };
+const statuses = { approved: '已批准', pending: '待审核', rejected: '已拒绝' };
+function total(counts: PalaceView['user']) {
+	return counts.approved + counts.pending + counts.rejected;
+}
+function Summary({ title, counts }: { title: string; counts: PalaceView['user'] }) {
+	return (
+		<section>
+			<h2>{title}</h2>
+			<strong className={s.value}>{total(counts)}</strong>
+			<div className={s.row}>
+				{Object.entries(counts).map(([key, n]) => (
+					<span key={key}>
+						{statuses[key as keyof typeof statuses]} {n}
+					</span>
+				))}
+			</div>
+		</section>
+	);
+}
+function actions(mode: PalaceView['mode']): PalaceOperation[] {
+	switch (mode) {
+		case 'changed':
+		case 'unbound':
+			return ['bind'];
+		case 'staged':
+			return ['enable', 'migrate', 'rollback'];
+		case 'active':
+			return ['rollback'];
+		default:
+			return ['migrate'];
+	}
+}
+export default function Palace() {
+	const q = useQuery({ queryKey: ['memory'], queryFn: palace });
+	const refresh = (
+		<Button size="small" type="text" loading={q.isFetching} onClick={() => void q.refetch()}>
+			刷新
+		</Button>
+	);
+	if (q.isError) return <Alert type="error" title={q.error.message} action={refresh} />;
+	if (!q.data) return <Spin />;
+	const { mode, stale, driver, fts, workspace, projectId, scan, project, user, sample, revision } = q.data;
+	const hidden = mode === 'unbound' || mode === 'changed' || !driver;
+	return (
+		<>
+			<div className={common.meta}>
+				<span>本地工作区 / {workspace}</span>
+				<span>
+					最后同步 {new Date(q.dataUpdatedAt).toLocaleTimeString()} {refresh}
+				</span>
+			</div>
+			<h1>
+				记忆宫殿 <Tag color={mode === 'active' ? 'green' : 'blue'}>{labels[mode]}</Tag>
+			</h1>
+			<div className={s.row}>
+				<span>
+					仅本机 · 目录标识 ·{' '}
+					<Typography.Text copyable={{ text: projectId }}>{projectId.slice(0, 16)}</Typography.Text>
+				</span>
+				<Tag>{!driver ? 'SQLite 不可用' : fts ? 'SQLite · FTS5' : 'SQLite · 仅精确匹配'}</Tag>
+			</div>
+			{mode === 'changed' && (
+				<Alert type="warning" title="本地路径已变更，原项目记忆已隔离。请核对新目录后重新绑定。" />
+			)}
+			{!driver && (
+				<Alert
+					type="warning"
+					title="请使用支持 node:sqlite 的 Node 24。旧模式可继续使用，已启用的库暂停读写。"
+				/>
+			)}
+			<div className={s.grid}>
+				<Summary title="可迁移的旧记录" counts={scan.eligible} />
+				{hidden ? (
+					<section className={s.lock}>
+						<h2>用户库与项目库</h2>确认当前目录绑定并连接 SQLite
+						后，可查看个人偏好统计和项目经验。任务回执仍按工作区隔离。
+					</section>
+				) : (
+					<>
+						<Summary title="用户库 · 跨项目" counts={user} />
+						<Summary title="项目库 · 当前目录" counts={project} />
+					</>
+				)}
+			</div>
+			<section>
+				<h2>迁移预览</h2>
+				<p>
+					旧文件共 {scan.total} 条，仅导入当前工作区的 {total(scan.eligible)} 条。以下记录保留在原文件中。
+				</p>
+				<div className={s.row}>
+					<span>全局 {scan.global}</span>
+					<span>缺少作用域 {scan.missingScope}</span>
+					<span>其他工作区 {scan.other}</span>
+					<span>格式异常或重复 {scan.invalid}</span>
+				</div>
+				{driver && (
+					<>
+						<p>
+							在当前项目根目录执行命令，完成后点击上方「刷新」。
+							{stale
+								? '旧文件有变化，请重新导入并核对。'
+								: mode === 'staged'
+									? '请核对数量和样本后再启用。'
+									: mode === 'active'
+										? '回退会保留 SQLite 文件，恢复旧文件读写。'
+										: '导入会先备份原文件，启用前仍使用旧文件。'}
+						</p>
+						{actions(mode)
+							.filter((action) => !stale || action !== 'enable')
+							.map((action) => (
+								<div className={s.command} key={action}>
+									<b>{steps[action]}</b>
+									<Typography.Text code copyable>
+										{'vibe memory ' + action + ' --revision ' + revision}
+									</Typography.Text>
+								</div>
+							))}
+					</>
+				)}
+			</section>
+			{!hidden && (
+				<section>
+					<h2>项目记忆抽样</h2>
+					{sample.length === 0
+						? '当前项目库暂无记录。'
+						: sample.map((row) => (
+								<div className={s.item} key={row.id}>
+									<Tag
+										color={
+											row.status === 'approved'
+												? 'green'
+												: row.status === 'pending'
+													? 'gold'
+													: 'default'
+										}
+									>
+										{statuses[row.status]}
+									</Tag>
+									<small>
+										{row.kind} · {row.sources} 条证据
+									</small>
+									<div>{row.text}</div>
+								</div>
+							))}
+				</section>
+			)}
+		</>
+	);
+}

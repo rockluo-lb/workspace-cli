@@ -11,7 +11,9 @@ import {
 	type DashboardRequest,
 } from '../application/commands/decision.js';
 import { dashboardQueries } from '../application/queries/dashboard.js';
+import { redact } from '../application/queries/files.js';
 import { decisionAction, decisionInput, feedbackInput, fixInput, keySchema } from '../contracts/dashboard.js';
+import { palaceStatus } from '../core/memory/palace.js';
 import { AppError } from '../core/shared/errors.js';
 import { WorkspaceBusy } from '../core/state/write-lock.js';
 import { taskEvents } from './events.js';
@@ -123,6 +125,27 @@ export async function startDashboard(
 		reply.hijack();
 		events.connect(reply.raw);
 	});
+	app.get(api + '/memory', async (_, reply) => {
+		try {
+			const view = await palaceStatus(root);
+			return {
+				...view,
+				sample: view.sample.map((row) => ({
+					...row,
+					id: redact(row.id),
+					text: redact(row.text).slice(0, 320),
+				})),
+			};
+		} catch (error) {
+			const message = error instanceof Error ? error.message : '';
+			const reason = /busy|locked/i.test(message)
+				? '记忆库正忙，请稍后刷新。'
+				: /private|permission|shared|EACCES/.test(message)
+					? '请检查状态目录的所有者与访问权限。'
+					: '记忆库或旧数据不可读，请运行 vibe memory status 检查。';
+			return reply.code(503).send({ reason });
+		}
+	});
 	app.get(api + '/overview', () => queries.overview());
 	app.get(api + '/tasks', async () => (await queries.overview()).tasks);
 	app.get(api + '/decisions', async () => (await queries.overview()).tasks.filter((t) => t.pendingDecision));
@@ -154,7 +177,7 @@ export async function startDashboard(
 			.type(file.endsWith('.js') ? 'text/javascript' : 'text/css')
 			.send(await readFile(path.join(dist, 'assets', file)));
 	});
-	for (const route of ['/', '/decisions', '/acceptance', '/tasks/:key'])
+	for (const route of ['/', '/decisions', '/acceptance', '/memory', '/tasks/:key'])
 		app.get(route, async (_req, reply) => reply.type('text/html; charset=utf-8').send(html));
 	async function close() {
 		shutdown.abort();

@@ -74,7 +74,7 @@ async function main(): Promise<void> {
 	registerGroupCommand(program, getApp);
 	registerProductivityCommands(program, getApp);
 	registerLearnCommand(program, getApp);
-	registerMemoryCommand(program, getApp);
+	registerMemoryCommand(program);
 
 	let release: (() => Promise<void>) | undefined;
 	program.hook('preAction', async (_program, command) => {

@@ -1,0 +1,51 @@
+.grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 16px;
+	margin-top: 20px;
+}
+.grid section {
+	margin: 0;
+}
+.lock {
+	grid-column: span 2;
+	color: #596781;
+}
+.value {
+	display: block;
+	font-size: 32px;
+	color: #3856ce;
+	margin-bottom: 8px;
+}
+.row,
+.command {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 20px;
+	color: #596781;
+}
+.command,
+.item {
+	border-top: 1px solid #e8ecf4;
+	padding: 14px 0;
+}
+.command b {
+	min-width: 118px;
+}
+.command span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.item div {
+	margin-top: 6px;
+}
+@media (max-width: 800px) {
+	.grid {
+		grid-template-columns: 1fr;
+		gap: 10px;
+	}
+	.lock {
+		grid-column: auto;
+	}
+}

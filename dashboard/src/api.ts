@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { detailSchema, overviewSchema, type DecisionAction, type Task } from '../../src/contracts/dashboard';
+import { palaceSchema } from '../../src/contracts/palace';
 
 export const client = new QueryClient({
 	defaultOptions: { queries: { retry: false, refetchInterval: 30000, refetchOnWindowFocus: true } },
@@ -18,6 +19,7 @@ export async function login() {
 async function request(route: string) {
 	const response = await fetch(api + route);
 	if (response.status === 401) throw Error('会话已失效，请重新启动 vibe dashboard 并使用新链接。');
+	if (route === '/memory' && response.status === 503) throw Error((await response.json()).reason);
 	if (!response.ok) throw Error('文件暂不可读、任务不存在或正在同步，请稍后重试。');
 	return response;
 }
@@ -65,4 +67,8 @@ async function submit(task: Task, route: string, body: Record<string, unknown>) 
 		const body = await response.json().catch(() => null);
 		throw Error(body?.error ?? '请求未完成，请刷新后核对任务状态。');
 	}
+}
+
+export async function palace() {
+	return palaceSchema.parse(await (await request('/memory')).json());
 }

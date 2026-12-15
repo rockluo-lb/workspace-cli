@@ -1,19 +1,12 @@
 import path from 'node:path';
 import { requireDecisions } from '../approval/decision.js';
-import {
-	approvedForBrief,
-	candidatesFromTask,
-	latestHandoffByStep,
-	loadLessons,
-	mergeLessons,
-	renderHandoff,
-	saveLessons,
-} from '../memory/lessons.js';
+import { briefLessons, learnLessons, listLessons } from '../memory/backend.js';
+import { candidatesFromTask, latestHandoffByStep, renderHandoff } from '../memory/lessons.js';
 import { findingCandidates, retrospective } from '../memory/retrospective.js';
 import { loadProjectRules } from '../repo/project-rules.js';
 import { AppError } from '../shared/errors.js';
-import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
-import type { BriefOptions, BriefResult, HandoffResult, LearnResult, LessonRecord, PlanStep } from '../shared/types.js';
+import { workspaceId } from '../shared/state-paths.js';
+import type { BriefOptions, BriefResult, HandoffResult, LearnResult, PlanStep } from '../shared/types.js';
 import { assertValidJiraKey } from '../shared/validation.js';
 import { renderBrief } from '../templates/brief-template.js';
 import type { WorkflowServices } from './workflow-services.js';
@@ -59,7 +52,7 @@ export async function buildBrief(
 	const name = step ? `step-${step.id}-${options.role}-brief.md` : `${options.role}-brief.md`;
 	const contextPath = path.join(services.deps.stateRoot, 'tasks', jiraKey, 'reports', 'context.md');
 	const handoffLog = (await services.deps.taskStore.readLog(jiraKey, 'handoff.md')) ?? '';
-	const lessons = approvedForBrief(await loadLessons(resolveStateBaseDir()), workspaceId(services.deps.rootDir));
+	const lessons = await briefLessons(services.deps.rootDir);
 	const reportPath = await services.deps.taskStore.writeReport(
 		jiraKey,
 		name,
@@ -122,7 +115,10 @@ export async function retroTask(services: WorkflowServices, jiraKey: string) {
 		progress,
 		plan,
 		results,
-		await loadLessons(resolveStateBaseDir()),
+		await listLessons(services.deps.rootDir).catch(() => {
+			console.warn('Memory unavailable. Skipping retrospective matches.');
+			return [];
+		}),
 		workspaceId(services.deps.rootDir)
 	);
 	const reportPath = await services.deps.taskStore.writeReport(jiraKey, 'retro.md', report);
@@ -143,14 +139,14 @@ export async function learnTask(services: WorkflowServices, jiraKey: string): Pr
 		await services.portable.requirePass(jiraKey, 'verify');
 	}
 	const handoffLog = (await services.deps.taskStore.readLog(jiraKey, 'handoff.md')) ?? '';
-	const merged = mergeLessons(await loadLessons(resolveStateBaseDir()), jiraKey, [
+	const merged = await learnLessons(services.deps.rootDir, jiraKey, [
 		...candidatesFromTask(jiraKey, plan, handoffLog, workspaceId(services.deps.rootDir)),
 		...findingCandidates(
 			progress.portable ? await services.portable.runResults(jiraKey, progress.portable.runId) : [],
 			workspaceId(services.deps.rootDir)
 		),
 	]);
-	await saveLessons(resolveStateBaseDir(), merged.lessons);
+
 	await services.deps.taskStore.appendLog(jiraKey, 'learn.log', `created=${merged.created} merged=${merged.merged}`);
 	return {
 		jiraKey,
@@ -158,19 +154,4 @@ export async function learnTask(services: WorkflowServices, jiraKey: string): Pr
 		merged: merged.merged,
 		pending: merged.lessons.filter((lesson) => lesson.status === 'pending'),
 	};
-}
-
-export async function listLessons(): Promise<LessonRecord[]> {
-	return loadLessons(resolveStateBaseDir());
-}
-
-export async function setLessonStatus(id: string, status: 'approved' | 'rejected'): Promise<LessonRecord> {
-	const lessons = await loadLessons(resolveStateBaseDir());
-	const lesson = lessons.find((item) => item.id === id);
-	if (!lesson) {
-		throw new AppError('STATE_CORRUPTED', `No lesson with id ${id}.`);
-	}
-	lesson.status = status;
-	await saveLessons(resolveStateBaseDir(), lessons);
-	return lesson;
 }

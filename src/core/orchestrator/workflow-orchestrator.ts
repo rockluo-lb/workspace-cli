@@ -1,4 +1,5 @@
 import { TaskGroupStore } from '../group/task-group.js';
+import { listLessons, setLessonStatus } from '../memory/backend.js';
 import { PortableWorkflow } from '../portable/workflow.js';
 import { ProductivityLedger } from '../productivity/ledger.js';
 import type {
@@ -41,7 +42,7 @@ import { addFixStep, addStepScope } from './scope-changes.js';
 import { commitStep } from './step-commit.js';
 import { executeStep, requireLegacyCodeReview, reviewCode } from './step-execution.js';
 import { buildContext } from './task-context.js';
-import { buildBrief, learnTask, listLessons, recordHandoff, retroTask, setLessonStatus } from './task-memory.js';
+import { buildBrief, learnTask, recordHandoff, retroTask } from './task-memory.js';
 import { abortTask, adoptTask, resumeTask } from './task-recovery.js';
 import { startTask } from './task-start.js';
 import type { WorkflowServices } from './workflow-services.js';
@@ -161,10 +162,10 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 	}
 
 	listLessons(): Promise<LessonRecord[]> {
-		return listLessons();
+		return listLessons(this.services.deps.rootDir);
 	}
 
 	setLessonStatus(id: string, status: 'approved' | 'rejected'): Promise<LessonRecord> {
-		return setLessonStatus(id, status);
+		return setLessonStatus(this.services.deps.rootDir, id, status);
 	}
 }

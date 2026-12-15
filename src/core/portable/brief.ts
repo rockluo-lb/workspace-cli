@@ -2,10 +2,10 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { briefSchema, CONTRACT_VERSION, type ContextSource, type RoleBrief } from '../contracts/brief-schema.js';
 import { resolveDefinitions } from '../definitions/resolver.js';
-import { approvedForBrief, latestHandoffByStep, loadLessons } from '../memory/lessons.js';
+import { briefLessons } from '../memory/backend.js';
+import { latestHandoffByStep } from '../memory/lessons.js';
 import { activeRequirements, renderPlanTrace } from '../planning/plan-trace.js';
 import { loadProjectRules } from '../repo/project-rules.js';
-import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
 import type { BriefOptions, ExecutionPlan, JiraIssueContext, ProgressState } from '../shared/types.js';
 import { acceptanceMapping, renderAcceptanceMapping } from './acceptance.js';
 import { hash, sharedSource, type Snapshot } from './artifacts.js';
@@ -85,7 +85,7 @@ export async function assembleBrief(input: {
 		});
 	}
 	const lessons = [];
-	for (const lesson of approvedForBrief(await loadLessons(resolveStateBaseDir()), workspaceId(root))) {
+	for (const lesson of await briefLessons(root)) {
 		lessons.push({
 			id: lesson.id,
 			sourceId: await source('lesson', lesson.id, JSON.stringify(lesson)),

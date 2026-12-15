@@ -1,5 +1,5 @@
 import fs from 'fs-extra';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { ExecutionPlan, LessonKind, LessonRecord } from '../shared/types.js';
 
@@ -75,7 +75,8 @@ export function candidatesFromTask(
 export function mergeLessons(
 	existing: Lesson[],
 	jiraKey: string,
-	candidates: LessonCandidate[]
+	candidates: LessonCandidate[],
+	matchContent = false
 ): { lessons: Lesson[]; created: number; merged: number } {
 	const lessons = existing.map((lesson) => ({ ...lesson, evidence: [...lesson.evidence] }));
 	let created = 0;
@@ -88,7 +89,11 @@ export function mergeLessons(
 		const id = lessonId(candidate.kind, text, candidate.scope);
 		const legacyId = lessonId(candidate.kind, text);
 		const found = lessons.find(
-			(lesson) => lessonScope(lesson) === candidate.scope && (lesson.id === id || lesson.id === legacyId)
+			(lesson) =>
+				lessonScope(lesson) === candidate.scope &&
+				(lesson.id === id ||
+					lesson.id === legacyId ||
+					(matchContent && lessonId(lesson.kind, lesson.text) === legacyId))
 		);
 		const evidence = {
 			jiraKey,
@@ -157,5 +162,8 @@ export async function loadLessons(stateBaseDir: string): Promise<Lesson[]> {
 
 export async function saveLessons(stateBaseDir: string, lessons: Lesson[]): Promise<void> {
 	await fs.ensureDir(stateBaseDir);
-	await fs.writeJson(lessonsPath(stateBaseDir), { lessons }, { spaces: 2 });
+	const file = lessonsPath(stateBaseDir);
+	const temp = file + '.' + randomUUID();
+	await fs.writeFile(temp, JSON.stringify({ lessons }, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+	await fs.rename(temp, file);
 }

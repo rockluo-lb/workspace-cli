@@ -4,7 +4,7 @@ Jira-driven, step-based vibe coding workflow CLI. Run commands from the reposito
 
 ## Usage
 
-Node.js `>= 22`. Build, then register `vibe` globally:
+Node.js `>= 24` (run `nvm use` in the repository). Build, then register `vibe` globally:
 
 ```bash
 pnpm install
@@ -48,6 +48,18 @@ vibe dashboard --port 8788 --no-open
 The dashboard listens on `127.0.0.1:8787` by default. It prints a private, single-use link and opens the browser unless you pass `--no-open`. The browser exchanges the link fragment for a one-hour session. To renew it, restart the dashboard. Ctrl+C stops the server and its file watcher. Task commands work independently.
 
 The dashboard reads the current workspace under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes trigger refreshes across processes. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. The default session is read-only.
+
+### Memory Palace (M1)
+
+Open **记忆宫殿** at `/memory` in the authenticated dashboard. It shows the workspace, project fingerprint, migration counts and a sample of up to eight project records after binding. Refresh after each change. The page provides commands to run in the current local directory. It has no write endpoint.
+
+1. Run `vibe memory status` or `vibe memory migrate` for a read-only preview. Check the local directory and workspace. Each command below needs the latest `revision` from the preview or the preceding result's `view`.
+2. Run `vibe memory bind --revision <digest>` to confirm this directory. The project identifier is derived solely from its real local path. Separate directories have separate project libraries, even when their contents match. Moving the directory requires a new binding. Memory commands work without Git. Task directories and receipts stay workspace-specific.
+3. Run `vibe memory migrate --revision <digest>` to back up `lessons.json` and import this workspace. Global, unscoped, malformed and unrelated entries stay in the original file. Review counts, statuses and samples before switching. Repeat the import if the source changes.
+4. Run `vibe memory enable --revision <digest>` to use SQLite for listing, learning and review. Briefs still use the legacy selector. Activated workspaces exclude unscoped, global and subsequently rejected records. New SQLite lessons do not enter dispatch in M1.
+5. Run `vibe memory rollback --revision <digest>` to export the project records and audit delta before returning to legacy storage. The output path is printed. SQLite files are retained. Rollback does not copy new records into the global file.
+
+Use a private local state root outside the working directory (default `~/.vibe`). The local identity, per-user database, project databases and backups live under `<state-root>/memory-palace`. The CLI probes SQLite on demand. Without FTS5, exact lookups remain available. If SQLite is missing or a database is busy or unreadable, resolve the error before writing to that library. No automatic fallback writes occur.
 
 ### Optional decision requests
 
