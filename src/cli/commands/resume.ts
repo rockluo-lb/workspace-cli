@@ -1,8 +1,8 @@
 import type { Command } from 'commander';
-import type { AppContext } from '../runtime.js';
+import type { QueryContext } from '../runtime.js';
 import { printValue } from '../runtime.js';
 
-export function registerResumeCommand(program: Command, getApp: () => Promise<AppContext>): void {
+export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
 	program
 		.command('resume')
 		.argument('<jiraKey>')

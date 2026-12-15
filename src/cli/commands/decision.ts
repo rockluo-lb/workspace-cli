@@ -4,9 +4,13 @@ import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { pendingDecision, recordDecision } from '../../core/approval/decision.js';
 import { assertValidJiraKey } from '../../core/shared/validation.js';
-import { printValue, type AppContext } from '../runtime.js';
+import { printValue, type QueryContext } from '../runtime.js';
 
-export function registerDecisionCommand(program: Command, getApp: () => Promise<AppContext>) {
+export function registerDecisionCommand(
+	program: Command,
+	getApp: () => Promise<QueryContext>,
+	query: () => Promise<QueryContext>
+) {
 	program
 		.command('decision')
 		.argument('<jiraKey>')
@@ -15,7 +19,7 @@ export function registerDecisionCommand(program: Command, getApp: () => Promise<
 		.option('--from <file>', 'Strict host approval JSON')
 		.option('--signature <file>', 'Detached host signature')
 		.action(async (key: string, opts: { confirm?: boolean; from?: string; signature?: string }) => {
-			const { taskStore, config, orchestrator } = await getApp();
+			const { taskStore, config, orchestrator } = await (opts.confirm || opts.from ? getApp() : query());
 			assertValidJiraKey(key, config.jira.allowedPrefixes);
 			const progress = await taskStore.loadProgress(key);
 			if (!progress) throw new Error('Task not found');

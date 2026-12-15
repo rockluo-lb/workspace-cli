@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
 import process from 'node:process';
+import { createQueryApp } from '../core/create-app.js';
 import { AppError, toAppError } from '../core/shared/errors.js';
 import { ensureStateBaseDir, resolveWorkspaceStateDir } from '../core/shared/state-paths.js';
 import { acquireWriteLock } from '../core/state/write-lock.js';
@@ -37,6 +38,7 @@ import { createAppLoader } from './runtime.js';
 async function main(): Promise<void> {
 	const program = new Command();
 	const getApp = createAppLoader(process.cwd());
+	const query = () => createQueryApp(process.cwd());
 
 	program.name('vibe').description('Jira-driven step-based vibe coding workflow CLI').version('0.1.0');
 
@@ -46,7 +48,7 @@ async function main(): Promise<void> {
 	registerContextCommand(program, getApp);
 	registerPlanCommand(program, getApp);
 	registerReviewCommand(program, getApp);
-	registerDecisionCommand(program, getApp);
+	registerDecisionCommand(program, getApp, query);
 	registerCodeCommand(program, getApp);
 	registerCommitCommand(program, getApp);
 	registerVerifyCommand(program, getApp);
@@ -58,8 +60,8 @@ async function main(): Promise<void> {
 	registerHandoffCommand(program, getApp);
 
 	program.commandsGroup('Recovery and compatibility:');
-	registerShowCommand(program, getApp);
-	registerResumeCommand(program, getApp);
+	registerShowCommand(program, query);
+	registerResumeCommand(program, query);
 	registerAbortCommand(program, getApp);
 	registerScopeCommand(program, getApp);
 	registerFixCommand(program, getApp);
@@ -78,11 +80,16 @@ async function main(): Promise<void> {
 
 	let release: (() => Promise<void>) | undefined;
 	program.hook('preAction', async (_program, command) => {
-		if (['dashboard', 'skill', 'clean', 'show', 'resume', 'report', 'retro'].includes(command.name())) return;
-		if (command.parent !== program || !command.args[0]) return;
+		if (['dashboard', 'skill', 'clean', 'show', 'resume'].includes(command.name())) return;
+		if (command.parent !== program) return;
+		const workspaceReport = command.name() === 'report' && command.opts().all;
+		if (!workspaceReport && !command.args[0]) return;
 		if (command.name() === 'decision' && !command.opts().confirm && !command.opts().from) return;
 		const stateBase = await ensureStateBaseDir();
-		release = await acquireWriteLock(resolveWorkspaceStateDir(process.cwd(), stateBase.baseDir), command.args[0]);
+		release = await acquireWriteLock(
+			resolveWorkspaceStateDir(process.cwd(), stateBase.baseDir),
+			workspaceReport ? undefined : command.args[0]
+		);
 		await getApp(stateBase);
 	});
 	try {

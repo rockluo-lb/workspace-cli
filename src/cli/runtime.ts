@@ -2,6 +2,7 @@ import { createApp } from '../core/create-app.js';
 import type { StateBaseInit } from '../core/shared/state-paths.js';
 import { renderValueScreen } from './render.js';
 
+export type QueryContext = Omit<AppContext, 'stateBase'>;
 export type AppContext = Awaited<ReturnType<typeof createApp>>;
 
 export function createAppLoader(rootDir: string) {
