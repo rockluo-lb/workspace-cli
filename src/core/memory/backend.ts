@@ -2,10 +2,11 @@ import { AppError } from '../shared/errors.js';
 import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
 import type { LessonRecord } from '../shared/types.js';
 import { resolveIdentity } from './identity.js';
-import { approvedForBrief, loadLessons, mergeLessons, saveLessons, type LessonCandidate } from './lessons.js';
+import { approvedForBrief, loadLessons, saveLessons, type LessonCandidate } from './lessons.js';
 import { binding, validateLegacyFile, withMemoryLock } from './palace.js';
+import { ingest } from './policy.js';
 import { openLibrary, transaction } from './sqlite.js';
-import { persist, records, review, type Library } from './store.js';
+import { records, review, type Library } from './store.js';
 
 async function context(root: string) {
 	const identity = await resolveIdentity(root);
@@ -72,17 +73,7 @@ export function listLessons(root: string) {
 }
 export async function learnLessons(root: string, key: string, candidates: LessonCandidate[]) {
 	await resolveIdentity(root);
-	return withMemoryLock(() =>
-		access(root, true, (rows, target) => {
-			const merged = mergeLessons(rows, key, candidates, !!target);
-			if (target) {
-				for (const [i, row] of merged.lessons.entries()) {
-					if (rows[i]?.evidence.length !== row.evidence.length) persist(target.lib, target.actor, row);
-				}
-			} else rows.splice(0, rows.length, ...merged.lessons);
-			return merged;
-		})
-	);
+	return withMemoryLock(() => access(root, true, (rows, target) => ingest(root, key, candidates, rows, target)));
 }
 export async function setLessonStatus(root: string, id: string, status: 'approved' | 'rejected') {
 	await resolveIdentity(root);

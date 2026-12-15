@@ -152,6 +152,7 @@ export async function learnTask(services: WorkflowServices, jiraKey: string): Pr
 		jiraKey,
 		created: merged.created,
 		merged: merged.merged,
+		outcomes: merged.outcomes,
 		pending: merged.lessons.filter((lesson) => lesson.status === 'pending'),
 	};
 }
