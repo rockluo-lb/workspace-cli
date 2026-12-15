@@ -34,21 +34,35 @@ export async function report(key: string, id: string) {
 	return (await request('/tasks/' + key + '/artifacts/' + id)).text();
 }
 
-export async function submitDecision(task: Task, action: DecisionAction, reason: string) {
+export function submitDecision(task: Task, action: DecisionAction, reason: string) {
+	return submit(task, 'decisions/' + action, { digest: task.pendingDecision?.digest, reason });
+}
+export type Criterion = Task['matrix'][number];
+export function submitAcceptance(
+	task: Task,
+	item: Criterion,
+	body: { reason: string } | { feedbackId: string; fileIndexes: number[] }
+) {
+	return submit(task, 'reason' in body ? 'feedback' : 'fixes', {
+		acceptanceId: item.id,
+		attemptId: item.attemptId,
+		...body,
+	});
+}
+async function submit(task: Task, route: string, body: Record<string, unknown>) {
 	const { csrf } = await (await request('/csrf')).json();
-	const response = await fetch(api + '/tasks/' + task.jiraKey + '/decisions/' + action, {
+	const response = await fetch(api + '/tasks/' + task.jiraKey + '/' + route, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', 'X-Vibe-CSRF': csrf },
 		body: JSON.stringify({
 			requestId: crypto.randomUUID(),
 			runId: task.runId,
 			revision: task.revision,
-			digest: task.pendingDecision?.digest,
-			reason,
+			...body,
 		}),
 	});
 	if (!response.ok) {
 		const body = await response.json().catch(() => null);
-		throw Error(body?.error ?? '请求未完成，请刷新后核对决策状态。');
+		throw Error(body?.error ?? '请求未完成，请刷新后核对任务状态。');
 	}
 }

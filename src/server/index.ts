@@ -4,9 +4,14 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { decisionCommands, DecisionError, type Confirmation } from '../application/commands/decision.js';
+import {
+	dashboardCommands,
+	DecisionError,
+	type Confirmation,
+	type DashboardRequest,
+} from '../application/commands/decision.js';
 import { dashboardQueries } from '../application/queries/dashboard.js';
-import { decisionAction, decisionInput, keySchema } from '../contracts/dashboard.js';
+import { decisionAction, decisionInput, feedbackInput, fixInput, keySchema } from '../contracts/dashboard.js';
 import { AppError } from '../core/shared/errors.js';
 import { WorkspaceBusy } from '../core/state/write-lock.js';
 import { taskEvents } from './events.js';
@@ -14,10 +19,16 @@ import { taskEvents } from './events.js';
 const secret = () => randomBytes(32).toString('hex');
 const sections = ['plan', 'timeline', 'attempts', 'reviews', 'acceptance'] as const;
 const api = '/api/v1';
-export async function startDashboard(root: string, port: number, key?: string, confirm?: Confirmation) {
+export async function startDashboard(
+	root: string,
+	port: number,
+	key?: string,
+	confirm?: Confirmation,
+	permissions = { approvals: !!confirm, feedback: false }
+) {
 	if (key && !keySchema.safeParse(key).success) throw new AppError('INVALID_JIRA_KEY', 'Invalid Jira key');
 	const host = '127.0.0.1:' + port;
-	const queries = await dashboardQueries(root, !!confirm);
+	const queries = await dashboardQueries(root, !!confirm && permissions.approvals, !!confirm && permissions.feedback);
 	const dist = fileURLToPath(
 		new URL(import.meta.url.endsWith('.ts') ? '../../dist/dashboard/' : '../../dashboard/', import.meta.url)
 	);
@@ -66,14 +77,19 @@ export async function startDashboard(root: string, port: number, key?: string, c
 	});
 	if (confirm) {
 		const csrf = secret();
-		const submit = decisionCommands(root, queries, confirm);
+		const submit = dashboardCommands(root, queries, confirm);
 		app.get(api + '/csrf', async () => ({ csrf }));
-		for (const action of decisionAction.options) {
-			app.post<{ Params: { key: string } }>(api + '/tasks/:key/decisions/' + action, async (req, reply) => {
+		function register(route: string, parse: (body: unknown) => DashboardRequest) {
+			app.post<{ Params: { key: string } }>(api + '/tasks/:key/' + route, async (req, reply) => {
 				if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
 					return reply.code(403).send();
-				const input = decisionInput.safeParse(req.body);
-				if (!keySchema.safeParse(req.params.key).success || !input.success) return reply.code(400).send();
+				if (!keySchema.safeParse(req.params.key).success) return reply.code(400).send();
+				let submission: DashboardRequest;
+				try {
+					submission = parse(req.body);
+				} catch {
+					return reply.code(400).send();
+				}
 				const disconnected = new AbortController();
 				const cancel = () => disconnected.abort();
 				reply.raw.once('close', cancel);
@@ -83,7 +99,7 @@ export async function startDashboard(root: string, port: number, key?: string, c
 					AbortSignal.timeout(Math.max(0, Math.min(90000, expires - Date.now()))),
 				]);
 				try {
-					await submit(req.params.key, action, input.data, signal);
+					await submit(req.params.key, submission, signal);
 					return reply.code(204).send();
 				} catch (error) {
 					if (error instanceof DecisionError) return reply.code(error.status).send({ error: error.message });
@@ -94,6 +110,13 @@ export async function startDashboard(root: string, port: number, key?: string, c
 					reply.raw.off('close', cancel);
 				}
 			});
+		}
+		if (permissions.approvals)
+			for (const action of decisionAction.options)
+				register('decisions/' + action, (body) => ({ action, input: decisionInput.parse(body) }));
+		if (permissions.feedback) {
+			register('feedback', (body) => ({ action: 'feedback', input: feedbackInput.parse(body) }));
+			register('fixes', (body) => ({ action: 'fixes', input: fixInput.parse(body) }));
 		}
 	}
 	app.get(api + '/events', async (_req, reply) => {
@@ -111,7 +134,7 @@ export async function startDashboard(root: string, port: number, key?: string, c
 		app.get<{ Params: { key: string } }>(api + '/tasks/:key/' + section, async (req) => {
 			const { task } = await queries.get(req.params.key);
 			return section === 'acceptance'
-				? { runId: task.runId, counts: task.acceptance, matrix: task.matrix }
+				? { runId: task.runId, revision: task.revision, counts: task.acceptance, matrix: task.matrix }
 				: task[section];
 		});
 	app.get<{ Params: { key: string; id: string } }>(api + '/tasks/:key/artifacts/:id', async (req, reply) => {

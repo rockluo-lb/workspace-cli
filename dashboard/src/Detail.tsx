@@ -5,6 +5,7 @@ import Markdown from 'react-markdown';
 import { Link, useParams, useSearchParams } from 'react-router';
 import type { DecisionAction, Overview, Task } from '../../src/contracts/dashboard';
 import { artifactUrl, client, detail, report, submitDecision } from './api';
+import { Feedback } from './Feedback';
 import s from './style.module.css';
 
 function SafeText({ text }: { text: string }) {
@@ -76,7 +77,7 @@ function Preview({ task }: { task: Task }) {
 		</>
 	);
 }
-function Acceptance({ task }: { task: Task }) {
+function Acceptance({ task, notify }: { task: Task; notify: (text: string, ok: boolean) => void }) {
 	return (
 		<>
 			{!task.acceptance ? (
@@ -122,6 +123,7 @@ function Acceptance({ task }: { task: Task }) {
 							</div>
 						);
 					})}
+					<Feedback key={task.revision} task={task} item={item} notify={notify} />
 				</article>
 			))}
 			<Preview task={task} />
@@ -338,7 +340,15 @@ export default function Detail({ data }: { data: Overview }) {
 						{
 							key: 'acceptance',
 							label: '验收与交付',
-							children: <Acceptance key={task.runId} task={task} />,
+							children: (
+								<Acceptance
+									key={task.runId}
+									task={task}
+									notify={(text, ok) =>
+										void notice.open({ type: ok ? 'success' : 'error', content: text })
+									}
+								/>
+							),
 						},
 					]}
 				/>

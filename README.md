@@ -61,6 +61,14 @@ Preview retained Markdown, text, PNG, JPEG and WebP files up to 8 MiB under the 
 
 For UI development, run `pnpm build`, then `pnpm dev dashboard --no-open` and `pnpm dev:dashboard` in separate terminals. Open the printed link with the port changed from `8787` to `5173` before using the link elsewhere. Production installs serve the built UI directly from `dist/dashboard`.
 
+### Acceptance feedback and repairs
+
+Use `vibe dashboard PROJ-123 --allow-feedback` in an interactive terminal. This permission is independent of `--allow-approvals`. Enable both flags to use both features. Strict and legacy tasks remain read-only for acceptance feedback.
+
+1. Open **验收与交付** and choose **提交验收反馈** for a criterion with current branch review or verification evidence. Confirm the feedback in the terminal. Feedback records the run, criterion, source attempt, author and observation. It leaves the delivery verdict unchanged.
+2. To schedule a repair, choose **追加 Fix** on the feedback. Select explicit files from committed steps mapped to that criterion and confirm the file list in the terminal. The dashboard never accepts arbitrary file paths or verification commands. An outstanding decision, active dispatch, open step or stale snapshot prevents the write.
+3. Follow `vibe resume PROJ-123` to dispatch coding, commit the fix, review the updated branch and verify again. The panel links the feedback to the step and marks it reverified only when current receipts cover and pass the criterion. No code is edited or committed by the dashboard.
+
 ## Human decisions and delivery
 
 Use `vibe decision KEY` to inspect a pending requirement or architecture decision. Blocking questions suspend the previous plan. Resolve them in an explicit spec and resubmit with `vibe plan KEY --from <file>`. Requirement decisions also cover user-sourced answers, requirement revisions, missing criteria and sensitive task signals. Complex work, shared interfaces, cross-repo work, permission changes and unresolved uncertainty at the review limit can require architecture confirmation.

@@ -1,5 +1,6 @@
+import { requireDecisions } from '../approval/decision.js';
 import { resolveScopeFiles } from '../execution/scope-files.js';
-import { validateAcceptanceIds } from '../portable/acceptance.js';
+import { repairFiles, validateAcceptanceIds } from '../portable/acceptance.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
 import type { AddStepOptions, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';
@@ -117,6 +118,32 @@ export async function addFixStep(
 	const stepId = Math.max(0, ...plan.steps.map((item) => item.id)) + 1;
 	const acceptanceIds = options.acceptanceIds ?? [];
 	validateAcceptanceIds(acceptanceIds, plan.acceptanceCriteria ?? [], `Step ${stepId}`);
+	const repair = options.feedback;
+	if (repair) {
+		const feedback = progress.acceptanceFeedback?.find((item) => item.request.requestId === repair.id);
+		if (
+			!feedback ||
+			feedback.fix ||
+			feedback.runId !== progress.portable?.runId ||
+			progress.portable.strict ||
+			acceptanceIds.length !== 1 ||
+			acceptanceIds[0] !== feedback.acceptanceId ||
+			type !== 'fix' ||
+			options.replan ||
+			options.fromDiff
+		)
+			throw new AppError('PLAN_INVALID', 'Invalid acceptance feedback for this repair.');
+		requireDecisions(progress, plan);
+		const allowed = repairFiles(plan, feedback.acceptanceId);
+		if (expectedFiles.some((file) => !allowed.includes(file)))
+			throw new AppError('DIFF_OUT_OF_SCOPE', 'Repair exceeds acceptance scope.');
+		feedback.fix = {
+			stepId,
+			request: repair.request,
+			author: repair.author,
+			at: new Date().toISOString(),
+		};
+	}
 	const step: PlanStep = {
 		id: stepId,
 		title: `${label}: ${body}`,
@@ -130,10 +157,6 @@ export async function addFixStep(
 		origin: options.replan ? 'extend' : 'fix',
 		...(acceptanceIds.length > 0 && { acceptanceIds }),
 	};
-	plan.steps = [...plan.steps, step];
-	await services.deps.taskStore.savePlan(jiraKey, plan);
-	await savePlanReport(services, jiraKey, progress, plan);
-
 	// Extending the scope changes the plan itself, so it goes back through plan review.
 	const replan = options.replan || Boolean(progress.portable?.strict);
 	const reopened =
@@ -144,6 +167,10 @@ export async function addFixStep(
 	reopened.codeReviewIteration = 0;
 	reopened.lastError = undefined;
 	if (options.replan) reopened.reviewIteration = 0;
+	plan.steps = [...plan.steps, step];
+	await services.deps.taskStore.savePlan(jiraKey, plan);
+	await savePlanReport(services, jiraKey, progress, plan);
+
 	await services.deps.taskStore.saveProgress(jiraKey, reopened);
 	await services.deps.taskStore.appendLog(
 		jiraKey,

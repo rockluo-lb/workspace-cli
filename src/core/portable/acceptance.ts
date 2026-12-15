@@ -147,3 +147,20 @@ export function renderBranchReviewEvidence(result: Extract<RoleResult, { role: '
 		.join('\n');
 	return `# Branch review evidence\n\nDiff: \`${result.baseSha}..${result.headSha}\`\n\n## Checked\n\n${checked || 'None reported.'}\n\n## Unreviewed scope\n\n${unreviewed || (result.unreviewed ? 'None.' : 'None reported.')}\n\n## Findings\n\n${findings || 'None.'}\n`;
 }
+
+/** Only explicit paths already mapped to this criterion may enter a dashboard repair. */
+export function repairFiles(plan: ExecutionPlan, acceptanceId: string) {
+	const paths = plan.steps
+		.filter((step) => step.status === 'committed' && step.acceptanceIds?.includes(acceptanceId))
+		.flatMap((step) => step.expectedFiles);
+	return [
+		...new Set(
+			paths.filter(
+				(file) =>
+					file === file.trim() &&
+					!/[\\:*?[\]{}\p{Cc}\p{Cf}]/u.test(file) &&
+					!file.split('/').some((part) => ['', '.', '..', '.git'].includes(part.toLowerCase()))
+			)
+		),
+	].sort();
+}

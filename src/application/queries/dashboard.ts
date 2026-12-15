@@ -11,13 +11,15 @@ import {
 import { pendingDecision } from '../../core/approval/decision.js';
 import { renderSpec } from '../../core/contracts/task-spec.js';
 import { createQueryApp } from '../../core/create-app.js';
-import { acceptanceMapping } from '../../core/portable/acceptance.js';
+import { acceptanceMapping, repairFiles } from '../../core/portable/acceptance.js';
 import { hash } from '../../core/portable/artifacts.js';
 import { workspaceId } from '../../core/shared/state-paths.js';
 import type { TaskStatus } from '../../core/shared/types.js';
 import { humanReviewItems } from '../../core/templates/human-review.js';
 import { attemptsFor } from './attempts.js';
 import { directory, inventory, readArtifact, redact, types } from './files.js';
+
+class SnapshotChanged extends Error {}
 
 const phases: Record<TaskStatus, Summary['displayStatus']> = {
 	initialized: 'Planning',
@@ -33,7 +35,7 @@ const phases: Record<TaskStatus, Summary['displayStatus']> = {
 	aborted: 'Aborted',
 };
 
-export async function dashboardQueries(root: string, approvalsEnabled = false) {
+export async function dashboardQueries(root: string, approvalsEnabled = false, feedbackEnabled = false) {
 	const { taskStore, orchestrator, stateRoot } = await createQueryApp(root);
 	const base = path.dirname(path.dirname(stateRoot));
 	const tasksDir = path.join(stateRoot, 'tasks');
@@ -80,7 +82,11 @@ export async function dashboardQueries(root: string, approvalsEnabled = false) {
 		const current = async (kind: 'verify' | 'branch-review') => {
 			const latest = attempts.find((a) => a.role === kind && a.acceptedAt);
 			if (!latest) return;
-			const result = await portable.currentOutcome(key, kind).catch(() => undefined);
+			// A new open step invalidates delivery receipts even before a worker changes Git.
+			const result =
+				committed === steps.length
+					? await portable.currentOutcome(key, kind).catch(() => undefined)
+					: undefined;
 			for (const item of attempts)
 				if (item.role === kind && item.acceptedAt) item.current = item.id === result?.attemptId;
 			if (!result || result.role !== kind || !attempts.some((a) => a.current && a.role === kind)) {
@@ -92,16 +98,70 @@ export async function dashboardQueries(root: string, approvalsEnabled = false) {
 		const review = await current('branch-review');
 		const verification = await current('verify');
 		const trace = !!(p.portable?.strict?.acceptanceTraceVersion || plan?.spec?.verificationMethods);
+		const dispatched = !!role || files.has('active-dispatch.json');
+		const feedback = (p.acceptanceFeedback ?? []).filter((f) => f.runId === runId);
+		for (const item of feedback) {
+			timeline.push({ at: item.at, label: '验收反馈 · ' + item.acceptanceId });
+			if (item.fix)
+				timeline.push({
+					at: item.fix.at,
+					label: '追加 Fix · ' + item.acceptanceId + ' · Step ' + item.fix.stepId,
+				});
+		}
 		const matrix =
 			trace && plan
-				? (acceptanceMapping(plan) ?? []).map((c) => ({
-						...c,
-						review: review?.acceptance?.find((a) => a.id === c.id),
-						verification:
+				? (acceptanceMapping(plan) ?? []).map((c) => {
+						const branch = review?.acceptance?.find((a) => a.id === c.id);
+						const final =
 							review?.verdict === 'pass'
 								? verification?.acceptance?.find((a) => a.id === c.id)
-								: undefined,
-					}))
+								: undefined;
+						const attemptId = final ? verification?.attemptId : branch ? review?.attemptId : undefined;
+						const canFeedback = !!(
+							feedbackEnabled &&
+							attemptId &&
+							mode === 'portable' &&
+							!pending &&
+							!dispatched &&
+							steps.length &&
+							committed === steps.length &&
+							['coding', 'failed', 'pr_ready', 'verifying', 'plan_approved'].includes(p.status)
+						);
+						const scope = canFeedback ? repairFiles(plan, c.id) : [];
+						return {
+							...c,
+							review: branch,
+							verification: final,
+							attemptId,
+							canFeedback,
+							repairFiles: scope,
+							feedback: feedback
+								.filter((f) => f.acceptanceId === c.id)
+								.map((f) => {
+									const step = steps.find(
+										(s) => s.id === f.fix?.stepId && s.acceptanceIds?.includes(c.id)
+									);
+									return {
+										id: f.request.requestId,
+										reason: f.reason,
+										author: f.author,
+										at: f.at,
+										attemptId: f.attemptId,
+										stepId: f.fix?.stepId,
+										canFix: canFeedback && !f.fix && scope.length > 0,
+										state: !f.fix
+											? 'open'
+											: step?.status !== 'committed'
+												? 'coding'
+												: branch?.status !== 'covered' || review?.verdict !== 'pass'
+													? 'review'
+													: final?.status === 'passed'
+														? 'passed'
+														: 'verify',
+									};
+								}),
+						};
+					})
 				: [];
 		const count = (status: string) => matrix.filter((c) => c.verification?.status === status).length;
 		const acceptance =
@@ -159,6 +219,10 @@ export async function dashboardQueries(root: string, approvalsEnabled = false) {
 		if (!nextAction || (p.status === 'failed' && !p.portable)) nextAction = 'vibe resume ' + key;
 		if (role && p.status !== 'aborted' && !pending)
 			nextAction = '等待 ' + role + ' 回执，使用 vibe resume ' + key + ' 查看派发详情。';
+		if (displayStatus === 'Developing' && p.portable && !role && committed === steps.length) {
+			if (nextAction === 'vibe brief ' + key + ' --role branch-review') displayStatus = 'Reviewing';
+			else if (nextAction === 'vibe brief ' + key + ' --role verify') displayStatus = 'Verifying';
+		}
 		if (displayStatus === 'Blocked' && nextAction.startsWith('vibe pr ')) nextAction = 'vibe resume ' + key;
 		const artifacts: Task['artifacts'] = [];
 		const available = new Map<string, string>();
@@ -184,7 +248,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false) {
 		const scores = [];
 		if (p.lastUncertaintyScore !== undefined) scores.push('计划评审 · 不确定性评分 ' + p.lastUncertaintyScore);
 		if (p.lastRiskScore !== undefined) scores.push('代码评审 · 风险评分 ' + p.lastRiskScore);
-		const dispatched = !!role || files.has('active-dispatch.json');
+
 		const canApprove = approvalsEnabled && mode !== 'strict' && pending?.digest && !dispatched;
 		const canRevise =
 			canApprove &&
@@ -250,7 +314,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false) {
 					? humanReviewItems({ plan, progress: p, acceptance: verification?.acceptance })
 					: [],
 		});
-		if ((await inventory(dir)).revision !== inventoryRevision) throw Error('Updating');
+		if ((await inventory(dir)).revision !== inventoryRevision) throw new SnapshotChanged();
 		const task: Task = JSON.parse(JSON.stringify(parsed, (_k, v) => (typeof v === 'string' ? redact(v) : v)));
 		return {
 			task,
@@ -261,13 +325,24 @@ export async function dashboardQueries(root: string, approvalsEnabled = false) {
 			},
 		};
 	}
-	async function get(key: string) {
-		try {
-			return await snapshot(key);
-		} catch {
-			await new Promise((resolve) => setTimeout(resolve, 100));
-			return snapshot(key);
+	// Only share in-flight reads. Mutations always validate a fresh snapshot under the write lock.
+	const reading = new Map<string, ReturnType<typeof snapshot>>();
+	async function fresh(key: string) {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				return await snapshot(key);
+			} catch (error) {
+				if (attempt >= 4 || (attempt > 0 && !(error instanceof SnapshotChanged))) throw error;
+				await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+			}
 		}
+	}
+	function get(key: string) {
+		const current = reading.get(key);
+		if (current) return current;
+		const pending = fresh(key).finally(() => reading.delete(key));
+		reading.set(key, pending);
+		return pending;
 	}
 	async function overview() {
 		const tasks: Summary[] = [];
@@ -293,6 +368,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false) {
 		return overviewSchema.parse({
 			workspace: workspaceId(root),
 			approvalsEnabled,
+			feedbackEnabled,
 			name: path.basename(root),
 			tasks,
 			unreadable,
@@ -316,5 +392,5 @@ export async function dashboardQueries(root: string, approvalsEnabled = false) {
 			return null;
 		}
 	}
-	return { get, overview, tasksDir, run };
+	return { get, fresh, overview, tasksDir, run };
 }

@@ -276,7 +276,10 @@ export function App() {
 			<main>
 				<div className={s.meta}>
 					<span>
-						{data?.name} / {data?.approvalsEnabled ? '终端确认已启用' : '只读工作区'}
+						{data?.name} /{' '}
+						{[data?.approvalsEnabled && '决策确认', data?.feedbackEnabled && '验收反馈']
+							.filter(Boolean)
+							.join(' · ') || '只读工作区'}
 					</span>
 					<span>
 						{q.dataUpdatedAt ? '最后同步 ' + new Date(q.dataUpdatedAt).toLocaleTimeString() : '正在同步'}{' '}

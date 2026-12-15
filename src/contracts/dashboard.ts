@@ -27,6 +27,17 @@ export const decisionInput = z.strictObject({
 		.max(500)
 		.regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u),
 });
+export const feedbackInput = decisionInput.omit({ digest: true }).extend({
+	runId: str.min(1),
+	acceptanceId: str.min(1).max(128),
+	attemptId: z.uuid(),
+});
+export const fixInput = feedbackInput
+	.omit({ reason: true })
+	.extend({ feedbackId: z.uuid(), fileIndexes: z.array(count).min(1).max(256) });
+export type FeedbackInput = z.infer<typeof feedbackInput>;
+export type FixInput = z.infer<typeof fixInput>;
+export type DashboardAction = DecisionAction | 'feedback' | 'fixes';
 export type DecisionInput = z.infer<typeof decisionInput>;
 const decision = z.object({
 	stage: z.enum(['requirement', 'architecture']),
@@ -94,6 +105,21 @@ export const detailSchema = summarySchema.extend({
 			id: str,
 			text: str,
 			stepIds: z.array(count),
+			attemptId: str.optional(),
+			canFeedback: z.boolean(),
+			repairFiles: list,
+			feedback: z.array(
+				z.object({
+					id: str,
+					reason: str,
+					author: str,
+					at: str,
+					attemptId: str,
+					stepId: count.optional(),
+					canFix: z.boolean(),
+					state: z.enum(['open', 'coding', 'review', 'verify', 'passed']),
+				})
+			),
 			verificationMethods: list.optional(),
 			review: outcome.optional(),
 			verification: outcome.optional(),
@@ -105,6 +131,7 @@ export const detailSchema = summarySchema.extend({
 export const overviewSchema = z.object({
 	workspace: str,
 	approvalsEnabled: z.boolean(),
+	feedbackEnabled: z.boolean(),
 	name: str,
 	tasks: z.array(summarySchema),
 	unreadable: list,

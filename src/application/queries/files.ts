@@ -29,12 +29,12 @@ export async function inventory(dir: string) {
 				continue;
 			}
 			if (!entry.isFile()) {
-				if (types[path.extname(name)]) continue;
+				if (name !== 'plan.md' && types[path.extname(name)]) continue;
 				throw Error('Invalid task file');
 			}
 			const stat = await lstat(file);
 			if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) {
-				if (types[path.extname(name)]) continue;
+				if (name !== 'plan.md' && types[path.extname(name)]) continue;
 				throw Error('Invalid state file');
 			}
 			files.set(name, [stat.ino, stat.mtimeMs, stat.size].join(':'));

@@ -1,4 +1,4 @@
-import type { DecisionState } from '../approval/decision.js';
+import type { DecisionRequest, DecisionState } from '../approval/decision.js';
 import type { EvidenceKind, TaskSpec } from '../contracts/task-spec.js';
 import type { Snapshot } from '../portable/artifacts.js';
 import type { Classification, Profile, Signal } from '../routing/profile.js';
@@ -396,7 +396,18 @@ export interface StrictWorkflow {
 	skills?: PinnedSource[];
 }
 
+export interface AcceptanceFeedback {
+	request: DecisionRequest;
+	runId: string;
+	acceptanceId: string;
+	attemptId: string;
+	reason: string;
+	author: string;
+	at: string;
+	fix?: { request: DecisionRequest; stepId: number; author: string; at: string };
+}
 export interface ProgressState {
+	acceptanceFeedback?: AcceptanceFeedback[];
 	human?: DecisionState;
 	sensitiveRequirements?: string[];
 	requirementsHash?: string;
@@ -585,6 +596,7 @@ export interface LearnResult {
 export type StepType = 'feat' | 'refactor' | 'fix' | 'style';
 
 export interface AddStepOptions {
+	feedback?: { id: string; request: DecisionRequest; author: string };
 	acceptanceIds?: string[];
 	/** Commit prefix and title label of the new step; defaults to `fix`. */
 	type?: StepType;
