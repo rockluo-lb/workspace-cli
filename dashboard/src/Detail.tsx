@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Drawer, Spin, Steps, Tabs, Tag, Timeline } from 'antd';
+import { Alert, Button, Drawer, Input, message, Spin, Steps, Tabs, Tag, Timeline } from 'antd';
 import { useState } from 'react';
 import Markdown from 'react-markdown';
 import { Link, useParams, useSearchParams } from 'react-router';
-import type { Overview, Task } from '../../src/contracts/dashboard';
-import { artifactUrl, detail, report } from './api';
+import type { DecisionAction, Overview, Task } from '../../src/contracts/dashboard';
+import { artifactUrl, client, detail, report, submitDecision } from './api';
 import s from './style.module.css';
 
 function SafeText({ text }: { text: string }) {
@@ -163,8 +163,60 @@ function Activity({ task }: { task: Task }) {
 		</div>
 	);
 }
+function DecisionForm({ task, notify }: { task: Task; notify: (text: string, success: boolean) => void }) {
+	const [reason, setReason] = useState('');
+	const [busy, setBusy] = useState<DecisionAction>();
+	async function handle(action: DecisionAction) {
+		setBusy(action);
+		try {
+			await submitDecision(task, action, reason.trim());
+			await client.invalidateQueries();
+			notify(
+				action === 'approve' ? '已记录人工确认，后续评审仍按原流程执行。' : '已记录修改意见，等待修订方案。',
+				true
+			);
+		} catch (error) {
+			await client.invalidateQueries();
+			notify(error instanceof Error ? error.message : '提交失败，请刷新。', false);
+		} finally {
+			setBusy(undefined);
+		}
+	}
+	return (
+		<div>
+			<h3>确认理由或修改意见</h3>
+			<Input
+				aria-label="确认理由或修改意见"
+				value={reason}
+				onChange={(e) => setReason(e.target.value)}
+				placeholder="请说明判断依据或需要修改的内容"
+				maxLength={500}
+				showCount
+				disabled={!!busy}
+			/>
+			<p>
+				{task.availableActions.map((action) => (
+					<Button
+						key={action}
+						style={{ marginRight: 10 }}
+						type={action === 'approve' ? 'primary' : 'default'}
+						loading={busy === action}
+						disabled={!reason.trim() || !!busy}
+						onClick={() => void handle(action)}
+					>
+						{action === 'approve' ? '提交确认' : '要求调整'}
+					</Button>
+				))}
+			</p>
+			{busy && (
+				<Alert type="info" title="请在启动工作台的终端核对请求并输入确认短语，按回车可取消。90 秒内有效。" />
+			)}
+		</div>
+	);
+}
 export default function Detail({ data }: { data: Overview }) {
 	const { key = '' } = useParams();
+	const [notice, holder] = message.useMessage();
 	const [params, setParams] = useSearchParams();
 	const summary = data.tasks.find((t) => t.jiraKey === key);
 	const q = useQuery({
@@ -194,12 +246,20 @@ export default function Detail({ data }: { data: Overview }) {
 				</>
 			)}
 			<Alert type="info" title={d.instruction} />
+			{task.availableActions.length > 0 && (
+				<DecisionForm
+					key={task.revision}
+					task={task}
+					notify={(text, ok) => void notice.open({ type: ok ? 'success' : 'error', content: text })}
+				/>
+			)}
 		</>
 	) : (
 		<p>暂无待决策事项</p>
 	);
 	return (
 		<>
+			{holder}
 			<Link to="/">← 返回概览</Link>
 			<h1>
 				{key} {task.title}

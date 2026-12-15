@@ -10,13 +10,13 @@ import { DefaultPlanner } from './planning/planner.js';
 import { DefaultRepoContextAnalyzer } from './repo/repo-context-analyzer.js';
 import { loadOrCreateConfig, readConfig } from './shared/config.js';
 import { createLogger } from './shared/logger.js';
-import { ensureStateBaseDir, resolveWorkspaceStateDir } from './shared/state-paths.js';
+import { ensureStateBaseDir, resolveWorkspaceStateDir, type StateBaseInit } from './shared/state-paths.js';
 import { FileTaskStore } from './state/task-store.js';
 import { MarkdownPrBuilder } from './templates/pr-builder.js';
 import { createExternalToolAdapter } from './tools/tool-factory.js';
 
-export async function createApp(rootDir: string) {
-	const stateBase = await ensureStateBaseDir();
+export async function createApp(rootDir: string, initialized?: StateBaseInit) {
+	const stateBase = initialized ?? (await ensureStateBaseDir());
 	const stateRoot = resolveWorkspaceStateDir(rootDir, stateBase.baseDir);
 	const config = await loadOrCreateConfig(rootDir, stateRoot);
 	return { stateBase, ...assembleApp(rootDir, stateRoot, config) };

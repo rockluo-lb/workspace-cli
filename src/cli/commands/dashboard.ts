@@ -1,18 +1,25 @@
 import type { Command } from 'commander';
 import { spawn } from 'node:child_process';
+import { AppError } from '../../core/shared/errors.js';
 
 export function registerDashboardCommand(program: Command) {
 	program
 		.command('dashboard [jiraKey]')
-		.description('Open the read-only local workspace dashboard')
+		.description('Open the local workspace dashboard (read-only by default)')
 		.option('--port <port>', 'Loopback port', '8787')
+		.option('--allow-approvals', 'Allow ordinary decisions with interactive terminal confirmation')
 		.option('--no-open', 'Print the link without opening a browser')
-		.action(async (key: string | undefined, options: { port: string; open: boolean }) => {
+		.action(async (key: string | undefined, options: { port: string; open: boolean; allowApprovals?: boolean }) => {
 			const port = Number(options.port);
 			if (!/^\d+$/.test(options.port) || port < 1 || port > 65535)
 				throw Error('Choose a --port between 1 and 65535.');
 			const { startDashboard } = await import('../../server/index.js');
-			const service = await startDashboard(process.cwd(), port, key);
+			if (options.allowApprovals && (!process.stdin.isTTY || !process.stdout.isTTY))
+				throw new AppError('CAPABILITY_UNAVAILABLE', '--allow-approvals requires an interactive terminal.');
+			const confirm = options.allowApprovals
+				? (await import('../dashboard-confirmation.js')).confirmDashboardDecision
+				: undefined;
+			const service = await startDashboard(process.cwd(), port, key, confirm);
 			process.stdout.write('Vibe Dashboard · one-time link (private)\n' + service.url + '\nCtrl+C to stop\n');
 			const stop = async () => {
 				process.off('SIGINT', stop);

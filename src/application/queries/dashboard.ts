@@ -33,7 +33,7 @@ const phases: Record<TaskStatus, Summary['displayStatus']> = {
 	aborted: 'Aborted',
 };
 
-export async function dashboardQueries(root: string) {
+export async function dashboardQueries(root: string, approvalsEnabled = false) {
 	const { taskStore, orchestrator, stateRoot } = await createQueryApp(root);
 	const base = path.dirname(path.dirname(stateRoot));
 	const tasksDir = path.join(stateRoot, 'tasks');
@@ -46,7 +46,7 @@ export async function dashboardQueries(root: string) {
 	async function snapshot(key: string) {
 		keySchema.parse(key);
 		const dir = path.join(await canonicalTasks(), key);
-		const { files, revision } = await inventory(dir);
+		const { files, revision: inventoryRevision } = await inventory(dir);
 		const p = await taskStore.loadProgress(key);
 		const plan = await taskStore.loadPlan(key);
 		const issue = await taskStore.loadIssue(key);
@@ -58,6 +58,7 @@ export async function dashboardQueries(root: string) {
 			(plan && plan.jiraKey !== key)
 		)
 			throw Error('Inconsistent identity');
+		const revision = hash(JSON.stringify([inventoryRevision, p, plan, issue]));
 		const runId = p.portable?.runId ?? null;
 		if (p.portable && (typeof runId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(runId))) throw Error('Invalid run');
 		const mode = !p.portable ? 'legacy' : p.portable.strict ? 'strict' : 'portable';
@@ -65,6 +66,11 @@ export async function dashboardQueries(root: string) {
 			at: h.at,
 			label: h.status === 'failed' ? '检查失败 · failed' : h.status,
 		}));
+		for (const { at, value } of p.human?.approvals ?? []) timeline.push({ at, label: '人工确认 · ' + value.stage });
+		for (const change of p.human?.changes ?? []) {
+			timeline.push({ at: change.at, label: '要求调整 · ' + change.stage });
+			if (change.revisedAt) timeline.push({ at: change.revisedAt, label: '已修订方案 · ' + change.stage });
+		}
 		const { attempts, role } = await attemptsFor(dir, files, key, runId, timeline);
 		const pending = pendingDecision(p, plan);
 		const steps = plan?.steps ?? [];
@@ -178,6 +184,19 @@ export async function dashboardQueries(root: string) {
 		const scores = [];
 		if (p.lastUncertaintyScore !== undefined) scores.push('计划评审 · 不确定性评分 ' + p.lastUncertaintyScore);
 		if (p.lastRiskScore !== undefined) scores.push('代码评审 · 风险评分 ' + p.lastRiskScore);
+		const dispatched = !!role || files.has('active-dispatch.json');
+		const canApprove = approvalsEnabled && mode !== 'strict' && pending?.digest && !dispatched;
+		const canRevise =
+			canApprove &&
+			!committed &&
+			['planned', 'reviewing', 'plan_approved', 'failed', 'coding'].includes(p.status);
+		const change = p.human?.changes?.at(-1);
+		let instruction = '在交互终端运行 vibe decision ' + key + ' --confirm';
+		if (canApprove) instruction = '在此提交理由，然后在启动工作台的终端确认。';
+		else if (change && !change.revisedAt) instruction = '已要求调整，等待 Lead 修订计划后重新评审。';
+		else if (!pending?.digest) instruction = '请先澄清问题，再更新规格和计划。';
+		else if (dispatched) instruction = '请等待当前派发结束后再确认。';
+		else if (mode === 'strict') instruction = '请在可信宿主核实身份并签名，通过 --from 和 --signature 提交。';
 		const parsed = detailSchema.parse({
 			scores,
 			jiraKey: key,
@@ -194,14 +213,10 @@ export async function dashboardQueries(root: string) {
 			blocker,
 			nextAction,
 			latest: timeline[0],
-			availableActions: [],
+			availableActions: canApprove ? (canRevise ? ['approve', 'request-changes'] : ['approve']) : [],
 			pendingDecision: pending && {
 				...pending,
-				instruction: !pending.digest
-					? '请先澄清问题，再更新规格和计划。'
-					: mode === 'strict'
-						? '请在可信宿主核实身份并签名，通过 --from 和 --signature 提交。'
-						: '在交互终端运行 vibe decision ' + key + ' --confirm',
+				instruction,
 			},
 			description: issue.description ?? '',
 			criteria: issue.acceptanceCriteria ?? [],
@@ -235,7 +250,7 @@ export async function dashboardQueries(root: string) {
 					? humanReviewItems({ plan, progress: p, acceptance: verification?.acceptance })
 					: [],
 		});
-		if ((await inventory(dir)).revision !== revision) throw Error('Updating');
+		if ((await inventory(dir)).revision !== inventoryRevision) throw Error('Updating');
 		const task: Task = JSON.parse(JSON.stringify(parsed, (_k, v) => (typeof v === 'string' ? redact(v) : v)));
 		return {
 			task,
@@ -277,6 +292,7 @@ export async function dashboardQueries(root: string) {
 			tasks.filter((t) => states.includes(t.displayStatus)).length;
 		return overviewSchema.parse({
 			workspace: workspaceId(root),
+			approvalsEnabled,
 			name: path.basename(root),
 			tasks,
 			unreadable,

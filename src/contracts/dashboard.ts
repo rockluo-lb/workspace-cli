@@ -14,6 +14,20 @@ export const statuses = [
 	'Ready',
 	'Aborted',
 ] as const;
+export const decisionAction = z.enum(['approve', 'request-changes']);
+export type DecisionAction = z.infer<typeof decisionAction>;
+export const decisionInput = z.strictObject({
+	requestId: z.uuid(),
+	runId: str.nullable(),
+	revision: str.regex(/^[a-f0-9]{64}$/),
+	digest: str.regex(/^[a-f0-9]{64}$/),
+	reason: str
+		.trim()
+		.min(1)
+		.max(500)
+		.regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u),
+});
+export type DecisionInput = z.infer<typeof decisionInput>;
 const decision = z.object({
 	stage: z.enum(['requirement', 'architecture']),
 	digest: str.optional(),
@@ -34,7 +48,7 @@ export const summarySchema = z.object({
 	steps: z.object({ total: count, committed: count }),
 	acceptance: counts.nullable(),
 	pendingDecision: decision.optional(),
-	availableActions: z.array(z.never()),
+	availableActions: z.array(decisionAction),
 	role: str.optional(),
 	blocker: str.optional(),
 	nextAction: str,
@@ -90,6 +104,7 @@ export const detailSchema = summarySchema.extend({
 });
 export const overviewSchema = z.object({
 	workspace: str,
+	approvalsEnabled: z.boolean(),
 	name: str,
 	tasks: z.array(summarySchema),
 	unreadable: list,

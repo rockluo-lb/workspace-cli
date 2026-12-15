@@ -1,21 +1,23 @@
 import Fastify from 'fastify';
 import { randomBytes } from 'node:crypto';
-import { readFile, readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { decisionCommands, DecisionError, type Confirmation } from '../application/commands/decision.js';
 import { dashboardQueries } from '../application/queries/dashboard.js';
-import { keySchema } from '../contracts/dashboard.js';
+import { decisionAction, decisionInput, keySchema } from '../contracts/dashboard.js';
 import { AppError } from '../core/shared/errors.js';
+import { WorkspaceBusy } from '../core/state/write-lock.js';
 import { taskEvents } from './events.js';
 
 const secret = () => randomBytes(32).toString('hex');
 const sections = ['plan', 'timeline', 'attempts', 'reviews', 'acceptance'] as const;
 const api = '/api/v1';
-export async function startDashboard(root: string, port: number, key?: string) {
+export async function startDashboard(root: string, port: number, key?: string, confirm?: Confirmation) {
 	if (key && !keySchema.safeParse(key).success) throw new AppError('INVALID_JIRA_KEY', 'Invalid Jira key');
 	const host = '127.0.0.1:' + port;
-	const queries = await dashboardQueries(root);
+	const queries = await dashboardQueries(root, !!confirm);
 	const dist = fileURLToPath(
 		new URL(import.meta.url.endsWith('.ts') ? '../../dist/dashboard/' : '../../dashboard/', import.meta.url)
 	);
@@ -23,11 +25,12 @@ export async function startDashboard(root: string, port: number, key?: string) {
 		throw new AppError('CAPABILITY_UNAVAILABLE', 'Missing dashboard. Run pnpm build:dashboard.');
 	});
 	const assets = await readdir(path.join(dist, 'assets'));
-	const app = Fastify({ logger: false, bodyLimit: 1024, forceCloseConnections: true });
+	const app = Fastify({ logger: false, bodyLimit: 4096, forceCloseConnections: true });
 	let token = secret();
 	const session = secret();
 	const cookie = 'vibe_' + port + '=' + session;
 	let expires = 0;
+	const shutdown = new AbortController();
 	const events = taskEvents(queries.tasksDir, queries.run, () => expires);
 	app.addHook('onRequest', async (req, reply) => {
 		reply.headers({
@@ -61,6 +64,38 @@ export async function startDashboard(root: string, port: number, key?: string) {
 			.code(204)
 			.send();
 	});
+	if (confirm) {
+		const csrf = secret();
+		const submit = decisionCommands(root, queries, confirm);
+		app.get(api + '/csrf', async () => ({ csrf }));
+		for (const action of decisionAction.options) {
+			app.post<{ Params: { key: string } }>(api + '/tasks/:key/decisions/' + action, async (req, reply) => {
+				if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
+					return reply.code(403).send();
+				const input = decisionInput.safeParse(req.body);
+				if (!keySchema.safeParse(req.params.key).success || !input.success) return reply.code(400).send();
+				const disconnected = new AbortController();
+				const cancel = () => disconnected.abort();
+				reply.raw.once('close', cancel);
+				const signal = AbortSignal.any([
+					shutdown.signal,
+					disconnected.signal,
+					AbortSignal.timeout(Math.max(0, Math.min(90000, expires - Date.now()))),
+				]);
+				try {
+					await submit(req.params.key, action, input.data, signal);
+					return reply.code(204).send();
+				} catch (error) {
+					if (error instanceof DecisionError) return reply.code(error.status).send({ error: error.message });
+					if (error instanceof WorkspaceBusy)
+						return reply.code(409).send({ error: '工作区正在更新，请稍后刷新。' });
+					throw error;
+				} finally {
+					reply.raw.off('close', cancel);
+				}
+			});
+		}
+	}
 	app.get(api + '/events', async (_req, reply) => {
 		reply.hijack();
 		events.connect(reply.raw);
@@ -99,6 +134,7 @@ export async function startDashboard(root: string, port: number, key?: string) {
 	for (const route of ['/', '/decisions', '/acceptance', '/tasks/:key'])
 		app.get(route, async (_req, reply) => reply.type('text/html; charset=utf-8').send(html));
 	async function close() {
+		shutdown.abort();
 		token = '';
 		expires = 0;
 		await events.close();

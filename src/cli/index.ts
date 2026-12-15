@@ -2,6 +2,8 @@
 import { Command } from 'commander';
 import process from 'node:process';
 import { AppError, toAppError } from '../core/shared/errors.js';
+import { ensureStateBaseDir, resolveWorkspaceStateDir } from '../core/shared/state-paths.js';
+import { acquireWriteLock } from '../core/state/write-lock.js';
 import { registerAbortCommand } from './commands/abort.js';
 import { registerAdoptCommand } from './commands/adopt.js';
 import { registerBriefCommand } from './commands/brief.js';
@@ -74,7 +76,20 @@ async function main(): Promise<void> {
 	registerLearnCommand(program, getApp);
 	registerMemoryCommand(program, getApp);
 
-	await program.parseAsync(process.argv);
+	let release: (() => Promise<void>) | undefined;
+	program.hook('preAction', async (_program, command) => {
+		if (['dashboard', 'skill', 'clean', 'show', 'resume', 'report', 'retro'].includes(command.name())) return;
+		if (command.parent !== program || !command.args[0]) return;
+		if (command.name() === 'decision' && !command.opts().confirm && !command.opts().from) return;
+		const stateBase = await ensureStateBaseDir();
+		release = await acquireWriteLock(resolveWorkspaceStateDir(process.cwd(), stateBase.baseDir), command.args[0]);
+		await getApp(stateBase);
+	});
+	try {
+		await program.parseAsync(process.argv);
+	} finally {
+		await release?.();
+	}
 }
 
 main().catch((error) => {

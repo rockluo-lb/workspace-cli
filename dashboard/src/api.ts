@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { detailSchema, overviewSchema } from '../../src/contracts/dashboard';
+import { detailSchema, overviewSchema, type DecisionAction, type Task } from '../../src/contracts/dashboard';
 
 export const client = new QueryClient({
 	defaultOptions: { queries: { retry: false, refetchInterval: 30000, refetchOnWindowFocus: true } },
@@ -32,4 +32,23 @@ export function artifactUrl(key: string, id: string) {
 }
 export async function report(key: string, id: string) {
 	return (await request('/tasks/' + key + '/artifacts/' + id)).text();
+}
+
+export async function submitDecision(task: Task, action: DecisionAction, reason: string) {
+	const { csrf } = await (await request('/csrf')).json();
+	const response = await fetch(api + '/tasks/' + task.jiraKey + '/decisions/' + action, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', 'X-Vibe-CSRF': csrf },
+		body: JSON.stringify({
+			requestId: crypto.randomUUID(),
+			runId: task.runId,
+			revision: task.revision,
+			digest: task.pendingDecision?.digest,
+			reason,
+		}),
+	});
+	if (!response.ok) {
+		const body = await response.json().catch(() => null);
+		throw Error(body?.error ?? '请求未完成，请刷新后核对决策状态。');
+	}
 }

@@ -47,7 +47,15 @@ vibe dashboard --port 8788 --no-open
 
 The dashboard listens on `127.0.0.1:8787` by default. It prints a private, single-use link and opens the browser unless you pass `--no-open`. The browser exchanges the link fragment for a one-hour session. To renew it, restart the dashboard. Ctrl+C stops the server and its file watcher. Task commands work independently.
 
-The dashboard reads the current workspace under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes trigger refreshes across processes. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. Approvals stay in the interactive terminal or trusted Strict host.
+The dashboard reads the current workspace under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes trigger refreshes across processes. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. The default session is read-only.
+
+### Optional decision requests
+
+Run `vibe dashboard --allow-approvals` in an interactive terminal. In **人工决策**, open a task and enter a reason. Use **提交确认** to approve or **要求调整** to ask for a revised plan. Check the ticket, stage, digest and reason in the terminal, then type the displayed phrase within 90 seconds. Press Enter to cancel. Strict decisions always require a trusted host signature. Tasks with unresolved questions or active dispatches have no web action.
+
+The server rechecks the session, run, plan revision, decision digest and worker state under a lock shared with the CLI. A stale request returns HTTP 409 and refreshes the task. A repeated request ID with the same payload cannot create another decision. The server records the local OS user and reason. Human confirmation leaves the existing review gates in place.
+
+Change requests are available before any step is committed, when the workflow can regenerate a plan. The request remains unresolved until the lead submits a changed plan with `vibe plan KEY --from <file>`. Review the new decision digest and run `vibe review KEY` again.
 
 Preview retained Markdown, text, PNG, JPEG and WebP files up to 8 MiB under the task's `reports/`, `screenshots/` and `evidence/` directories. Accepted attempts can also provide reports and images. External evidence references are displayed as text. The local PR draft and optional human review suggestions appear at delivery.
 

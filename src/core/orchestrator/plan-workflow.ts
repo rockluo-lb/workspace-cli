@@ -3,7 +3,7 @@ import { resolveSpec, taskSpecSchema } from '../contracts/task-spec.js';
 import { mergePlanTrace } from '../planning/plan-trace.js';
 import { parsePlanAmendment } from '../planning/planner.js';
 import { identifyCriteria, validateAcceptanceIds, validateAcceptancePlan } from '../portable/acceptance.js';
-import { hash, snapshot } from '../portable/artifacts.js';
+import { hash, planVersion, snapshot } from '../portable/artifacts.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
 import type {
@@ -102,12 +102,24 @@ export async function generatePlan(
 	mergePlanTrace(plan, options?.draft ?? {}, previousPlan ?? undefined);
 	if (options?.draft) await validatePlanCommands(services, plan.steps);
 
+	const change = progress.human?.changes?.at(-1);
+	if (change && !change.revisedAt && planVersion(plan) === change.planHash)
+		throw new AppError('PLAN_INVALID', 'Revise the plan to address the requested changes before resubmitting.');
 	const shared = progress.group ? await exchangeDecisions(services, jiraKey, progress.group, plan) : undefined;
 	await services.deps.taskStore.savePlan(jiraKey, plan);
 	const reportPath = await savePlanReport(services, jiraKey, progress, plan);
 	const rebased =
 		progress.status === 'initialized' ? { ...progress, status: 'context_ready' as TaskStatus } : progress;
 	const nextProgress = updateTaskStatus(rebased, 'planned');
+	if (change && !change.revisedAt) {
+		nextProgress.human = {
+			...progress.human,
+			changes: [
+				...(progress.human?.changes ?? []).slice(0, -1),
+				{ ...change, revisedAt: new Date().toISOString() },
+			],
+		};
+	}
 
 	if (progress.human?.blocked?.length) {
 		nextProgress.human = {

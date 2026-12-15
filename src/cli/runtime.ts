@@ -1,12 +1,13 @@
 import { createApp } from '../core/create-app.js';
+import type { StateBaseInit } from '../core/shared/state-paths.js';
 import { renderValueScreen } from './render.js';
 
 export type AppContext = Awaited<ReturnType<typeof createApp>>;
 
 export function createAppLoader(rootDir: string) {
 	let cached: Promise<AppContext> | null = null;
-	return async (): Promise<AppContext> => {
-		cached ??= createApp(rootDir);
+	return async (stateBase?: StateBaseInit): Promise<AppContext> => {
+		cached ??= createApp(rootDir, stateBase);
 		return cached;
 	};
 }

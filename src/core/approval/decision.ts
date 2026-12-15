@@ -28,12 +28,25 @@ const receipt = z.strictObject({
 	reason: z.string().trim().min(1),
 });
 export type Approval = z.infer<typeof receipt>;
+export interface DecisionRequest {
+	requestId: string;
+	fingerprint: string;
+}
 export interface DecisionState {
+	changes?: Array<{
+		stage: Approval['stage'];
+		planHash: string;
+		reason: string;
+		requestedBy: string;
+		at: string;
+		request: DecisionRequest;
+		revisedAt?: string;
+	}>;
 	revision?: number;
 	blocked?: string[];
 	resolved?: string[];
 	escalation?: string[];
-	approvals?: Array<{ value: Approval; at: string; signature?: string }>;
+	approvals?: Array<{ value: Approval; at: string; signature?: string; request?: DecisionRequest }>;
 }
 
 function authenticate(progress: ProgressState, value: Approval, signature?: string) {
@@ -66,15 +79,24 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 			reasons: state.blocked,
 			nextAction: `Resolve blockers in the spec and run vibe plan ${key} --from <plan.json>`,
 		};
+	const change = state?.changes?.at(-1);
+	if (change && !change.revisedAt)
+		return {
+			stage: change.stage,
+			reasons: [change.reason],
+			nextAction: 'Revise the plan and run vibe plan ' + key + ' --from <plan.json>',
+		};
 	if (!plan) return;
 	const signals = progress.classification?.signals ?? [];
 	const requirements = [
+		...(change?.stage === 'requirement' ? [change.reason] : []),
 		...(state?.resolved ?? []),
 		...(progress.sensitiveRequirements ?? []),
 		...(plan.requirementRevisions ?? []).map((r) => r.decision),
 		...(plan.decisions ?? []).filter((d) => d.source === 'user').map((d) => d.question + ' ' + d.answer),
 	];
 	const architecture = [
+		...(change?.stage === 'architecture' ? [change.reason] : []),
 		...(progress.sensitiveRequirements ?? []).filter((reason) => reason === sensitiveOperation),
 		...signals.filter((s) =>
 			['permissionChange', 'crossRepository', 'sharedComponent', 'apiContractChange'].includes(s)
@@ -122,7 +144,13 @@ export function requireDecisions(progress: ProgressState, plan: ExecutionPlan | 
 		);
 }
 
-export async function recordDecision(store: TaskStore, key: string, input: unknown, signature?: string) {
+export async function recordDecision(
+	store: TaskStore,
+	key: string,
+	input: unknown,
+	signature?: string,
+	request?: DecisionRequest
+) {
 	const value = receipt.parse(input);
 	const progress = await store.loadProgress(key);
 	if (!progress) throw new Error('Task not found');
@@ -130,6 +158,9 @@ export async function recordDecision(store: TaskStore, key: string, input: unkno
 	if (!pending?.digest || value.jiraKey !== key || value.stage !== pending.stage || value.digest !== pending.digest)
 		throw new Error('Missing or stale human decision request');
 	authenticate(progress, value, signature);
-	const approvals = [...(progress.human?.approvals ?? []), { value, at: new Date().toISOString(), signature }];
+	const approvals = [
+		...(progress.human?.approvals ?? []),
+		{ value, at: new Date().toISOString(), signature, ...(request && { request }) },
+	];
 	await store.saveProgress(key, { ...progress, human: { ...progress.human, approvals } });
 }

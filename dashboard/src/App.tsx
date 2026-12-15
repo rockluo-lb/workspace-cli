@@ -275,7 +275,9 @@ export function App() {
 			</header>
 			<main>
 				<div className={s.meta}>
-					<span>{data?.name} / 只读工作区</span>
+					<span>
+						{data?.name} / {data?.approvalsEnabled ? '终端确认已启用' : '只读工作区'}
+					</span>
 					<span>
 						{q.dataUpdatedAt ? '最后同步 ' + new Date(q.dataUpdatedAt).toLocaleTimeString() : '正在同步'}{' '}
 						<Button
