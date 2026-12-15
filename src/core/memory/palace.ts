@@ -199,7 +199,19 @@ export async function managePalace(root: string, action: PalaceOperation, expect
 					await backup(
 						output,
 						Buffer.from(
-							JSON.stringify({ projectId, workspace, changes, records: records(lib.db, projectId) })
+							JSON.stringify({
+								projectId,
+								workspace,
+								changes,
+								records: records(lib.db, projectId),
+								preferences: lib.db
+									.prepare(
+										"SELECT m.id,m.kind,m.topic_key,r.* FROM memory m JOIN revision r ON m.id=r.memory_id WHERE m.kind IN ('proposal','preference')"
+									)
+									.all(),
+								sources: lib.db.prepare("SELECT * FROM evidence WHERE source_type='explicit'").all(),
+								decisions: lib.db.prepare('SELECT * FROM conflict').all(),
+							})
 						)
 					);
 					await save(store.binding, { projectId, legacyProject: state.legacyProject, mode: 'rollback' });

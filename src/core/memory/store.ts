@@ -16,13 +16,13 @@ export type Library = { db: Db; indexed: boolean };
 export function records(db: Db, scope: string): LessonRecord[] {
 	const items = db
 		.prepare(
-			'SELECT m.id,m.kind,r.text,m.status FROM memory m JOIN revision r ON m.id=r.memory_id AND m.active_version=r.version ORDER BY m.rowid'
+			"SELECT m.id,m.kind,r.text,m.status FROM memory m JOIN revision r ON m.id=r.memory_id AND m.active_version=r.version WHERE m.kind NOT IN ('proposal','preference') ORDER BY m.rowid"
 		)
 		.all();
 	const evidence = new Map<string, LessonRecord['evidence']>();
 	for (const e of db
 		.prepare(
-			'SELECT e.* FROM evidence e JOIN memory m ON e.memory_id=m.id AND e.version=m.active_version ORDER BY e.rowid'
+			"SELECT e.* FROM evidence e JOIN memory m ON e.memory_id=m.id AND e.version=m.active_version WHERE m.kind NOT IN ('proposal','preference') ORDER BY e.rowid"
 		)
 		.all()) {
 		const key = String(e.memory_id);

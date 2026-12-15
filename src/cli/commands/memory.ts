@@ -1,7 +1,9 @@
 import type { Command } from 'commander';
 import { operationSchema } from '../../contracts/palace.js';
+import { choices } from '../../contracts/preferences.js';
 import { listLessons, setLessonStatus } from '../../core/memory/backend.js';
 import { managePalace, palaceStatus } from '../../core/memory/palace.js';
+import { preferences, propose, resolveProposal, undoPreference } from '../../core/memory/preferences.js';
 import { printValue } from '../runtime.js';
 
 export function registerMemoryCommand(program: Command): void {
@@ -9,6 +11,53 @@ export function registerMemoryCommand(program: Command): void {
 		.command('memory')
 		.description('List or review local lessons suggested after a finished task');
 
+	const output = async (result: Promise<unknown>) => {
+		console.log(JSON.stringify(await result, null, 2));
+	};
+	memory
+		.command('preferences')
+		.description('Inspect scoped preferences, pending decisions and history')
+		.option('--topic <key>')
+		.action(async ({ topic }: { topic?: string }) => {
+			const view = await preferences(process.cwd());
+			console.log(
+				JSON.stringify(
+					topic
+						? Object.fromEntries(
+								Object.entries(view).map(([key, items]) => [
+									key,
+									items.filter((item) => item.topic === topic),
+								])
+							)
+						: view,
+					null,
+					2
+				)
+			);
+		});
+	memory
+		.command('propose')
+		.description('Propose a local preference for review')
+		.requiredOption('--topic <key>')
+		.requiredOption('--value <value>')
+		.requiredOption('--source <event>')
+		.option('--role <role>')
+		.option('--task <key>')
+		.action((options) => output(propose(process.cwd(), options)));
+	memory
+		.command('resolve')
+		.description('Confirm one preference decision')
+		.requiredOption('--revision <digest>')
+		.requiredOption('--choice <choice>', choices.options.join(', '))
+		.option('--signature <base64>', 'Dedicated Strict host authorization')
+		.action(({ revision, choice, signature }) =>
+			output(resolveProposal(process.cwd(), revision, choice, signature))
+		);
+	memory
+		.command('undo')
+		.description('Restore the previous preference version or archive the first')
+		.requiredOption('--revision <digest>')
+		.action(({ revision }) => output(undoPreference(process.cwd(), revision)));
 	const preview = async () => {
 		console.log(JSON.stringify(await palaceStatus(process.cwd()), null, 2));
 	};
