@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { detailSchema, overviewSchema, type DecisionAction, type Task } from '../../src/contracts/dashboard';
 import { palaceSchema } from '../../src/contracts/palace';
+import { preferencesSchema } from '../../src/contracts/preferences';
 
 export const client = new QueryClient({
 	defaultOptions: { queries: { retry: false, refetchInterval: 30000, refetchOnWindowFocus: true } },
@@ -70,5 +71,5 @@ async function submit(task: Task, route: string, body: Record<string, unknown>) 
 }
 
 export async function palace() {
-	return palaceSchema.parse(await (await request('/memory')).json());
+	return palaceSchema.extend({ review: preferencesSchema.optional() }).parse(await (await request('/memory')).json());
 }

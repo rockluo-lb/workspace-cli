@@ -14,6 +14,7 @@ import { dashboardQueries } from '../application/queries/dashboard.js';
 import { redact } from '../application/queries/files.js';
 import { decisionAction, decisionInput, feedbackInput, fixInput, keySchema } from '../contracts/dashboard.js';
 import { palaceStatus } from '../core/memory/palace.js';
+import { preferences } from '../core/memory/preferences.js';
 import { AppError } from '../core/shared/errors.js';
 import { WorkspaceBusy } from '../core/state/write-lock.js';
 import { taskEvents } from './events.js';
@@ -128,8 +129,20 @@ export async function startDashboard(
 	app.get(api + '/memory', async (_, reply) => {
 		try {
 			const view = await palaceStatus(root);
+			const review = view.driver && view.mode === 'active' ? await preferences(root) : undefined;
+			if (review) {
+				for (const row of [
+					...review.pending,
+					...review.history,
+					...review.pending.flatMap((item) => item.previous),
+				]) {
+					row.value = redact(row.value);
+					row.sources = row.sources.map(redact);
+				}
+			}
 			return {
 				...view,
+				review,
 				sample: view.sample.map((row) => ({
 					...row,
 					id: redact(row.id),

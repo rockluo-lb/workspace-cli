@@ -3,6 +3,7 @@ import { Alert, Button, Spin, Tag, Typography } from 'antd';
 import type { PalaceOperation, PalaceView } from '../../src/contracts/palace';
 import { palace } from './api';
 import s from './Palace.module.css';
+import Preferences from './Preferences';
 import common from './style.module.css';
 
 const labels = {
@@ -56,6 +57,8 @@ export default function Palace() {
 	if (q.isError) return <Alert type="error" title={q.error.message} action={refresh} />;
 	if (!q.data) return <Spin />;
 	const { mode, stale, driver, fts, workspace, projectId, scan, project, user, sample, revision } = q.data;
+	const review = q.data.review;
+	const active = review?.history.filter((h) => h.current && !h.archived) ?? [];
 	const hidden = mode === 'unbound' || mode === 'changed' || !driver;
 	return (
 		<>
@@ -85,7 +88,19 @@ export default function Palace() {
 				/>
 			)}
 			<div className={s.grid}>
-				<Summary title="可迁移的旧记录" counts={scan.eligible} />
+				{review ? (
+					<Summary
+						title="偏好提案"
+						counts={{
+							pending: review.pending.length,
+							approved: review.decisions.filter((d) => ['user', 'project', 'once'].includes(d.choice))
+								.length,
+							rejected: review.decisions.filter((d) => d.choice === 'keep').length,
+						}}
+					/>
+				) : (
+					<Summary title="可迁移的旧记录" counts={scan.eligible} />
+				)}
 				{hidden ? (
 					<section className={s.lock}>
 						<h2>用户库与项目库</h2>确认当前目录绑定并连接 SQLite
@@ -93,11 +108,24 @@ export default function Palace() {
 					</section>
 				) : (
 					<>
-						<Summary title="用户库 · 跨项目" counts={user} />
-						<Summary title="项目库 · 当前目录" counts={project} />
+						<Summary
+							title="用户库 · 跨项目"
+							counts={{
+								...user,
+								approved: user.approved + active.filter((h) => h.scope === 'user').length,
+							}}
+						/>
+						<Summary
+							title="项目库 · 当前目录"
+							counts={{
+								...project,
+								approved: project.approved + active.filter((h) => h.scope === 'project').length,
+							}}
+						/>
 					</>
 				)}
 			</div>
+			{review && <Preferences data={review} />}
 			<section>
 				<h2>迁移预览</h2>
 				<p>

@@ -61,6 +61,22 @@ Open **记忆宫殿** at `/memory` in the authenticated dashboard. It shows the 
 
 Use a private local state root outside the working directory (default `~/.vibe`). The local identity, per-user database, project databases and backups live under `<state-root>/memory-palace`. The CLI probes SQLite on demand. Without FTS5, exact lookups remain available. If SQLite is missing or a database is busy or unreadable, resolve the error before writing to that library. No automatic fallback writes occur.
 
+### Local preferences and decisions (M2)
+
+After enabling a directory, open **记忆宫殿 → 偏好与裁决**. Review the proposed value, overlapping roles, earlier versions and sources. Choose a scope and run the command displayed by the read-only dashboard in the same directory. Refresh to check the result. To propose a preference independently of a task, use a stable topic and a distinct source identifier for each observation.
+
+```bash
+vibe memory propose --topic tests.policy --value 'Add unit tests on request' --source manual-1 --role coding
+vibe memory preferences --topic tests.policy
+vibe memory resolve --choice user --revision <pending-revision>
+vibe memory undo --revision <current-undo-digest>
+```
+
+- `ACCEPT` creates a pending proposal. `MERGE` adds evidence without rewriting the approved value. `DEFER` flags a different value for the same topic and overlapping role. `DROP` discards duplicates, rejected suggestions and detected unsafe content. Keep secrets out of CLI arguments and shell history.
+- `user` updates the local account default. `project` changes only this directory. `keep` rejects the proposal. `defer` leaves it pending and refreshes the revision. With `--task PROJ-123`, `once` records only the current task choice. Task approvals, hard rules and dispatched briefs remain unchanged.
+- A Strict task requires a separate Ed25519 signature from its registered host for every choice except deferral. Sign the UTF-8 bytes of `vibe-memory-v1:<revision>:<choice>` without a trailing newline and pass `--signature <base64>` to `resolve`. A task approval cannot serve as this authorization.
+- Use `vibe memory preferences` to inspect current and historical versions. Undo appends a version restoring the previous value or archives a first version. Rolling back M1 disables preference management for that directory. Other directories retain their settings.
+
 ### Optional decision requests
 
 Run `vibe dashboard --allow-approvals` in an interactive terminal. In **人工决策**, open a task and enter a reason. Use **提交确认** to approve or **要求调整** to ask for a revised plan. Check the ticket, stage, digest and reason in the terminal, then type the displayed phrase within 90 seconds. Press Enter to cancel. Strict decisions always require a trusted host signature. Tasks with unresolved questions or active dispatches have no web action.

@@ -49,3 +49,13 @@
 		grid-column: auto;
 	}
 }
+.item summary {
+	cursor: pointer;
+	color: #405aca;
+}
+.item code {
+	overflow-wrap: anywhere;
+}
+.item .row {
+	margin: 12px 0;
+}
