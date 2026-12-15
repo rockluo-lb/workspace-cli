@@ -1,5 +1,6 @@
-import type { Command } from 'commander';
+import { InvalidArgumentError, Option, type Command } from 'commander';
 import fs from 'fs-extra';
+import type { BriefRole } from '../../core/shared/types.js';
 import type { AppContext } from '../runtime.js';
 import { printValue } from '../runtime.js';
 
@@ -7,15 +8,63 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 	program
 		.command('dispatch')
 		.argument('<jiraKey>')
-		.requiredOption('--attempt <id>', 'Attempt returned by vibe brief')
+		.addOption(
+			new Option('--attempt <id>', 'Existing attempt returned by vibe brief').conflicts(['role', 'step', 'note'])
+		)
+		.addOption(
+			new Option('--role <role>', 'Build a fresh brief before registration').choices([
+				'coding',
+				'plan-review',
+				'branch-review',
+				'verify',
+			])
+		)
+		.option('--step <number>', 'Step number for --role coding', Number)
+		.option(
+			'--note <text>',
+			'Lead instruction for a new brief (repeatable)',
+			(value: string, previous: string[] = []) => [...previous, value]
+		)
 		.requiredOption('--session <id>', 'Session or agent ID of the host-created worker')
-		.description('Register a worker created by the host (any agent runtime); this command does not spawn it')
-		.action(async (key: string, options: { attempt: string; session: string }) => {
-			printValue(
-				'Register Dispatch',
-				await (await getApp()).orchestrator.portable.dispatch(key, options.attempt, options.session)
-			);
-		});
+		.description('Register a waiting worker using an existing attempt or a new role brief')
+		.action(
+			async (
+				key: string,
+				options: {
+					attempt?: string;
+					role?: Exclude<BriefRole, 'lead'>;
+					step?: number;
+					note?: string[];
+					session: string;
+				}
+			) => {
+				if (!options.session.trim()) throw new InvalidArgumentError('A waiting session is required');
+				const { portable } = (await getApp()).orchestrator;
+				if (options.attempt) {
+					printValue('Register Dispatch', await portable.dispatch(key, options.attempt, options.session));
+					return;
+				}
+				if (!options.role) throw new InvalidArgumentError('Supply --attempt or --role');
+				if (
+					options.role === 'coding'
+						? options.step === undefined || !Number.isSafeInteger(options.step) || options.step < 1
+						: options.step !== undefined
+				)
+					throw new InvalidArgumentError('Only --role coding requires a positive --step');
+				const brief = await portable.buildBrief(key, {
+					role: options.role,
+					stepId: options.step,
+					notes: options.note,
+				});
+				const dispatch = await portable.dispatch(key, brief.attemptId, options.session).catch((error) => {
+					console.error(
+						`Brief ${brief.attemptId} retained. Check vibe resume ${key} before sending any work.`
+					);
+					throw error;
+				});
+				printValue('Register Dispatch', { ...brief, ...dispatch });
+			}
+		);
 	program
 		.command('result')
 		.argument('<jiraKey>')
@@ -23,16 +72,21 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 		.option('--signature <path>', 'Binary Ed25519 host signature of exact result JSON bytes')
 		.description('Validate and retain the active role result')
 		.action(async (key: string, options: { from: string; signature?: string }) => {
-			printValue(
-				'Accept Result',
-				await (
-					await getApp()
-				).orchestrator.portable.acceptFile(
-					key,
-					await fs.readFile(options.from),
-					options.signature ? await fs.readFile(options.signature) : undefined
-				)
+			const { orchestrator } = await getApp();
+			const receipt = await orchestrator.portable.acceptFile(
+				key,
+				await fs.readFile(options.from),
+				options.signature ? await fs.readFile(options.signature) : undefined
 			);
+			// A guidance failure cannot undo the receipt. Never ask the host to resubmit it.
+			const nextAction =
+				receipt.verdict === 'pass'
+					? await orchestrator.resumeTask(key).then(
+							(r) => r.nextAction,
+							() => `vibe resume ${key}`
+						)
+					: `Inspect the ${receipt.verdict} result and resolve its findings before retrying. Run vibe resume ${key} for recovery.`;
+			printValue('Accept Result', { ...receipt, nextAction });
 		});
 	program
 		.command('dispatch-cancel')
