@@ -134,16 +134,19 @@ export async function learnTask(services: WorkflowServices, jiraKey: string): Pr
 			`Task ${jiraKey} is ${progress.status}. Run \`vibe learn\` only after \`vibe verify\` has passed.`
 		);
 	}
+	let verified;
 	if (progress.portable) {
 		await services.portable.ensureIdle(jiraKey);
-		await services.portable.requirePass(jiraKey, 'verify');
+		verified = await services.portable.requirePass(jiraKey, 'verify');
 	}
 	const handoffLog = (await services.deps.taskStore.readLog(jiraKey, 'handoff.md')) ?? '';
 	const merged = await learnLessons(services.deps.rootDir, jiraKey, [
 		...candidatesFromTask(jiraKey, plan, handoffLog, workspaceId(services.deps.rootDir)),
 		...findingCandidates(
 			progress.portable ? await services.portable.runResults(jiraKey, progress.portable.runId) : [],
-			workspaceId(services.deps.rootDir)
+			workspaceId(services.deps.rootDir),
+			plan,
+			verified
 		),
 	]);
 
@@ -153,6 +156,7 @@ export async function learnTask(services: WorkflowServices, jiraKey: string): Pr
 		created: merged.created,
 		merged: merged.merged,
 		outcomes: merged.outcomes,
+		corrections: merged.corrections,
 		pending: merged.lessons.filter((lesson) => lesson.status === 'pending'),
 	};
 }

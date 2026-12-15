@@ -7,6 +7,7 @@ import { palaceSchema, type PalaceOperation } from '../../contracts/palace.js';
 import { resolveStateBaseDir } from '../shared/state-paths.js';
 import type { LessonRecord } from '../shared/types.js';
 import { digest, privateEntry, resolveIdentity, statIfPresent, type Identity, type Principal } from './identity.js';
+import { events } from './learning-events.js';
 import { lessonsPath } from './lessons.js';
 import { capabilities, openLibrary, transaction } from './sqlite.js';
 import { audit, lessonSchema, persist, records, type Library } from './store.js';
@@ -204,6 +205,7 @@ export async function managePalace(root: string, action: PalaceOperation, expect
 								workspace,
 								changes,
 								records: records(lib.db, projectId),
+								learning: events(lib.db),
 								preferences: lib.db
 									.prepare(
 										"SELECT m.id,m.kind,m.topic_key,r.* FROM memory m JOIN revision r ON m.id=r.memory_id WHERE m.kind IN ('proposal','preference')"

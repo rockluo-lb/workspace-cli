@@ -2,6 +2,7 @@ import { AppError } from '../shared/errors.js';
 import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
 import type { LessonRecord } from '../shared/types.js';
 import { resolveIdentity } from './identity.js';
+import { collect } from './learning-events.js';
 import { approvedForBrief, loadLessons, saveLessons, type LessonCandidate } from './lessons.js';
 import { binding, validateLegacyFile, withMemoryLock } from './palace.js';
 import { ingest } from './policy.js';
@@ -73,7 +74,13 @@ export function listLessons(root: string) {
 }
 export async function learnLessons(root: string, key: string, candidates: LessonCandidate[]) {
 	await resolveIdentity(root);
-	return withMemoryLock(() => access(root, true, (rows, target) => ingest(root, key, candidates, rows, target)));
+	return withMemoryLock(() =>
+		access(root, true, (rows, target) => {
+			const result = ingest(root, key, candidates, rows, target);
+			const corrections = target ? collect(target.lib.db, target.actor, result.lessons, key, candidates) : [];
+			return { ...result, corrections };
+		})
+	);
 }
 export async function setLessonStatus(root: string, id: string, status: 'approved' | 'rejected') {
 	await resolveIdentity(root);

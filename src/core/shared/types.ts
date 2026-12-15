@@ -587,6 +587,7 @@ export interface HandoffResult {
 }
 
 export interface LearnResult {
+	corrections: string[];
 	outcomes: Record<'ACCEPT' | 'MERGE' | 'DEFER' | 'DROP', number>;
 	jiraKey: string;
 	created: number;

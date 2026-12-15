@@ -2,18 +2,52 @@ import type { RoleResult } from '../contracts/role-result-schema.js';
 import type { ExecutionPlan, LessonRecord, ProgressState } from '../shared/types.js';
 import { lessonScope, mergeLessons, type LessonCandidate } from './lessons.js';
 
-export function findingCandidates(results: RoleResult[], scope: string): LessonCandidate[] {
-	return results.flatMap((r) =>
-		r.role === 'branch-review' || r.role === 'plan-review'
-			? r.findings.map((f, index) => ({
-					kind: 'finding' as const,
-					scope,
-					text: f.problem,
-					source: r.jiraKey + ' ' + r.role + ' ' + r.attemptId + ' #' + (f.id ?? index + 1),
-					suggestion: f.suggestedChange,
-				}))
-			: []
-	);
+export function findingCandidates(
+	results: RoleResult[],
+	scope: string,
+	plan?: ExecutionPlan,
+	verified?: RoleResult
+): LessonCandidate[] {
+	// Receipts are newest first. Only a later resolution plus a current, evidenced acceptance pass supports a fix.
+	return results.flatMap((r, index) => {
+		if (r.role !== 'branch-review' && r.role !== 'plan-review') return [];
+		return r.findings.map((f, position) => {
+			const step = 'step' in f ? plan?.steps.find((s) => s.id === f.step) : undefined;
+			const resolved =
+				f.id &&
+				results
+					.slice(0, index)
+					.some(
+						(next) =>
+							next.role === r.role &&
+							next.verdict === 'pass' &&
+							next.jiraKey === r.jiraKey &&
+							next.runId === r.runId &&
+							next.resolvedFindingIds?.includes(f.id!)
+					);
+			const checks =
+				verified?.role === 'verify' &&
+				verified.verdict === 'pass' &&
+				verified.runId === r.runId &&
+				verified.jiraKey === r.jiraKey
+					? verified.acceptance
+					: [];
+			const ids = step?.acceptanceIds ?? [];
+			const passed =
+				resolved &&
+				ids.length &&
+				ids.every((id) => checks?.some((c) => c.id === id && c.status === 'passed' && c.evidence?.length));
+			return {
+				kind: 'finding' as const,
+				scope,
+				text: f.problem,
+				source: r.jiraKey + ' ' + r.role + ' ' + r.attemptId + ' #' + (f.id ?? position + 1),
+				suggestion: f.suggestedChange,
+				...('file' in f && typeof f.file === 'string' ? { file: f.file } : {}),
+				...(passed && verified ? { verifiedBy: verified.attemptId + ' ' + ids.join(',') } : {}),
+			};
+		});
+	});
 }
 
 export function corrections(lessons: LessonRecord[], scope: string, key: string) {

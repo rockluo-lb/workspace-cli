@@ -4,6 +4,8 @@ import path from 'node:path';
 import type { ExecutionPlan, LessonKind, LessonRecord } from '../shared/types.js';
 
 export interface LessonCandidate {
+	file?: string;
+	verifiedBy?: string;
 	suggestion?: string;
 	kind: LessonKind;
 	text: string;
