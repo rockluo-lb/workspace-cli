@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { requireDecisions } from '../approval/decision.js';
-import { briefLessons, learnLessons, listLessons } from '../memory/backend.js';
+import { learnLessons, listLessons } from '../memory/backend.js';
+import { selectMemory } from '../memory/brief-memory.js';
 import { candidatesFromTask, latestHandoffByStep, renderHandoff } from '../memory/lessons.js';
 import { findingCandidates, retrospective } from '../memory/retrospective.js';
 import { loadProjectRules } from '../repo/project-rules.js';
@@ -52,7 +53,7 @@ export async function buildBrief(
 	const name = step ? `step-${step.id}-${options.role}-brief.md` : `${options.role}-brief.md`;
 	const contextPath = path.join(services.deps.stateRoot, 'tasks', jiraKey, 'reports', 'context.md');
 	const handoffLog = (await services.deps.taskStore.readLog(jiraKey, 'handoff.md')) ?? '';
-	const lessons = await briefLessons(services.deps.rootDir);
+	const { lessons, selection } = await selectMemory(services.deps.rootDir, issue, progress, options, plan);
 	const reportPath = await services.deps.taskStore.writeReport(
 		jiraKey,
 		name,
@@ -66,7 +67,8 @@ export async function buildBrief(
 			rules,
 			notes: options.notes ?? [],
 			handoff: renderHandoff(latestHandoffByStep(handoffLog)),
-			lessons: lessons.map((lesson) => lesson.text),
+			lessons: lessons.map((lesson) => ('version' in lesson ? JSON.stringify(lesson) : lesson.text)),
+			memory: selection?.summary,
 			contextPath,
 			diffRange,
 		})

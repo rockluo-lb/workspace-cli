@@ -64,7 +64,28 @@ const briefBase = runIdentitySchema.extend({
 	}),
 	diffRange: text,
 	rules: z.array(z.strictObject({ sourceId: text, content: text.optional(), required: z.boolean() })),
-	lessons: z.array(z.strictObject({ id: text, sourceId: text, text, scope: text })),
+	lessons: z.array(
+		z.strictObject({
+			id: text,
+			sourceId: text,
+			text,
+			scope: text,
+			version: z.number().int().positive().optional(),
+			reason: text.optional(),
+		})
+	),
+	memory: z
+		.strictObject({
+			policy: text,
+			role: roleSchema,
+			profile: z.enum(['quick', 'standard', 'complex']),
+			indexed: z.boolean(),
+			max: z.strictObject({ items: z.number(), tokens: z.number() }),
+			used: z.number(),
+			count: z.number(),
+			omitted: z.record(z.string(), z.number()),
+		})
+		.optional(),
 	decisions: z.array(
 		z.strictObject({ question: text, answer: text, source: z.enum(['user', 'lead']), sourceId: text })
 	),

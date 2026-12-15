@@ -1,5 +1,6 @@
 import type { DecisionRequest, DecisionState } from '../approval/decision.js';
 import type { EvidenceKind, TaskSpec } from '../contracts/task-spec.js';
+import type { Recall } from '../memory/retrieval.js';
 import type { Snapshot } from '../portable/artifacts.js';
 import type { Classification, Profile, Signal } from '../routing/profile.js';
 export type PackageManager = 'npm' | 'pnpm' | 'yarn';
@@ -650,6 +651,7 @@ export interface AdoptTaskResult {
 }
 
 export interface ContextResult {
+	leadMemory?: Recall & { notice: string };
 	acceptanceCriteria?: AcceptanceCriterion[];
 	jiraKey: string;
 	reportPath: string;

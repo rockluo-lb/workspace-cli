@@ -1,4 +1,6 @@
 import { renderSpec } from '../contracts/task-spec.js';
+import { memoryNotice } from '../memory/brief-memory.js';
+import type { Recall } from '../memory/retrieval.js';
 import type { ProjectRules } from '../repo/project-rules.js';
 import type {
 	BriefRole,
@@ -20,6 +22,7 @@ export interface BriefTemplateInput {
 	notes: string[];
 	handoff: string;
 	lessons: string[];
+	memory?: Recall['summary'];
 	contextPath: string;
 	diffRange: string;
 }
@@ -147,7 +150,8 @@ ${handoff || '- _none yet_'}
 
 ## Shared conventions
 
-Approved lessons from finished tasks. Global conventions apply in every repo; workspace-scoped lessons apply only here. Follow them. A decision recorded for this task still wins when it conflicts.
+${memoryNotice}
+${input.memory ? JSON.stringify(input.memory) : ''}
 
 ${lessons.map((lesson) => `- ${lesson}`).join('\n') || '- _none_'}
 

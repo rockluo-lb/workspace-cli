@@ -19,7 +19,7 @@ async function context(root: string) {
 	return { identity, state };
 }
 
-// Dispatch keeps the original JSON selector until retrieval is enabled in M3.
+// Keep the JSON selector for legacy mode and explicitly disabled role retrieval.
 export async function briefLessons(root: string) {
 	try {
 		const ctx = await context(root);

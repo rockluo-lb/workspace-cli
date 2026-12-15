@@ -2,7 +2,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { briefSchema, CONTRACT_VERSION, type ContextSource, type RoleBrief } from '../contracts/brief-schema.js';
 import { resolveDefinitions } from '../definitions/resolver.js';
-import { briefLessons } from '../memory/backend.js';
+import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
 import { latestHandoffByStep } from '../memory/lessons.js';
 import { activeRequirements, renderPlanTrace } from '../planning/plan-trace.js';
 import { loadProjectRules } from '../repo/project-rules.js';
@@ -85,12 +85,14 @@ export async function assembleBrief(input: {
 		});
 	}
 	const lessons = [];
-	for (const lesson of await briefLessons(root)) {
+	const memory = await selectMemory(root, issue, progress, options, plan);
+	for (const lesson of memory.lessons) {
 		lessons.push({
 			id: lesson.id,
 			sourceId: await source('lesson', lesson.id, JSON.stringify(lesson)),
 			text: lesson.text,
 			scope: lesson.scope,
+			...('version' in lesson && { version: lesson.version, reason: lesson.reason }),
 		});
 	}
 	const decisions = [];
@@ -147,6 +149,7 @@ export async function assembleBrief(input: {
 		diffRange: `${options.role === 'branch-review' ? (input.reviewBaseSha ?? portable.baseSha) : portable.baseSha}..${input.snapshot.headSha}`,
 		rules,
 		lessons,
+		...(memory.selection && { memory: memory.selection.summary }),
 		decisions,
 		notes: options.notes ?? [],
 		handoff,
@@ -210,5 +213,5 @@ export function renderPortableBrief(brief: RoleBrief): string {
 		brief.acceptanceTrace && brief.role === 'branch-review'
 			? ' Include the trigger, impact, and concrete evidence for must-fix findings. When passing, give checked evidence and list any unreviewed scope explicitly.'
 			: '';
-	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions}${attachmentInstructions}${acceptanceInstructions}${traceInstructions}${findingInstructions} Use this brief and its referenced materials. Return open questions to lead. Write the report to ${brief.reportPath}; return role-result JSON separately.\n\n## Acceptance criteria\n${acceptance}\n\n${trace ? `${trace}\n\n` : ''}## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
+	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions}${attachmentInstructions}${acceptanceInstructions}${traceInstructions}${findingInstructions} Use this brief and its referenced materials. ${brief.lessons.length ? memoryNotice + ' ' : ''}Return open questions to lead. Write the report to ${brief.reportPath}; return role-result JSON separately.\n\n## Acceptance criteria\n${acceptance}\n\n${trace ? `${trace}\n\n` : ''}## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
 }

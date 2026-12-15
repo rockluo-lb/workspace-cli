@@ -1,5 +1,6 @@
 import fs from 'fs-extra';
 import path from 'node:path';
+import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
 import { identifyCriteria } from '../portable/acceptance.js';
 import { hash } from '../portable/artifacts.js';
 import { issueImportSchema, materialSchema, readIssueImport } from '../portable/issue-import.js';
@@ -96,7 +97,9 @@ export async function buildContext(
 	await services.deps.taskStore.saveProgress(jiraKey, nextProgress);
 	await services.deps.taskStore.appendLog(jiraKey, 'context.log', `Built context for ${jiraKey}`);
 
+	const { selection } = await selectMemory(services.deps.rootDir, issue, progress, { role: 'lead' });
 	return {
+		...(selection && { leadMemory: { notice: memoryNotice, ...selection } }),
 		jiraKey,
 		reportPath,
 		repoContext,
