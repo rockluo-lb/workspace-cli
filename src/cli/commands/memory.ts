@@ -1,7 +1,8 @@
 import type { Command } from 'commander';
+import { learningAction } from '../../contracts/learning.js';
 import { operationSchema } from '../../contracts/palace.js';
 import { choices } from '../../contracts/preferences.js';
-import { listLessons, setLessonStatus } from '../../core/memory/backend.js';
+import { learning, listLessons, reviseLearning, setLessonStatus } from '../../core/memory/backend.js';
 import { managePalace, palaceStatus } from '../../core/memory/palace.js';
 import { preferences, propose, resolveProposal, undoPreference } from '../../core/memory/preferences.js';
 import { printValue } from '../runtime.js';
@@ -14,6 +15,18 @@ export function registerMemoryCommand(program: Command): void {
 	const output = async (result: Promise<unknown>) => {
 		console.log(JSON.stringify(await result, null, 2));
 	};
+	memory
+		.command('learning')
+		.description('Inspect independent findings, verified fixes and review history')
+		.option('--check', 'Persist missing-file and dependency warnings')
+		.action(({ check }) => output(learning(process.cwd(), check)));
+	memory
+		.command('revise')
+		.description('Review a correction or report a counterexample')
+		.requiredOption('--revision <digest>')
+		.requiredOption('--action <action>', learningAction.options.join(', '))
+		.option('--source <ref>', 'Local file, dependency name or confirmed counterexample reference')
+		.action(({ revision, action, source }) => output(reviseLearning(process.cwd(), revision, action, source)));
 	memory
 		.command('preferences')
 		.description('Inspect scoped preferences, pending decisions and history')

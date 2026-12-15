@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { eventSchema, type LearningEvent } from '../../contracts/learning.js';
 import type { LessonRecord } from '../shared/types.js';
 import { digest } from './identity.js';
 import type { LessonCandidate } from './lessons.js';
@@ -6,29 +6,6 @@ import { normalized, unsafeInput } from './policy.js';
 import type { Db } from './sqlite.js';
 import { audit } from './store.js';
 
-const eventSchema = z.object({
-	id: z.string(),
-	version: z.number(),
-	action: z.enum([
-		'finding',
-		'verified',
-		'correction',
-		'distill',
-		'track-file',
-		'track-dependency',
-		'counterexample',
-		'pause',
-		'restore',
-		'accept',
-		'reject',
-		'undo',
-	]),
-	source: z.string(),
-	task: z.string(),
-	detail: z.string(),
-	time: z.string(),
-});
-export type LearningEvent = z.infer<typeof eventSchema>;
 type Action = LearningEvent['action'];
 export function events(db: Db) {
 	if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='learning_event'").get()) return [];

@@ -3,6 +3,7 @@ import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
 import type { LessonRecord } from '../shared/types.js';
 import { resolveIdentity } from './identity.js';
 import { collect } from './learning-events.js';
+import { learningView, revise } from './learning.js';
 import { approvedForBrief, loadLessons, saveLessons, type LessonCandidate } from './lessons.js';
 import { binding, validateLegacyFile, withMemoryLock } from './palace.js';
 import { ingest } from './policy.js';
@@ -30,9 +31,16 @@ export async function briefLessons(root: string) {
 			return approvedForBrief(rows, scope);
 		let scoped = rows.filter((row) => row.scope === scope);
 		if (ctx.state.mode === 'active') {
-			const current = await listLessons(root);
-			const approved = new Set(current.filter((row) => row.status === 'approved').map((row) => row.id));
-			scoped = scoped.filter((row) => approved.has(row.id));
+			const eligible = await withMemoryLock(() =>
+				access(root, true, (lessons, target) => {
+					if (!target) throw Error('Library changed.');
+					const available = learningView(root, target.lib.db, target.actor, lessons, true);
+					return lessons.filter((lesson, i) => lesson.status === 'approved' && !available[i]?.paused);
+				})
+			);
+			scoped = scoped.filter((row) =>
+				eligible.some((lesson) => lesson.id === row.id && lesson.kind === row.kind && lesson.text === row.text)
+			);
 		}
 		return approvedForBrief(scoped, scope);
 	} catch {
@@ -78,6 +86,7 @@ export async function learnLessons(root: string, key: string, candidates: Lesson
 		access(root, true, (rows, target) => {
 			const result = ingest(root, key, candidates, rows, target);
 			const corrections = target ? collect(target.lib.db, target.actor, result.lessons, key, candidates) : [];
+			if (target) learningView(root, target.lib.db, target.actor, result.lessons, true);
 			return { ...result, corrections };
 		})
 	);
@@ -93,4 +102,25 @@ export async function setLessonStatus(root: string, id: string, status: 'approve
 			return lesson;
 		})
 	);
+}
+
+async function activeLibrary<T>(
+	root: string,
+	write: boolean,
+	operation: (rows: LessonRecord[], db: Library['db'], actor: string) => T
+) {
+	const ctx = await context(root);
+	if (ctx?.state?.mode !== 'active') throw Error('Enable the local memory library first.');
+	return withMemoryLock(() =>
+		access(root, write, (rows, target) => {
+			if (!target) throw Error('Library changed.');
+			return operation(rows, target.lib.db, target.actor);
+		})
+	);
+}
+export function learning(root: string, check = false) {
+	return activeLibrary(root, check, (rows, db, actor) => learningView(root, db, actor, rows, check));
+}
+export function reviseLearning(root: string, revision: string, action: string, source?: string) {
+	return activeLibrary(root, true, (rows, db, actor) => revise(root, db, actor, rows, revision, action, source));
 }
