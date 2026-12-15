@@ -115,6 +115,7 @@ export async function startTask(
 		await store.saveLinks(jiraKey, links);
 		if (imported) await store.writeTaskFile(jiraKey, 'issue-import.json', JSON.stringify(imported, null, 2));
 		const progress: ProgressState = {
+			runId,
 			requirementsHash: hash(JSON.stringify(imported ?? issue)),
 			sensitiveRequirements: requirementRisks(issue, classification.signals.includes('permissionChange')),
 			classification,

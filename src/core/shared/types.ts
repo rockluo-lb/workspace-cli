@@ -408,6 +408,8 @@ export interface AcceptanceFeedback {
 	fix?: { request: DecisionRequest; stepId: number; author: string; at: string };
 }
 export interface ProgressState {
+	/** Stable across resume. Older tasks may only have portable.runId. */
+	runId?: string;
 	acceptanceFeedback?: AcceptanceFeedback[];
 	human?: DecisionState;
 	sensitiveRequirements?: string[];

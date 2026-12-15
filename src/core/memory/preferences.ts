@@ -101,7 +101,7 @@ function snapshot(ctx: Context): Preferences {
 				h.topic === row.topic &&
 				(h.role === row.role || h.role === 'all' || row.role === 'all')
 		);
-		const options = choices.options.filter((choice) => choice !== 'once' || row.task);
+		const options = choices.options.filter((choice) => choice !== 'once' || (row.task && row.run));
 		const versions = history.filter((h) => h.current && h.topic === row.topic).map((h) => [h.id, h.version]);
 		const revision = hash('resolve', ctx.actor, ctx.projectId, row, previous, versions, options, receipts);
 		pending.push({
@@ -133,7 +133,7 @@ export function withRecallSources<T>(
 	return locked(root, () =>
 		libraries(root, (ctx) => {
 			const view = snapshot(ctx);
-			const choices = view.decisions.filter((d) => task && d.task === task && d.choice === 'once');
+			const choices = view.decisions.filter((d) => run && task && d.task === task && d.choice === 'once');
 			const rows = choices.length ? entries(ctx.project, 'proposal') : [];
 			const once = choices.flatMap((d) => rows.filter((row) => row.id === d.id && row.run === run));
 			return select(ctx, view, once);
@@ -177,7 +177,7 @@ async function taskContext(root: string, task?: string) {
 		(progress.portable?.strict && !progress.portable.strict.hostPublicKey)
 	)
 		throw Error('Unknown task in this directory.');
-	return { task, run: progress.portable?.runId, host: progress.portable?.strict?.hostPublicKey };
+	return { task, run: progress.runId ?? progress.portable?.runId, host: progress.portable?.strict?.hostPublicKey };
 }
 export async function propose(root: string, raw: unknown) {
 	const parsed = proposal.safeParse(raw);

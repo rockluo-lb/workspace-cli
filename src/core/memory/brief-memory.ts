@@ -36,7 +36,7 @@ export async function selectMemory(
 					role: options.role,
 					profile: progress.classification?.profile,
 					task: issue.key,
-					run: progress.portable?.runId,
+					run: progress.runId ?? progress.portable?.runId,
 				},
 				true
 			);
