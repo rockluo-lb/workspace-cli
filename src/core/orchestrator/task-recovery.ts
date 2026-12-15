@@ -41,7 +41,9 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 				case 'reviewing':
 					return `Resolve the open questions in review.md with the user, then rerun \`vibe plan ${jiraKey}\` and \`vibe review ${jiraKey}\`.`;
 				case 'plan_approved':
-					return `vibe code ${jiraKey} --step ${pendingSteps[0] ?? 1}`;
+					return pendingSteps.length
+						? `vibe code ${jiraKey} --step ${pendingSteps[0]}`
+						: `vibe verify ${jiraKey}`;
 				case 'coding':
 					if (canCommit) return `vibe commit ${jiraKey} --step ${progress.currentStep}`;
 					if (progress.currentStep && pendingSteps.includes(progress.currentStep))

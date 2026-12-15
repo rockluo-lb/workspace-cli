@@ -20,6 +20,7 @@ import { renderReviewReport } from '../templates/report-template.js';
 import { exchangeDecisions } from './group-workflow.js';
 import { savePlanReport } from './plan-state.js';
 import { buildContext } from './task-context.js';
+import { resumeTask } from './task-recovery.js';
 import type { WorkflowServices } from './workflow-services.js';
 import { requireIssue, requirePlan, requireProgress, requireRepoContext, updateTaskStatus } from './workflow-state.js';
 
@@ -284,12 +285,6 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 	reviewing.lastUncertaintyScore = review.uncertaintyScore;
 	await services.deps.taskStore.saveProgress(jiraKey, reviewing);
 
-	const nextAction = pending
-		? pending.nextAction
-		: review.approved
-			? `vibe code ${jiraKey} --step ${plan.steps[0]?.id ?? 1}`
-			: `Ask the user the ${review.openQuestions.length} open question(s), then rerun \`vibe plan ${jiraKey}\` and \`vibe review ${jiraKey}\`.`;
-
 	if (review.approved) {
 		const approved = updateTaskStatus(reviewing, 'plan_approved');
 		await services.deps.taskStore.saveProgress(jiraKey, approved);
@@ -308,6 +303,10 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 		jiraKey,
 		review,
 		reportPath,
-		nextAction,
+		nextAction:
+			pending?.nextAction ??
+			(review.approved
+				? (await resumeTask(services, jiraKey)).nextAction
+				: `Ask the user the ${review.openQuestions.length} open question(s), then rerun \`vibe plan ${jiraKey}\` and \`vibe review ${jiraKey}\`.`),
 	};
 }
