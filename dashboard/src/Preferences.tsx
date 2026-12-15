@@ -95,7 +95,7 @@ export default function PreferencePanel({ data }: { data: Preferences }) {
 					onChange={(event) => setQuery(event.target.value)}
 				/>
 			</div>
-			<p>在当前目录执行复制的命令，然后刷新查看结果。偏好暂不进入任务简报。</p>
+			<p>在当前目录执行复制的命令，然后刷新查看结果。符合条件的偏好仅影响后续简报。</p>
 			<Tabs
 				items={[
 					{

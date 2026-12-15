@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Spin, Tag, Typography } from 'antd';
 import type { PalaceOperation, PalaceView } from '../../src/contracts/palace';
 import { palace } from './api';
+import LearningPanel from './LearningPanel';
 import s from './Palace.module.css';
 import Preferences from './Preferences';
+import RecallPanel from './RecallPanel';
 import common from './style.module.css';
 
 const labels = {
@@ -125,6 +127,8 @@ export default function Palace() {
 					</>
 				)}
 			</div>
+			{review && <RecallPanel />}
+			{q.data.insights && <LearningPanel items={q.data.insights} />}
 			{review && <Preferences data={review} />}
 			<section>
 				<h2>迁移预览</h2>

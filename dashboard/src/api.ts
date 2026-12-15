@@ -1,7 +1,9 @@
 import { QueryClient } from '@tanstack/react-query';
 import { detailSchema, overviewSchema, type DecisionAction, type Task } from '../../src/contracts/dashboard';
+import { learningSchema } from '../../src/contracts/learning';
 import { palaceSchema } from '../../src/contracts/palace';
 import { preferencesSchema } from '../../src/contracts/preferences';
+import { recallResult, type RecallRequest } from '../../src/contracts/recall';
 
 export const client = new QueryClient({
 	defaultOptions: { queries: { retry: false, refetchInterval: 30000, refetchOnWindowFocus: true } },
@@ -71,5 +73,18 @@ async function submit(task: Task, route: string, body: Record<string, unknown>) 
 }
 
 export async function palace() {
-	return palaceSchema.extend({ review: preferencesSchema.optional() }).parse(await (await request('/memory')).json());
+	return palaceSchema
+		.extend({ review: preferencesSchema.optional(), insights: learningSchema.optional() })
+		.parse(await (await request('/memory')).json());
+}
+
+export async function previewRecall(input: RecallRequest) {
+	const response = await fetch(api + '/memory/recall', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(input),
+	});
+	if (!response.ok)
+		throw Error(response.status === 401 ? '会话已过期，请重新启动工作台。' : '检索失败，请刷新并检查记忆库状态。');
+	return recallResult.parse(await response.json());
 }

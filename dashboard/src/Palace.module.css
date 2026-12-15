@@ -59,3 +59,21 @@
 .item .row {
 	margin: 12px 0;
 }
+.search {
+	display: grid;
+	grid-template-columns: 130px 110px 1.4fr 1fr auto;
+	gap: 10px;
+	margin-bottom: 16px;
+}
+.search > * {
+	min-width: 0;
+}
+@media (max-width: 800px) {
+	.search {
+		grid-template-columns: 1fr 1fr;
+	}
+	.search input,
+	.search button {
+		grid-column: 1/-1;
+	}
+}

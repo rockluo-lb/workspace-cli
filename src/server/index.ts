@@ -13,8 +13,11 @@ import {
 import { dashboardQueries } from '../application/queries/dashboard.js';
 import { redact } from '../application/queries/files.js';
 import { decisionAction, decisionInput, feedbackInput, fixInput, keySchema } from '../contracts/dashboard.js';
+import { recallRequest, recallResult } from '../contracts/recall.js';
+import { learning } from '../core/memory/backend.js';
 import { palaceStatus } from '../core/memory/palace.js';
 import { preferences } from '../core/memory/preferences.js';
+import { recall } from '../core/memory/retrieval.js';
 import { AppError } from '../core/shared/errors.js';
 import { WorkspaceBusy } from '../core/state/write-lock.js';
 import { taskEvents } from './events.js';
@@ -126,10 +129,40 @@ export async function startDashboard(
 		reply.hijack();
 		events.connect(reply.raw);
 	});
+	// A preview only accepts text and roles. Its directory and user come from the dashboard session.
+	app.post(api + '/memory/recall', async (req, reply) => {
+		if (req.headers.origin !== 'http://' + host) return reply.code(403).send();
+		const parsed = recallRequest.safeParse(req.body);
+		if (!parsed.success) return reply.code(400).send();
+		const result = await recall(root, parsed.data);
+		if (!result) return reply.code(409).send();
+		return recallResult.parse({
+			...result,
+			selected: result.selected.map((row) => ({ ...row, text: redact(row.text), id: redact(row.id) })),
+		});
+	});
 	app.get(api + '/memory', async (_, reply) => {
 		try {
 			const view = await palaceStatus(root);
 			const review = view.driver && view.mode === 'active' ? await preferences(root) : undefined;
+			const insights = review
+				? (await learning(root)).map((item) => ({
+						...item,
+						id: redact(item.id),
+						text: redact(item.text),
+						suggestion: item.suggestion && redact(item.suggestion),
+						tasks: item.tasks.map(redact),
+						sources: item.sources.map(redact),
+						blocked: item.blocked.map(redact),
+						history: item.history.map((e) => ({
+							...e,
+							id: redact(e.id),
+							source: redact(e.source),
+							task: redact(e.task),
+							detail: redact(e.detail),
+						})),
+					}))
+				: undefined;
 			if (review) {
 				for (const row of [
 					...review.pending,
@@ -142,6 +175,7 @@ export async function startDashboard(
 			}
 			return {
 				...view,
+				insights,
 				review,
 				sample: view.sample.map((row) => ({
 					...row,

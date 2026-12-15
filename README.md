@@ -56,7 +56,7 @@ Open **记忆宫殿** at `/memory` in the authenticated dashboard. It shows the 
 1. Run `vibe memory status` or `vibe memory migrate` for a read-only preview. Check the local directory and workspace. Each command below needs the latest `revision` from the preview or the preceding result's `view`.
 2. Run `vibe memory bind --revision <digest>` to confirm this directory. The project identifier is derived solely from its real local path. Separate directories have separate project libraries, even when their contents match. Moving the directory requires a new binding. Memory commands work without Git. Task directories and receipts stay workspace-specific.
 3. Run `vibe memory migrate --revision <digest>` to back up `lessons.json` and import this workspace. Global, unscoped, malformed and unrelated entries stay in the original file. Review counts, statuses and samples before switching. Repeat the import if the source changes.
-4. Run `vibe memory enable --revision <digest>` to use SQLite for listing, learning and review. Briefs still use the legacy selector. Activated workspaces exclude unscoped, global and subsequently rejected records. New SQLite lessons do not enter dispatch in M1.
+4. Run `vibe memory enable --revision <digest>` to use SQLite for listing, learning and review. New briefs in enabled directories use scoped retrieval. Unscoped and global legacy records remain excluded.
 5. Run `vibe memory rollback --revision <digest>` to export the project records and audit delta before returning to legacy storage. The output path is printed. SQLite files are retained. Rollback does not copy new records into the global file.
 
 Use a private local state root outside the working directory (default `~/.vibe`). The local identity, per-user database, project databases and backups live under `<state-root>/memory-palace`. The CLI probes SQLite on demand. Without FTS5, exact lookups remain available. If SQLite is missing or a database is busy or unreadable, resolve the error before writing to that library. No automatic fallback writes occur.
@@ -76,6 +76,44 @@ vibe memory undo --revision <current-undo-digest>
 - `user` updates the local account default. `project` changes only this directory. `keep` rejects the proposal. `defer` leaves it pending and refreshes the revision. With `--task PROJ-123`, `once` records only the current task choice. Task approvals, hard rules and dispatched briefs remain unchanged.
 - A Strict task requires a separate Ed25519 signature from its registered host for every choice except deferral. Sign the UTF-8 bytes of `vibe-memory-v1:<revision>:<choice>` without a trailing newline and pass `--signature <base64>` to `resolve`. A task approval cannot serve as this authorization.
 - Use `vibe memory preferences` to inspect current and historical versions. Undo appends a version restoring the previous value or archives a first version. Rolling back M1 disables preference management for that directory. Other directories retain their settings.
+
+### Role retrieval (M3)
+
+Use **记忆宫殿 → 角色检索预览** or run a local query. Preview does not select a task or apply a one-time task choice.
+
+```bash
+vibe memory recall --role coding --profile quick --query '订单筛选 OrderList' --files src/OrderList.tsx
+```
+
+The supported roles are `lead`, `coding`, `plan-review`, `branch-review` and `verify`. The Lead preview is returned by `vibe context` separately from shared context. Coding uses the selected step. Portable briefs retain the selected version, evidence digest, reason and policy in hashed sources. Reusing an attempt checks those sources. Compatibility Markdown includes its own selection and budget summary. Historical material cannot authorize execution or satisfy current verification.
+
+Confirmed task choices take precedence over directory exceptions and personal defaults. Conflicting preferences remain excluded while a decision is pending. Current task decisions and mandatory rules retain priority. The selector uses paths, topic terms, identifiers, Chinese character pairs and optional FTS5 matching. It skips whole entries when the estimated budget is exhausted.
+
+| Profile | Entries | Estimated tokens |
+| --- | ---: | ---: |
+| quick | 3 | 500 |
+| standard | 5 | 1500 |
+| complex | 8 | 3000 |
+
+Set `VIBE_MEMORY_MAX_ITEMS` or `VIBE_MEMORY_MAX_TOKENS` to lower either cap. Set `VIBE_MEMORY_RETRIEVAL=0` to use the earlier JSON selector with active-library review checks. Previously dispatched snapshots remain unchanged.
+
+### Learning and recovery (M4)
+
+In an enabled directory, `vibe learn KEY` counts distinct tasks after the existing verification gates pass. Two tasks with the same finding produce a single correction for review. Two independently verified fixes can suggest a separate Skill, test or CLI improvement. Each fix requires a resolved finding in a later passing review and evidence for each linked acceptance criterion in the current passing verification. No business files are modified.
+
+Use **记忆宫殿 → 复盘与纠正** or `vibe memory learning` for history and available actions. Run one of these commands with the latest item revision, then refresh.
+
+```bash
+vibe memory revise --action accept --revision <digest>
+vibe memory revise --action undo --revision <digest>
+vibe memory revise --action counterexample --source PROJ-123:AC2 --revision <digest>
+vibe memory revise --action track-file --source src/OrderList.tsx --revision <digest>
+vibe memory revise --action track-dependency --source react --revision <digest>
+vibe memory learning --check
+vibe memory revise --action restore --revision <digest>
+```
+
+Use `reject` to decline a suggestion. Accepting a suggestion does not approve its underlying lesson. Counterexamples are explicit user reports with a reference, not automatically verified task receipts. Branch findings can supply a file link. Dependency tracking compares the declared version in the directory's package.json. Learning, brief selection and `--check` persist environment failures. Fix the missing file or version mismatch before explicitly restoring the record. Rollback exports learning history alongside project records.
 
 ### Optional decision requests
 
