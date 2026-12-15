@@ -63,7 +63,7 @@ function entries(db: Db, kind: 'proposal' | 'preference') {
 		})
 	);
 }
-function snapshot(ctx: Context): Preferences {
+function snapshot(ctx: Context, proposals = entries(ctx.project, 'proposal')): Preferences {
 	const history: Preferences['history'] = [];
 	for (const scope of ['project', 'user'] as const) {
 		const seen = new Set<string>();
@@ -80,7 +80,7 @@ function snapshot(ctx: Context): Preferences {
 	}
 	const pending: Preferences['pending'] = [];
 	const decisions: Preferences['decisions'] = [];
-	for (const row of entries(ctx.project, 'proposal')) {
+	for (const row of proposals) {
 		// A user decision lives entirely in the user transaction. Only opaque references cross libraries.
 		const receipts = [ctx.user, ctx.project].flatMap((db) =>
 			db.prepare('SELECT resolution,reason FROM conflict WHERE right_ref=? ORDER BY rowid DESC').all(row.id)
@@ -132,10 +132,18 @@ export function withRecallSources<T>(
 ) {
 	return locked(root, () =>
 		libraries(root, (ctx) => {
-			const view = snapshot(ctx);
-			const choices = view.decisions.filter((d) => run && task && d.task === task && d.choice === 'once');
-			const rows = choices.length ? entries(ctx.project, 'proposal') : [];
-			const once = choices.flatMap((d) => rows.filter((row) => row.id === d.id && row.run === run));
+			const proposals = entries(ctx.project, 'proposal');
+			const view = snapshot(ctx, proposals);
+			const once: Row[] = [];
+			if (task && run) {
+				const byId = new Map(proposals.map((row) => [row.id, row]));
+				// Keep most recent decisions first, regardless of proposal creation order.
+				for (const decision of view.decisions) {
+					if (decision.task !== task || decision.choice !== 'once') continue;
+					const row = byId.get(decision.id);
+					if (row?.task === task && row.run === run) once.push(row);
+				}
+			}
 			return select(ctx, view, once);
 		})
 	);

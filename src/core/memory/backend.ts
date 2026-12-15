@@ -35,7 +35,10 @@ export async function briefLessons(root: string) {
 				access(root, true, (lessons, target) => {
 					if (!target) throw Error('Library changed.');
 					const available = learningView(root, target.lib.db, target.actor, lessons, true);
-					return lessons.filter((lesson, i) => lesson.status === 'approved' && !available[i]?.paused);
+					return lessons.filter(
+						(lesson, i) =>
+							lesson.status === 'approved' && !available[i]?.paused && available[i]?.state !== 'rejected'
+					);
 				})
 			);
 			scoped = scoped.filter((row) =>

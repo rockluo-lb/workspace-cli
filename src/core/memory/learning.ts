@@ -101,25 +101,38 @@ function project(root: string, lesson: LessonRecord, history: LearningEvent[], a
 		actions,
 	};
 }
-export function learningView(root: string, db: Db, actor: string, rows: LessonRecord[], check = false) {
-	const log = events(db);
-	return rows.map((lesson) => {
-		const history = log.filter((e) => e.id === lesson.id);
-		const item = project(root, lesson, history, actor);
-		if (check && item.blocked.length) {
-			const last = history.filter((e) => ['pause', 'restore', 'counterexample'].includes(e.action)).at(-1);
-			if (!last || last.action === 'restore') {
-				appendEvent(db, actor, log, lesson.id, 'pause', item.blocked.join(', '));
-				return project(
-					root,
-					lesson,
-					log.filter((e) => e.id === lesson.id),
-					actor
-				);
-			}
+export function learningIndex(db: Db) {
+	const index = new Map<string, LearningEvent[]>();
+	for (const event of events(db)) {
+		const history = index.get(event.id);
+		if (history) history.push(event);
+		else index.set(event.id, [event]);
+	}
+	return index;
+}
+
+export function learningItem(
+	root: string,
+	db: Db,
+	actor: string,
+	lesson: LessonRecord,
+	history: LearningEvent[],
+	check: boolean
+) {
+	const item = project(root, lesson, history, actor);
+	if (check && item.blocked.length) {
+		const last = history.filter((e) => ['pause', 'restore', 'counterexample'].includes(e.action)).at(-1);
+		if (!last || last.action === 'restore') {
+			appendEvent(db, actor, history, lesson.id, 'pause', item.blocked.join(', '));
+			return project(root, lesson, history, actor);
 		}
-		return item;
-	});
+	}
+	return item;
+}
+
+export function learningView(root: string, db: Db, actor: string, rows: LessonRecord[], check = false) {
+	const index = learningIndex(db);
+	return rows.map((lesson) => learningItem(root, db, actor, lesson, index.get(lesson.id) ?? [], check));
 }
 export function revise(
 	root: string,

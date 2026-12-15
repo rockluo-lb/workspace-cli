@@ -2,7 +2,7 @@ import type { Profile } from '../routing/profile.js';
 import { workspaceId } from '../shared/state-paths.js';
 import type { BriefRole } from '../shared/types.js';
 import { digest, resolveIdentity } from './identity.js';
-import { learningView } from './learning.js';
+import { learningIndex, learningItem } from './learning.js';
 import { binding } from './palace.js';
 import { normalized, unsafeInput } from './policy.js';
 import { withRecallSources } from './preferences.js';
@@ -117,7 +117,7 @@ export async function recall(root: string, input: RecallInput, check = false) {
 	return withRecallSources(root, input.task, input.run, ({ project, actor, indexed }, view, once) =>
 		transaction(project, () => {
 			const rows = records(project, workspaceId(root));
-			const health = learningView(root, project, actor, rows, check);
+			const index = learningIndex(project);
 			const omitted = { ineligible: 0, unrelated: 0, conflict: 0, budget: 0, duplicate: 0 };
 			const candidates: Candidate[] = [];
 			const files = new Set(input.files.map((file) => file.replace(/^\.\//, '')));
@@ -134,13 +134,15 @@ export async function recall(root: string, input: RecallInput, check = false) {
 				const tokens = new Set(terms(text, 256));
 				return keys.filter((key) => tokens.has(key));
 			};
-			for (const [i, row] of rows.entries()) {
-				const info = health[i]!;
+			for (const row of rows) {
+				// Suspension, rejection and tracked paths require recorded learning events.
+				const history = index.get(row.id);
+				const info = history && learningItem(root, project, actor, row, history, check);
 				const evidence = row.evidence.filter((e) => !input.task || e.jiraKey !== input.task);
 				if (
 					row.status !== 'approved' ||
-					info.paused ||
-					info.state === 'rejected' ||
+					info?.paused ||
+					info?.state === 'rejected' ||
 					!evidence.length ||
 					unsafeInput(row.text, row.id)
 				) {
@@ -157,8 +159,7 @@ export async function recall(root: string, input: RecallInput, check = false) {
 				const file = [...files].some(
 					(path) =>
 						path &&
-						(text.includes(path) ||
-							info.history.some((e) => e.action === 'track-file' && e.source === path))
+						(text.includes(path) || history?.some((e) => e.action === 'track-file' && e.source === path))
 				);
 				const hits = matches(text);
 				const full = fts.has(row.id);
@@ -177,7 +178,7 @@ export async function recall(root: string, input: RecallInput, check = false) {
 					strength: file ? 100 : Math.min(10, hits.length) + (full ? 0.25 : 0),
 					reason: [file ? 'path' : 'terms', full ? 'fts5' : 'exact', row.kind, input.role].join('/'),
 					proof: new Set(evidence.map((e) => e.jiraKey)).size,
-					verified: info.history.filter((e) => e.action === 'verified').at(-1)?.time ?? '',
+					verified: history?.filter((e) => e.action === 'verified').at(-1)?.time ?? '',
 					source: digest(JSON.stringify(evidence)),
 				});
 			}
