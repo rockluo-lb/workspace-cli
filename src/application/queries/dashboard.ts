@@ -14,7 +14,7 @@ import { createQueryApp } from '../../core/create-app.js';
 import { acceptanceMapping, repairFiles } from '../../core/portable/acceptance.js';
 import { hash } from '../../core/portable/artifacts.js';
 import { workspaceId } from '../../core/shared/state-paths.js';
-import type { TaskStatus } from '../../core/shared/types.js';
+import type { AcceptanceFeedback, ExecutionPlan, ProgressState, TaskStatus } from '../../core/shared/types.js';
 import { humanReviewItems } from '../../core/templates/human-review.js';
 import { attemptsFor } from './attempts.js';
 import { directory, inventory, readArtifact, redact, types } from './files.js';
@@ -34,6 +34,111 @@ const phases: Record<TaskStatus, Summary['displayStatus']> = {
 	failed: 'Blocked',
 	aborted: 'Aborted',
 };
+
+function taskTimeline(p: ProgressState) {
+	const timeline: Task['timeline'] = (p.statusHistory ?? []).map((h) => ({
+		at: h.at,
+		label: h.status === 'failed' ? '检查失败 · failed' : h.status,
+	}));
+	for (const { at, value } of p.human?.approvals ?? []) timeline.push({ at, label: '人工确认 · ' + value.stage });
+	for (const change of p.human?.changes ?? []) {
+		timeline.push({ at: change.at, label: '要求调整 · ' + change.stage });
+		if (change.revisedAt) timeline.push({ at: change.revisedAt, label: '已修订方案 · ' + change.stage });
+	}
+	return timeline;
+}
+
+function taskArtifacts(
+	key: string,
+	runId: string | null,
+	files: ReadonlyMap<string, string>,
+	attempts: Task['attempts'],
+	displayStatus: Summary['displayStatus']
+) {
+	const artifacts: Task['artifacts'] = [];
+	const available = new Map<string, string>();
+	for (const [name, identity] of files) {
+		const type = types[path.extname(name).toLowerCase()];
+		if (!type) continue;
+		const attempt = attempts.find((a) => name.startsWith('attempts/' + a.id + '/') && a.acceptedAt);
+		if (!(
+			name.startsWith('reports/') ||
+			name.startsWith('screenshots/') ||
+			name.startsWith('evidence/') ||
+			(attempt &&
+				(/\/(accepted-report|acceptance|branch-review-evidence)\.md$/.test(name) || type.startsWith('image/')))
+		))
+			continue;
+		if (name === 'reports/pr.md' && displayStatus !== 'Ready') continue;
+		const id = hash(JSON.stringify([key, runId, name, identity]));
+		available.set(id, name);
+		artifacts.push({ id, name, type });
+	}
+	return { artifacts, available };
+}
+
+function decisionDetails(
+	p: ProgressState,
+	mode: Summary['mode'],
+	pending: ReturnType<typeof pendingDecision>,
+	approvalsEnabled: boolean,
+	dispatched: boolean,
+	committed: number
+) {
+	const canApprove = approvalsEnabled && mode !== 'strict' && pending?.digest && !dispatched;
+	const canRevise = !committed && ['planned', 'reviewing', 'plan_approved', 'failed', 'coding'].includes(p.status);
+	const change = p.human?.changes?.at(-1);
+	let instruction = '在交互终端运行 vibe decision ' + p.jiraKey + ' --confirm';
+	if (canApprove) instruction = '在此提交理由，然后在启动工作台的终端确认。';
+	else if (change && !change.revisedAt) instruction = '已要求调整，等待 Lead 修订计划后重新评审。';
+	else if (!pending?.digest) instruction = '请先澄清问题，再更新规格和计划。';
+	else if (dispatched) instruction = '请等待当前派发结束后再确认。';
+	else if (mode === 'strict') instruction = '请在可信宿主核实身份并签名，通过 --from 和 --signature 提交。';
+
+	return {
+		availableActions: canApprove ? (canRevise ? ['approve', 'request-changes'] : ['approve']) : [],
+		pendingDecision: pending && {
+			...pending,
+			instruction,
+		},
+	};
+}
+
+function planDetails(plan: ExecutionPlan) {
+	const steps = plan.steps ?? [];
+	return {
+		summary: plan.summary,
+		spec: renderSpec(plan.spec),
+		risks: plan.risks ?? [],
+		steps,
+		choices: [
+			...(plan.assumptions ?? []),
+			...(plan.decisions ?? []).map((d) => d.question + ' → ' + d.answer),
+			...(plan.requirementRevisions ?? []).map((d) => d.decision + ' · ' + d.rationale),
+		],
+		scope: [
+			...new Set([
+				...steps.flatMap((s) => s.expectedFiles),
+				...(plan.sharedImpacts ?? []).flatMap((i) => [i.interface, ...i.affectedCallers]),
+			]),
+		],
+	};
+}
+
+function feedbackState(
+	feedback: AcceptanceFeedback,
+	steps: ExecutionPlan['steps'],
+	acceptanceId: string,
+	reviewed: boolean,
+	passed: boolean
+) {
+	const { fix } = feedback;
+	if (!fix) return 'open';
+	const step = steps.find((s) => s.id === fix.stepId && s.acceptanceIds?.includes(acceptanceId));
+	if (step?.status !== 'committed') return 'coding';
+	if (!reviewed) return 'review';
+	return passed ? 'passed' : 'verify';
+}
 
 export async function dashboardQueries(root: string, approvalsEnabled = false, feedbackEnabled = false) {
 	const { taskStore, orchestrator, stateRoot } = await createQueryApp(root);
@@ -65,15 +170,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		if ((p.portable || runId !== null) && (typeof runId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(runId)))
 			throw Error('Invalid run');
 		const mode = !p.portable ? 'legacy' : p.portable.strict ? 'strict' : 'portable';
-		const timeline: Task['timeline'] = (p.statusHistory ?? []).map((h) => ({
-			at: h.at,
-			label: h.status === 'failed' ? '检查失败 · failed' : h.status,
-		}));
-		for (const { at, value } of p.human?.approvals ?? []) timeline.push({ at, label: '人工确认 · ' + value.stage });
-		for (const change of p.human?.changes ?? []) {
-			timeline.push({ at: change.at, label: '要求调整 · ' + change.stage });
-			if (change.revisedAt) timeline.push({ at: change.revisedAt, label: '已修订方案 · ' + change.stage });
-		}
+		const timeline = taskTimeline(p);
 		const { attempts, role } = await attemptsFor(dir, files, key, p.portable?.runId ?? null, timeline);
 		const pending = pendingDecision(p, plan);
 		const steps = plan?.steps ?? [];
@@ -142,9 +239,6 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 							feedback: feedback
 								.filter((f) => f.acceptanceId === c.id)
 								.map((f) => {
-									const step = steps.find(
-										(s) => s.id === f.fix?.stepId && s.acceptanceIds?.includes(c.id)
-									);
 									return {
 										id: f.request.requestId,
 										reason: f.reason,
@@ -153,15 +247,13 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 										attemptId: f.attemptId,
 										stepId: f.fix?.stepId,
 										canFix: canFeedback && !f.fix && scope.length > 0,
-										state: !f.fix
-											? 'open'
-											: step?.status !== 'committed'
-												? 'coding'
-												: branch?.status !== 'covered' || review?.verdict !== 'pass'
-													? 'review'
-													: final?.status === 'passed'
-														? 'passed'
-														: 'verify',
+										state: feedbackState(
+											f,
+											steps,
+											c.id,
+											branch?.status === 'covered' && review?.verdict === 'pass',
+											final?.status === 'passed'
+										),
 									};
 								}),
 						};
@@ -226,43 +318,13 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			else if (guidance?.actionKind === 'verify') displayStatus = 'Verifying';
 		}
 		if (displayStatus === 'Blocked' && guidance?.actionKind === 'pr') nextAction = 'vibe resume ' + key;
-		const artifacts: Task['artifacts'] = [];
-		const available = new Map<string, string>();
-		for (const [name, identity] of files) {
-			const type = types[path.extname(name).toLowerCase()];
-			if (!type) continue;
-			const attempt = attempts.find((a) => name.startsWith('attempts/' + a.id + '/') && a.acceptedAt);
-			if (!(
-				name.startsWith('reports/') ||
-				name.startsWith('screenshots/') ||
-				name.startsWith('evidence/') ||
-				(attempt &&
-					(/\/(accepted-report|acceptance|branch-review-evidence)\.md$/.test(name) ||
-						type.startsWith('image/')))
-			))
-				continue;
-			if (name === 'reports/pr.md' && displayStatus !== 'Ready') continue;
-			const id = hash(JSON.stringify([key, runId, name, identity]));
-			available.set(id, name);
-			artifacts.push({ id, name, type });
-		}
+		const { artifacts, available } = taskArtifacts(key, runId, files, attempts, displayStatus);
 		timeline.sort((a, b) => b.at.localeCompare(a.at));
 		const scores = [];
 		if (p.lastUncertaintyScore !== undefined) scores.push('计划评审 · 不确定性评分 ' + p.lastUncertaintyScore);
 		if (p.lastRiskScore !== undefined) scores.push('代码评审 · 风险评分 ' + p.lastRiskScore);
 
-		const canApprove = approvalsEnabled && mode !== 'strict' && pending?.digest && !dispatched;
-		const canRevise =
-			canApprove &&
-			!committed &&
-			['planned', 'reviewing', 'plan_approved', 'failed', 'coding'].includes(p.status);
-		const change = p.human?.changes?.at(-1);
-		let instruction = '在交互终端运行 vibe decision ' + key + ' --confirm';
-		if (canApprove) instruction = '在此提交理由，然后在启动工作台的终端确认。';
-		else if (change && !change.revisedAt) instruction = '已要求调整，等待 Lead 修订计划后重新评审。';
-		else if (!pending?.digest) instruction = '请先澄清问题，再更新规格和计划。';
-		else if (dispatched) instruction = '请等待当前派发结束后再确认。';
-		else if (mode === 'strict') instruction = '请在可信宿主核实身份并签名，通过 --from 和 --signature 提交。';
+		const decision = decisionDetails(p, mode, pending, approvalsEnabled, dispatched, committed);
 		const parsed = detailSchema.parse({
 			scores,
 			jiraKey: key,
@@ -279,32 +341,12 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			blocker,
 			nextAction,
 			latest: timeline[0],
-			availableActions: canApprove ? (canRevise ? ['approve', 'request-changes'] : ['approve']) : [],
-			pendingDecision: pending && {
-				...pending,
-				instruction,
-			},
+			...decision,
 			description: issue.description ?? '',
 			criteria: issue.acceptanceCriteria ?? [],
 			branch: p.branch,
 			currentStep: p.currentStep,
-			plan: plan && {
-				summary: plan.summary,
-				spec: renderSpec(plan.spec),
-				risks: plan.risks ?? [],
-				steps,
-				choices: [
-					...(plan.assumptions ?? []),
-					...(plan.decisions ?? []).map((d) => d.question + ' → ' + d.answer),
-					...(plan.requirementRevisions ?? []).map((d) => d.decision + ' · ' + d.rationale),
-				],
-				scope: [
-					...new Set([
-						...steps.flatMap((s) => s.expectedFiles),
-						...(plan.sharedImpacts ?? []).flatMap((i) => [i.interface, ...i.affectedCallers]),
-					]),
-				],
-			},
+			plan: plan && planDetails(plan),
 			timeline,
 			attempts,
 			reviews: attempts.filter((a) => a.role.endsWith('review')),
