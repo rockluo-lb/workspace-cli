@@ -14,10 +14,12 @@ import { dashboardQueries } from '../application/queries/dashboard.js';
 import { redact } from '../application/queries/files.js';
 import { decisionAction, decisionInput, feedbackInput, fixInput, keySchema } from '../contracts/dashboard.js';
 import { recallRequest, recallResult } from '../contracts/recall.js';
+import { linkParams, skillChange, skillName } from '../contracts/user-skills.js';
 import { learning } from '../core/memory/backend.js';
 import { palaceStatus } from '../core/memory/palace.js';
 import { preferences } from '../core/memory/preferences.js';
 import { recall } from '../core/memory/retrieval.js';
+import { changeSkill, listSkills, readLinkedSkill, readSkill, SkillConflict } from '../core/memory/user-skills.js';
 import { AppError } from '../core/shared/errors.js';
 import { WorkspaceBusy } from '../core/state/write-lock.js';
 import { taskEvents } from './events.js';
@@ -81,10 +83,10 @@ export async function startDashboard(
 			.code(204)
 			.send();
 	});
+	const csrf = secret();
+	app.get(api + '/csrf', async () => ({ csrf }));
 	if (confirm) {
-		const csrf = secret();
 		const submit = dashboardCommands(root, queries, confirm);
-		app.get(api + '/csrf', async () => ({ csrf }));
 		function register(route: string, parse: (body: unknown) => DashboardRequest) {
 			app.post<{ Params: { key: string } }>(api + '/tasks/:key/' + route, async (req, reply) => {
 				if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
@@ -128,6 +130,33 @@ export async function startDashboard(
 	app.get(api + '/events', async (_req, reply) => {
 		reply.hijack();
 		events.connect(reply.raw);
+	});
+	const skills = api + '/memory/skills';
+	app.get(skills, () => listSkills(root));
+	app.get(skills + '/links/:id/:key', async (req, reply) => {
+		const parsed = linkParams.safeParse(req.params);
+		if (!parsed.success) return reply.code(400).send();
+		return reply
+			.type('text/plain; charset=utf-8')
+			.send(await readLinkedSkill(root, parsed.data.id, parsed.data.key));
+	});
+	app.get<{ Params: { name: string } }>(skills + '/:name', async (req, reply) => {
+		const name = skillName.safeParse(req.params.name);
+		if (!name.success) return reply.code(400).send();
+		return readSkill(root, name.data);
+	});
+	app.post(skills, { bodyLimit: 512 * 1024 }, async (req, reply) => {
+		if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
+			return reply.code(403).send();
+		const input = skillChange.safeParse(req.body);
+		if (!input.success) return reply.code(400).send({ error: '请检查名称和内容格式。' });
+		try {
+			await changeSkill(root, input.data);
+			return reply.code(204).send();
+		} catch (error) {
+			if (error instanceof SkillConflict) return reply.code(409).send({ error: error.message });
+			throw error;
+		}
 	});
 	// A preview only accepts text and roles. Its directory and user come from the dashboard session.
 	app.post(api + '/memory/recall', async (req, reply) => {

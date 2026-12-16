@@ -5,7 +5,7 @@ import { AppError } from '../../core/shared/errors.js';
 export function registerDashboardCommand(program: Command) {
 	program
 		.command('dashboard [jiraKey]')
-		.description('Open the local workspace dashboard (read-only by default)')
+		.description('Open the local workspace dashboard (task data read-only by default, user Skills editable)')
 		.option('--port <port>', 'Loopback port', '8787')
 		.option('--allow-approvals', 'Allow ordinary decisions with interactive terminal confirmation')
 		.option('--allow-feedback', 'Enable terminal-confirmed AC feedback and in-scope fixes')

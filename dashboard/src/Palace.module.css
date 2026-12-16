@@ -77,3 +77,46 @@
 		grid-column: 1/-1;
 	}
 }
+.heading,
+.skill {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+.heading h2 {
+	margin: 0;
+}
+.skill {
+	border-top: 1px solid #e8ecf4;
+	margin-top: 14px;
+	padding-top: 14px;
+}
+.skill strong {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.editor {
+	display: block;
+	margin: 16px 0 8px;
+}
+.editor textarea {
+	font-family: ui-monospace, monospace;
+}
+.linkGroup {
+	margin-top: 20px;
+	padding: 16px;
+	background: #f7f9fd;
+	border-radius: 10px;
+}
+.linkGroup .heading > div {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.preview {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-height: 65vh;
+	overflow: auto;
+}

@@ -47,11 +47,15 @@ vibe dashboard --port 8788 --no-open
 
 The dashboard listens on `127.0.0.1:8787` by default. It prints a private, single-use link and opens the browser unless you pass `--no-open`. The browser exchanges the link fragment for a one-hour session. To renew it, restart the dashboard. Ctrl+C stops the server and its file watcher. Task commands work independently.
 
-The dashboard reads the current workspace under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes trigger refreshes across processes. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. The default session is read-only.
+The dashboard reads the current workspace under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes trigger refreshes across processes. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. Task data is read-only by default. The authenticated local session can manage Vibe user skills.
 
 ### Memory Palace (M1)
 
-Open **记忆宫殿** at `/memory` in the authenticated dashboard. It shows the workspace, project fingerprint, migration counts and a sample of up to eight project records after binding. Refresh after each change. The page provides commands to run in the current local directory. It has no write endpoint.
+Open **记忆宫殿** at `/memory` in the authenticated dashboard. It shows the workspace, project fingerprint, migration counts and a sample of up to eight project records after binding. Refresh after each change. Project binding, migration and preference decisions still use CLI commands in the current local directory.
+
+Opening **记忆宫殿 → 用户记忆目录 · Skills** initializes an empty private directory at `<state-root>/memory-palace/users/<user-id>/skills` without binding a project or enabling SQLite. Projects under the same account and state root share this directory. Use **新建 Skill** to save Markdown as `<name>/SKILL.md`. Use **查看 / 编辑** to update or delete it. Deleting removes the managed file and preserves unrelated files. Click **复制引用参数** and append the copied `--skill` argument to a new `vibe start PROJ-123 --strict` command. Skills are opt-in. Existing run snapshots keep their original content.
+
+Use **导入目录** with an absolute path or `~/` path such as `~/.codex/skills`. Vibe links each Skill separately under `skills/.imports/`, scanning a single root `SKILL.md` or immediate non-hidden child directories on import. **刷新列表** reads only the saved links. **解除链接** removes one Skill, while **解除目录** removes the entire group. Only **手动同步** reconciles the group with the source, restoring previously unlinked Skills and removing missing ones. Use it once to convert older directory links. Content edits remain visible through existing symlinks. Vibe never edits the source files or their permissions.
 
 1. Run `vibe memory status` or `vibe memory migrate` for a read-only preview. Check the local directory and workspace. Each command below needs the latest `revision` from the preview or the preceding result's `view`.
 2. Run `vibe memory bind --revision <digest>` to confirm this directory. The project identifier is derived solely from its real local path. Separate directories have separate project libraries, even when their contents match. Moving the directory requires a new binding. Memory commands work without Git. Task directories and receipts stay workspace-specific.
@@ -63,7 +67,7 @@ Use a private local state root outside the working directory (default `~/.vibe`)
 
 ### Local preferences and decisions (M2)
 
-After enabling a directory, open **记忆宫殿 → 偏好与裁决**. Review the proposed value, overlapping roles, earlier versions and sources. Choose a scope and run the command displayed by the read-only dashboard in the same directory. Refresh to check the result. To propose a preference independently of a task, use a stable topic and a distinct source identifier for each observation.
+After enabling a directory, open **记忆宫殿 → 偏好与裁决**. Review the proposed value, overlapping roles, earlier versions and sources. Choose a scope and run the command displayed by the dashboard in the same directory. Refresh to check the result. To propose a preference independently of a task, use a stable topic and a distinct source identifier for each observation.
 
 ```bash
 vibe memory propose --topic tests.policy --value 'Add unit tests on request' --source manual-1 --role coding

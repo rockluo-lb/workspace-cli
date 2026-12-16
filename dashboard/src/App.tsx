@@ -271,7 +271,7 @@ export function App() {
 						))}
 					</nav>
 					{memoryPage ? (
-						<div className={s.live}>仅本机 · 只读</div>
+						<div className={s.live}>仅本机 · 自建可编辑，导入只读</div>
 					) : (
 						<div className={s.live}>
 							<i style={{ background: connected ? '#16ab81' : '#e59328' }} />

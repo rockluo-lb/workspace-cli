@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Spin, Tag, Typography } from 'antd';
+import { Alert, Button, Spin, Tabs, Tag, Typography } from 'antd';
+import { useSearchParams } from 'react-router';
 import type { PalaceOperation, PalaceView } from '../../src/contracts/palace';
 import { palace } from './api';
 import LearningPanel from './LearningPanel';
@@ -7,6 +8,7 @@ import s from './Palace.module.css';
 import Preferences from './Preferences';
 import RecallPanel from './RecallPanel';
 import common from './style.module.css';
+import UserSkills from './UserSkills';
 
 const labels = {
 	unbound: '未绑定',
@@ -50,29 +52,46 @@ function actions(mode: PalaceView['mode']): PalaceOperation[] {
 	}
 }
 export default function Palace() {
+	const [params, setParams] = useSearchParams();
+	return (
+		<>
+			<h1>记忆宫殿</h1>
+			<Tabs
+				activeKey={params.get('view') === 'project' ? 'project' : 'user'}
+				onChange={(view) => setParams({ view })}
+				tabBarStyle={{ marginBottom: 0 }}
+				items={[
+					{ key: 'user', label: '用户级', children: <UserSkills /> },
+					{ key: 'project', label: '项目级', children: <ProjectMemory /> },
+				]}
+			/>
+		</>
+	);
+}
+function ProjectMemory() {
 	const q = useQuery({ queryKey: ['memory'], queryFn: palace });
 	const refresh = (
 		<Button size="small" type="text" loading={q.isFetching} onClick={() => void q.refetch()}>
 			刷新
 		</Button>
 	);
-	if (q.isError) return <Alert type="error" title={q.error.message} action={refresh} />;
-	if (!q.data) return <Spin />;
+	if (!q.data) return q.isError ? <Alert type="error" title={q.error.message} action={refresh} /> : <Spin />;
 	const { mode, stale, driver, fts, workspace, projectId, scan, project, user, sample, revision } = q.data;
 	const review = q.data.review;
 	const active = review?.history.filter((h) => h.current && !h.archived) ?? [];
 	const hidden = mode === 'unbound' || mode === 'changed' || !driver;
 	return (
 		<>
+			{q.isError && <Alert type="error" title={q.error.message} action={refresh} />}
 			<div className={common.meta}>
 				<span>本地工作区 / {workspace}</span>
 				<span>
 					最后同步 {new Date(q.dataUpdatedAt).toLocaleTimeString()} {refresh}
 				</span>
 			</div>
-			<h1>
-				记忆宫殿 <Tag color={mode === 'active' ? 'green' : 'blue'}>{labels[mode]}</Tag>
-			</h1>
+			<h2>
+				项目记忆 <Tag color={mode === 'active' ? 'green' : 'blue'}>{labels[mode]}</Tag>
+			</h2>
 			<div className={s.row}>
 				<span>
 					仅本机 · 目录标识 ·{' '}
@@ -105,8 +124,8 @@ export default function Palace() {
 				)}
 				{hidden ? (
 					<section className={s.lock}>
-						<h2>用户库与项目库</h2>确认当前目录绑定并连接 SQLite
-						后，可查看个人偏好统计和项目经验。任务回执仍按工作区隔离。
+						<h2>项目库 · 当前目录</h2>确认当前目录绑定并连接 SQLite
+						后，可查看偏好统计和项目经验。任务回执仍按工作区隔离。
 					</section>
 				) : (
 					<>
