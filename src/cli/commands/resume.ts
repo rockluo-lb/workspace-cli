@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import type { QueryContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { guideLead, printValue } from '../runtime.js';
 
 export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
 	program
@@ -11,5 +11,6 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 			const app = await getApp();
 			const result = await app.orchestrator.resumeTask(jiraKey);
 			printValue('Resume Task', result);
+			guideLead(result.decision ? 'decision' : result.status === 'context_ready' ? 'context' : 'advance');
 		});
 }

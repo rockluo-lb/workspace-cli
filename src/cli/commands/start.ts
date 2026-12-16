@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 import { profileSchema, signalSchema } from '../../core/routing/profile.js';
 import { collect } from '../file-list.js';
 import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { guideLead, printValue } from '../runtime.js';
 
 export function registerStartCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	program
@@ -98,11 +98,12 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 				if (options.issue && options.context) {
 					try {
 						printValue('Build Context', await app.orchestrator.buildContext(jiraKey));
+						guideLead('context');
 					} catch (error) {
 						console.error(`Task already started. Retry with vibe context ${jiraKey} without restarting.`);
 						throw error;
 					}
-				}
+				} else guideLead('advance');
 			}
 		);
 }

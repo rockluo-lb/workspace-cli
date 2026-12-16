@@ -4,7 +4,7 @@ import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { pendingDecision, recordDecision } from '../../core/approval/decision.js';
 import { assertValidJiraKey } from '../../core/shared/validation.js';
-import { printValue, type QueryContext } from '../runtime.js';
+import { guideLead, printValue, type QueryContext } from '../runtime.js';
 
 export function registerDecisionCommand(
 	program: Command,
@@ -43,7 +43,7 @@ export function registerDecisionCommand(
 					? 'Host: sign the approval and use --from and --signature'
 					: `Human: vibe decision ${key} --confirm`,
 			});
-			if (!opts.confirm && !opts.from && !opts.signature) return;
+			if (!opts.confirm && !opts.from && !opts.signature) return guideLead('decision');
 			await orchestrator.portable.ensureIdle(key);
 			if (progress.portable?.strict) {
 				if (!opts.from || !opts.signature || opts.confirm)

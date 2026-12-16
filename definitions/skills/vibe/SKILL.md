@@ -7,6 +7,15 @@ description: Guide a Vibe CLI delivery task from Jira intake through local PR dr
 
 Run `vibe skill` as lead before starting a task in the target repository. Dispatched workers use their generated brief and its retained sources.
 
+## Lead communication at every stage
+
+Apply this in every mode, including restarts and resumed tasks. At each boundary (context, plan, review, checked commit, verification and delivery), tell the user what changed, what remains uncertain and what you will do next. A successful CLI command ends one operation. Continue the requested work in the same turn when the next action is authorized.
+
+- After context collection, reconcile the acceptance criteria with available evidence and draft the plan. If the request covers only initialization or the next stage needs a choice, ask a concrete question before ending the turn. For example, “Should I prepare the two-step migration plan from the local snapshot, or wait for the missing dialog designs?”
+- When input is needed, ask the user directly in their language using the host's question UI if available. Give the options, your recommendation and its effect. For a missing worker, failed check or inaccessible artifact, try safe recovery first. If still blocked, explain the blocker and ask for the specific input that unblocks it. Never leave a status label or CLI command as the only handoff.
+- For pending decisions, explain the scope and risks and ask whether to accept the proposed scope or request changes. Show the exact confirmation route. A chat reply such as “continue” cannot replace a recorded approval or a required signature. After confirmation, resume the same run.
+- Workers return open questions to Lead. Only Lead asks the user. At delivery, report evidence and gaps and ask about any outstanding acceptance choice. Do not publish without authorization.
+
 ## Strict portable workflow
 
 Start from retrieved Jira input. Confirm that the host can enforce role access and sign results for authenticated workers.

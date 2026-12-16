@@ -3,7 +3,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { parsePlanAmendment, parsePlanDraft } from '../../core/planning/planner.js';
 import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { guideLead, printValue } from '../runtime.js';
 
 export function registerPlanCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	program
@@ -25,11 +25,13 @@ export function registerPlanCommand(program: Command, getApp: () => Promise<AppC
 			printValue('Generate Plan', result);
 			if (options.review && !result.decision && (await app.taskStore.loadProgress(jiraKey))?.portable) {
 				try {
-					printValue('Review Plan', await app.orchestrator.reviewPlan(jiraKey));
+					const diagnostic = await app.orchestrator.reviewPlan(jiraKey);
+					printValue('Review Plan', diagnostic);
+					guideLead(diagnostic.review.needsDecision ? 'decision' : 'advance');
 				} catch (error) {
 					console.error(`Plan saved. Retry diagnostics with vibe review ${jiraKey}.`);
 					throw error;
 				}
-			}
+			} else guideLead(result.decision ? 'decision' : 'advance');
 		});
 }

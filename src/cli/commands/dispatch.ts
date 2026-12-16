@@ -2,7 +2,7 @@ import { InvalidArgumentError, Option, type Command } from 'commander';
 import fs from 'fs-extra';
 import type { BriefRole } from '../../core/shared/types.js';
 import type { AppContext } from '../runtime.js';
-import { nextAfterWrite, printValue } from '../runtime.js';
+import { guideLead, nextAfterWrite, printValue } from '../runtime.js';
 
 export function registerDispatchCommands(program: Command, getApp: () => Promise<AppContext>) {
 	program
@@ -83,6 +83,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 					? await nextAfterWrite(app, key)
 					: `Inspect the ${receipt.verdict} result and resolve its findings before retrying. Run vibe resume ${key} for recovery.`;
 			printValue('Accept Result', { ...receipt, nextAction });
+			guideLead('advance');
 		});
 	program
 		.command('dispatch-cancel')

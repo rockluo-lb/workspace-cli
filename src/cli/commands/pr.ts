@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { guideLead, printValue } from '../runtime.js';
 
 export function registerPrCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	program
@@ -11,5 +11,6 @@ export function registerPrCommand(program: Command, getApp: () => Promise<AppCon
 			const app = await getApp();
 			const result = await app.orchestrator.preparePR(jiraKey);
 			printValue('Prepare PR', result);
+			guideLead('delivery');
 		});
 }

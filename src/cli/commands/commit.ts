@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import type { AppContext } from '../runtime.js';
-import { nextAfterWrite, printValue } from '../runtime.js';
+import { guideLead, nextAfterWrite, printValue } from '../runtime.js';
 
 export function registerCommitCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	program
@@ -12,5 +12,6 @@ export function registerCommitCommand(program: Command, getApp: () => Promise<Ap
 			const app = await getApp();
 			const result = await app.orchestrator.commitStep(jiraKey, options.step);
 			printValue(`Commit Step ${options.step}`, { ...result, nextAction: await nextAfterWrite(app, jiraKey) });
+			guideLead('advance');
 		});
 }
