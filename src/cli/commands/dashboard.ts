@@ -6,6 +6,7 @@ export function registerDashboardCommand(program: Command) {
 	program
 		.command('dashboard [jiraKey]')
 		.description('Open the local workspace dashboard (task data read-only by default, user Skills editable)')
+		.option('--workspace <id>', 'Choose a workspace ID when a Jira key occurs in multiple projects')
 		.option('--port <port>', 'Loopback port', '8787')
 		.option('--allow-approvals', 'Allow ordinary decisions with interactive terminal confirmation')
 		.option('--allow-feedback', 'Enable terminal-confirmed AC feedback and in-scope fixes')
@@ -13,7 +14,13 @@ export function registerDashboardCommand(program: Command) {
 		.action(
 			async (
 				key: string | undefined,
-				options: { port: string; open: boolean; allowApprovals?: boolean; allowFeedback?: boolean }
+				options: {
+					workspace?: string;
+					port: string;
+					open: boolean;
+					allowApprovals?: boolean;
+					allowFeedback?: boolean;
+				}
 			) => {
 				const port = Number(options.port);
 				if (!/^\d+$/.test(options.port) || port < 1 || port > 65535)
@@ -25,10 +32,17 @@ export function registerDashboardCommand(program: Command) {
 				const confirm = writes
 					? (await import('../dashboard-confirmation.js')).confirmDashboardDecision
 					: undefined;
-				const service = await startDashboard(process.cwd(), port, key, confirm, {
-					approvals: !!options.allowApprovals,
-					feedback: !!options.allowFeedback,
-				});
+				const service = await startDashboard(
+					process.cwd(),
+					port,
+					key?.toUpperCase(),
+					confirm,
+					{
+						approvals: !!options.allowApprovals,
+						feedback: !!options.allowFeedback,
+					},
+					options.workspace
+				);
 				process.stdout.write('Vibe Dashboard · one-time link (private)\n' + service.url + '\nCtrl+C to stop\n');
 				const stop = async () => {
 					process.off('SIGINT', stop);

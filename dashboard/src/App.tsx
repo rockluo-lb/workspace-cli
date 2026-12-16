@@ -5,6 +5,7 @@ import { Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { statuses, type Overview, type Summary } from '../../src/contracts/dashboard';
 import { client, overview } from './api';
 import s from './style.module.css';
+import { WorkspaceMatches } from './WorkspaceMatches';
 const Palace = lazy(() => import('./Palace'));
 const Detail = lazy(() => import('./Detail'));
 
@@ -90,7 +91,7 @@ function Home({ data }: { data: Overview }) {
 					<Input
 						allowClear
 						aria-label="搜索任务"
-						placeholder="搜索工单号或标题"
+						placeholder="完整工单号可跨项目查找"
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
 						style={{ width: 220 }}
@@ -110,6 +111,7 @@ function Home({ data }: { data: Overview }) {
 						/>
 					)}
 				</div>
+				<WorkspaceMatches taskKey={search.trim().toUpperCase()} current={data.workspace} />
 				<Table<Summary>
 					rowKey="jiraKey"
 					pagination={tasks.length > 12 ? { pageSize: 12, showSizeChanger: false } : false}
@@ -121,7 +123,7 @@ function Home({ data }: { data: Overview }) {
 								image={Empty.PRESENTED_IMAGE_SIMPLE}
 								description={
 									search || filter
-										? '没有匹配的任务'
+										? '当前工作区没有匹配的任务'
 										: decisions
 											? '暂无待决策事项'
 											: '当前工作区暂无任务'

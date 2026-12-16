@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
 import { detailSchema, overviewSchema, type DecisionAction, type Task } from '../../src/contracts/dashboard';
 import { learningSchema } from '../../src/contracts/learning';
 import { palaceSchema } from '../../src/contracts/palace';
@@ -30,14 +31,23 @@ async function request(route: string) {
 export async function overview() {
 	return overviewSchema.parse(await (await request('/overview')).json());
 }
-export async function detail(key: string) {
-	return detailSchema.parse(await (await request('/tasks/' + encodeURIComponent(key))).json());
+export async function lookup(key: string) {
+	return z
+		.array(z.object({ id: z.string().regex(/^[a-f0-9]{12}$/), name: z.string() }))
+		.parse(await (await request('/lookup/' + encodeURIComponent(key))).json());
 }
-export function artifactUrl(key: string, id: string) {
-	return api + '/tasks/' + key + '/artifacts/' + id;
+function taskRoute(key: string, workspace?: string | null, artifact?: string) {
+	const path = '/tasks/' + encodeURIComponent(key) + (artifact ? '/artifacts/' + encodeURIComponent(artifact) : '');
+	return workspace ? path + '?workspace=' + encodeURIComponent(workspace) : path;
 }
-export async function report(key: string, id: string) {
-	return (await request('/tasks/' + key + '/artifacts/' + id)).text();
+export async function detail(key: string, workspace?: string | null) {
+	return detailSchema.parse(await (await request(taskRoute(key, workspace))).json());
+}
+export function artifactUrl(key: string, id: string, workspace?: string | null) {
+	return api + taskRoute(key, workspace, id);
+}
+export async function report(key: string, id: string, workspace?: string | null) {
+	return (await request(taskRoute(key, workspace, id))).text();
 }
 
 export function submitDecision(task: Task, action: DecisionAction, reason: string) {

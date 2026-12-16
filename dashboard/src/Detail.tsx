@@ -7,6 +7,7 @@ import type { DecisionAction, Overview, Task } from '../../src/contracts/dashboa
 import { artifactUrl, client, detail, report, submitDecision } from './api';
 import { Feedback } from './Feedback';
 import s from './style.module.css';
+import { WorkspaceMatches } from './WorkspaceMatches';
 
 function SafeText({ text }: { text: string }) {
 	return (
@@ -28,13 +29,15 @@ function Lines({ title, items }: { title: string; items: string[] }) {
 	) : null;
 }
 function Preview({ task }: { task: Task }) {
+	const [params] = useSearchParams();
+	const workspace = params.get('workspace');
 	const [id, setId] = useState('');
 	const [failed, setFailed] = useState(false);
 	const file = task.artifacts.find((a) => a.id === id);
 	const isImage = file?.type.startsWith('image/');
 	const q = useQuery({
-		queryKey: ['report', task.jiraKey, task.runId, id],
-		queryFn: () => report(task.jiraKey, id),
+		queryKey: ['report', workspace, task.jiraKey, task.runId, id],
+		queryFn: () => report(task.jiraKey, id, workspace),
 		enabled: !!file && !isImage,
 		refetchInterval: false,
 	});
@@ -65,7 +68,7 @@ function Preview({ task }: { task: Task }) {
 					<img
 						style={{ maxWidth: '100%' }}
 						alt={file.name}
-						src={artifactUrl(task.jiraKey, id)}
+						src={artifactUrl(task.jiraKey, id, workspace)}
 						onError={() => setFailed(true)}
 					/>
 				) : q.isPending ? (
@@ -220,16 +223,18 @@ export default function Detail({ data }: { data: Overview }) {
 	const { key = '' } = useParams();
 	const [notice, holder] = message.useMessage();
 	const [params, setParams] = useSearchParams();
+	const workspace = params.get('workspace');
 	const summary = data.tasks.find((t) => t.jiraKey === key);
 	const q = useQuery({
-		queryKey: [data.workspace, key, summary?.runId, summary?.revision],
-		queryFn: () => detail(key),
+		queryKey: [workspace || data.workspace, key, summary?.runId, summary?.revision],
+		queryFn: () => detail(key, workspace),
 	});
 	const task = q.data;
 	if (!task || q.isError)
 		return (
 			<>
 				<Link to="/">← 返回概览</Link>
+				{!workspace && q.isError && <WorkspaceMatches taskKey={key} current={data.workspace} />}
 				{q.isPending ? <Spin /> : <Alert type="warning" title={q.error?.message ?? '正在同步'} />}
 			</>
 		);
@@ -263,6 +268,13 @@ export default function Detail({ data }: { data: Overview }) {
 		<>
 			{holder}
 			<Link to="/">← 返回概览</Link>
+			{workspace && (
+				<Alert
+					type="info"
+					title={`跨项目只读查看 · ${workspace}`}
+					description={`审批请在终端运行 vibe dashboard ${key} --workspace ${workspace} --allow-approvals。严格模式须由宿主签名。`}
+				/>
+			)}
 			<h1>
 				{key} {task.title}
 			</h1>
@@ -283,7 +295,7 @@ export default function Detail({ data }: { data: Overview }) {
 			<section>
 				<Tabs
 					activeKey={params.get('view') ?? 'plan'}
-					onChange={(view) => setParams({ view })}
+					onChange={(view) => setParams(workspace ? { view, workspace } : { view })}
 					items={[
 						{
 							key: 'plan',

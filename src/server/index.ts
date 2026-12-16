@@ -12,6 +12,7 @@ import {
 } from '../application/commands/decision.js';
 import { dashboardQueries } from '../application/queries/dashboard.js';
 import { redact } from '../application/queries/files.js';
+import { dashboardRoot, taskWorkspaces } from '../application/queries/task-workspaces.js';
 import { decisionAction, decisionInput, feedbackInput, fixInput, keySchema } from '../contracts/dashboard.js';
 import { recallRequest, recallResult } from '../contracts/recall.js';
 import { linkParams, skillChange, skillName } from '../contracts/user-skills.js';
@@ -28,13 +29,14 @@ const secret = () => randomBytes(32).toString('hex');
 const sections = ['plan', 'timeline', 'attempts', 'reviews', 'acceptance'] as const;
 const api = '/api/v1';
 export async function startDashboard(
-	root: string,
+	cwd: string,
 	port: number,
 	key?: string,
 	confirm?: Confirmation,
-	permissions = { approvals: !!confirm, feedback: false }
+	permissions = { approvals: !!confirm, feedback: false },
+	workspace?: string
 ) {
-	if (key && !keySchema.safeParse(key).success) throw new AppError('INVALID_JIRA_KEY', 'Invalid Jira key');
+	const root = await dashboardRoot(cwd, key, workspace);
 	const host = '127.0.0.1:' + port;
 	const queries = await dashboardQueries(root, !!confirm && permissions.approvals, !!confirm && permissions.feedback);
 	const dist = fileURLToPath(
@@ -89,7 +91,11 @@ export async function startDashboard(
 		const submit = dashboardCommands(root, queries, confirm);
 		function register(route: string, parse: (body: unknown) => DashboardRequest) {
 			app.post<{ Params: { key: string } }>(api + '/tasks/:key/' + route, async (req, reply) => {
-				if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
+				if (
+					Object.hasOwn(req.query as object, 'workspace') ||
+					req.headers.origin !== 'http://' + host ||
+					req.headers['x-vibe-csrf'] !== csrf
+				)
 					return reply.code(403).send();
 				if (!keySchema.safeParse(req.params.key).success) return reply.code(400).send();
 				let submission: DashboardRequest;
@@ -146,7 +152,11 @@ export async function startDashboard(
 		return readSkill(root, name.data);
 	});
 	app.post(skills, { bodyLimit: 512 * 1024 }, async (req, reply) => {
-		if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
+		if (
+			Object.hasOwn(req.query as object, 'workspace') ||
+			req.headers.origin !== 'http://' + host ||
+			req.headers['x-vibe-csrf'] !== csrf
+		)
 			return reply.code(403).send();
 		const input = skillChange.safeParse(req.body);
 		if (!input.success) return reply.code(400).send({ error: '请检查名称和内容格式。' });
@@ -225,13 +235,32 @@ export async function startDashboard(
 	app.get(api + '/overview', () => queries.overview());
 	app.get(api + '/tasks', async () => (await queries.overview()).tasks);
 	app.get(api + '/decisions', async () => (await queries.overview()).tasks.filter((t) => t.pendingDecision));
+	app.get<{ Params: { key: string } }>(api + '/lookup/:key', async (req, reply) => {
+		if (!keySchema.safeParse(req.params.key).success) return reply.code(400).send();
+		return (await taskWorkspaces(req.params.key)).map(({ id, name }) => ({ id, name: redact(name) }));
+	});
+	async function readTask(key: string, query: unknown) {
+		keySchema.parse(key);
+		const { workspace } = z
+			.object({
+				workspace: z
+					.string()
+					.regex(/^[a-f0-9]{12}$/)
+					.optional(),
+			})
+			.parse(query);
+		if (!workspace) return queries.get(key);
+		const selected = await dashboardRoot(root, key, workspace);
+		// Cross-project reads never inherit write permissions or change the session's project.
+		return (await dashboardQueries(selected)).get(key);
+	}
 	app.get<{ Params: { key: string } }>(api + '/tasks/:key', async (req, reply) => {
 		if (!keySchema.safeParse(req.params.key).success) return reply.code(404).send();
-		return (await queries.get(req.params.key)).task;
+		return (await readTask(req.params.key, req.query)).task;
 	});
 	for (const section of sections)
 		app.get<{ Params: { key: string } }>(api + '/tasks/:key/' + section, async (req) => {
-			const { task } = await queries.get(req.params.key);
+			const { task } = await readTask(req.params.key, req.query);
 			return section === 'acceptance'
 				? { runId: task.runId, revision: task.revision, counts: task.acceptance, matrix: task.matrix }
 				: task[section];
@@ -240,7 +269,7 @@ export async function startDashboard(
 		try {
 			const { key, id } = req.params;
 			if (!/^[a-f0-9]{64}$/.test(id)) return reply.code(404).send();
-			const file = await (await queries.get(key)).artifact(id);
+			const file = await (await readTask(key, req.query)).artifact(id);
 			return reply.type(file.type).send(file.bytes);
 		} catch {
 			return reply.code(404).send();
