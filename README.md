@@ -37,6 +37,8 @@ Other commands: `skill`, `adopt`, `show`, `brief`, `handoff`, `scope`, `code-rev
 
 ## Local dashboard
 
+This panel is for human engineers only. The host and workers use workflow CLI commands for task state and decisions.
+
 From any directory, use `vibe dashboard PROJ-123` to open the task in its recorded project. With or without a key, the overview, decisions, acceptance and activity lists include all local projects. Search by partial key, title or project. Each row links to its own workspace, even for duplicate keys.
 
 Discovery uses current task records under the same local state root. The project must still exist and match the recorded workspace ID. When multiple projects have the same key, the current project takes priority. Otherwise select one of the printed IDs with `vibe dashboard PROJ-123 --workspace <id>`. To enable approvals, launch the selected project with `--allow-approvals` in an interactive terminal. Cross-project links never enable task writes or switch the memory library.

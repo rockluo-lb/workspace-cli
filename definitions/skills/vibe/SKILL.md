@@ -5,6 +5,8 @@ description: Guide a Vibe CLI delivery task from Jira intake through local PR dr
 
 # Vibe-CLI Skill Guide for AI Agents
 
+Use only the workflow CLI in the target project to inspect task state. Run `vibe resume KEY` for the next action, `vibe show KEY` for details and `vibe decision KEY` for pending decisions. Lead asks the user in chat and executes the commands.
+
 Run `vibe skill` as lead before starting a task in the target repository. Dispatched workers use their generated brief and its retained sources.
 
 ## Lead communication at every stage
