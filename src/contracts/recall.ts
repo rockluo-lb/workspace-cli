@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { roleSchema } from '../core/contracts/brief-schema.js';
-import { profileSchema } from '../core/routing/profile.js';
+
+const roleSchema = z.enum(['lead', 'coding', 'plan-review', 'branch-review', 'verify']);
+const profileSchema = z.enum(['quick', 'standard', 'complex']);
 
 export const recallRequest = z.strictObject({
 	query: z.string().trim().min(1).max(600),
