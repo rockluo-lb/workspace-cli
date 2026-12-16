@@ -4,7 +4,7 @@ import {
 	detailSchema,
 	keySchema,
 	overviewSchema,
-	summarySchema,
+	overviewTaskSchema,
 	type Summary,
 	type Task,
 } from '../../contracts/dashboard.js';
@@ -18,6 +18,7 @@ import type { AcceptanceFeedback, ExecutionPlan, ProgressState, TaskStatus } fro
 import { humanReviewItems } from '../../core/templates/human-review.js';
 import { attemptsFor } from './attempts.js';
 import { directory, inventory, readArtifact, redact, types } from './files.js';
+import { taskWorkspaces } from './task-workspaces.js';
 
 class SnapshotChanged extends Error {}
 
@@ -160,6 +161,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		if (
 			!p ||
 			p.jiraKey !== key ||
+			p.targetRoot !== root ||
 			!Object.hasOwn(phases, p.status) ||
 			issue?.key !== key ||
 			(plan && plan.jiraKey !== key)
@@ -388,7 +390,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		reading.set(key, pending);
 		return pending;
 	}
-	async function overview() {
+	async function projectTasks() {
 		const tasks: Summary[] = [];
 		const unreadable: string[] = [];
 		const keys = await canonicalTasks().then(
@@ -401,9 +403,30 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		for (const key of keys) {
 			if (!keySchema.safeParse(key).success) continue;
 			try {
-				tasks.push(summarySchema.parse((await get(key)).task));
+				tasks.push(
+					overviewTaskSchema.parse({
+						...(await get(key)).task,
+						workspace: workspaceId(root),
+						project: redact(path.basename(root)),
+					})
+				);
 			} catch {
-				unreadable.push(key);
+				unreadable.push(redact(path.basename(root)) + ' / ' + key);
+			}
+		}
+		return { tasks, unreadable };
+	}
+	async function overview() {
+		const { tasks, unreadable } = await projectTasks();
+		for (const project of await taskWorkspaces()) {
+			if (project.root === root) continue;
+			try {
+				const other = await dashboardQueries(project.root);
+				const rows = await other.projectTasks();
+				tasks.push(...rows.tasks);
+				unreadable.push(...rows.unreadable);
+			} catch {
+				unreadable.push(redact(project.name));
 			}
 		}
 		tasks.sort((a, b) => (b.latest?.at ?? '').localeCompare(a.latest?.at ?? ''));
@@ -437,5 +460,5 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			return null;
 		}
 	}
-	return { get, fresh, overview, tasksDir, run };
+	return { get, fresh, overview, projectTasks, tasksDir, run };
 }

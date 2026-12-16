@@ -5,7 +5,7 @@ import { Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { statuses, type Overview, type Summary } from '../../src/contracts/dashboard';
 import { client, overview } from './api';
 import s from './style.module.css';
-import { WorkspaceMatches } from './WorkspaceMatches';
+
 const Palace = lazy(() => import('./Palace'));
 const Detail = lazy(() => import('./Detail'));
 
@@ -21,16 +21,21 @@ function badgeColor(state: string) {
 	if (state === 'Awaiting Decision') return 'gold';
 	return state === 'Aborted' ? 'default' : 'blue';
 }
-function destination(t: Summary, area: string) {
+function taskId(t: Summary) {
+	return t.workspace + '/' + t.jiraKey;
+}
+function destination(t: Summary, area: string, current: string) {
 	const view =
-		area === '/acceptance'
-			? 'acceptance'
-			: t.pendingDecision
-				? 'decision'
-				: t.acceptance || t.displayStatus === 'Ready'
-					? 'acceptance'
-					: 'plan';
-	return '/tasks/' + t.jiraKey + '?view=' + view;
+		area === 'activity'
+			? 'activity'
+			: area === '/acceptance'
+				? 'acceptance'
+				: t.pendingDecision
+					? 'decision'
+					: t.acceptance || t.displayStatus === 'Ready'
+						? 'acceptance'
+						: 'plan';
+	return '/tasks/' + t.jiraKey + '?view=' + view + (current === t.workspace ? '' : '&workspace=' + t.workspace);
 }
 function Home({ data }: { data: Overview }) {
 	const { pathname } = useLocation();
@@ -46,7 +51,7 @@ function Home({ data }: { data: Overview }) {
 				t.displayStatus === filter ||
 				(filter === 'running' &&
 					['Planning', 'Developing', 'Reviewing', 'Verifying'].includes(t.displayStatus))) &&
-			(t.jiraKey + ' ' + t.title).toLowerCase().includes(search.trim().toLowerCase())
+			(t.jiraKey + ' ' + t.title + ' ' + t.project).toLowerCase().includes(search.trim().toLowerCase())
 	);
 	return (
 		<>
@@ -91,7 +96,7 @@ function Home({ data }: { data: Overview }) {
 					<Input
 						allowClear
 						aria-label="搜索任务"
-						placeholder="完整工单号可跨项目查找"
+						placeholder="搜索工单号、标题或项目"
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
 						style={{ width: 220 }}
@@ -111,9 +116,9 @@ function Home({ data }: { data: Overview }) {
 						/>
 					)}
 				</div>
-				<WorkspaceMatches taskKey={search.trim().toUpperCase()} current={data.workspace} />
+
 				<Table<Summary>
-					rowKey="jiraKey"
+					rowKey={taskId}
 					pagination={tasks.length > 12 ? { pageSize: 12, showSizeChanger: false } : false}
 					scroll={{ x: 800 }}
 					dataSource={tasks}
@@ -122,11 +127,7 @@ function Home({ data }: { data: Overview }) {
 							<Empty
 								image={Empty.PRESENTED_IMAGE_SIMPLE}
 								description={
-									search || filter
-										? '当前工作区没有匹配的任务'
-										: decisions
-											? '暂无待决策事项'
-											: '当前工作区暂无任务'
+									search || filter ? '没有匹配的任务' : decisions ? '暂无待决策事项' : '本机暂无任务'
 								}
 							/>
 						),
@@ -136,8 +137,11 @@ function Home({ data }: { data: Overview }) {
 							title: '任务',
 							width: '34%',
 							render: (_, t) => (
-								<Link className={s.title} to={destination(t, pathname)}>
+								<Link className={s.title} to={destination(t, pathname, data.workspace)}>
 									<b>{t.jiraKey}</b>
+									<small title={t.workspace}>
+										{t.project} · {t.workspace.slice(0, 6)}
+									</small>
 									{t.title}
 								</Link>
 							),
@@ -187,7 +191,7 @@ function Home({ data }: { data: Overview }) {
 						{
 							title: acceptance ? '阻塞原因' : '当前提示',
 							render: (_, t) => (
-								<Link to={destination(t, pathname)}>
+								<Link to={destination(t, pathname, data.workspace)}>
 									{t.blocker ??
 										t.pendingDecision?.reasons[0] ??
 										(acceptance ? '查看证据 →' : t.role ? '已派发 ' + t.role : '查看详情 →')}
@@ -204,8 +208,15 @@ function Home({ data }: { data: Overview }) {
 						.filter((t) => t.latest)
 						.slice(0, 6)
 						.map((t) => (
-							<Link key={t.jiraKey} to={'/tasks/' + t.jiraKey + '?view=activity'} className={s.activity}>
+							<Link
+								key={taskId(t)}
+								to={destination(t, 'activity', data.workspace)}
+								className={s.activity}
+							>
 								<b>{t.jiraKey}</b>
+								<small title={t.workspace}>
+									{t.project} · {t.workspace.slice(0, 6)}
+								</small>
 								<span>{t.latest?.label}</span>
 								<time>{new Date(t.latest!.at).toLocaleString()}</time>
 							</Link>
@@ -291,7 +302,7 @@ export function App() {
 					<>
 						<div className={s.meta}>
 							<span>
-								{data?.name} /{' '}
+								全部本地项目 · {data?.name} /{' '}
 								{[data?.approvalsEnabled && '决策确认', data?.feedbackEnabled && '验收反馈']
 									.filter(Boolean)
 									.join(' · ') || '只读工作区'}

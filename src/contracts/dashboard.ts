@@ -128,15 +128,16 @@ export const detailSchema = summarySchema.extend({
 	artifacts: z.array(z.object({ id: str, name: str, type: str })),
 	warnings: list,
 });
+export const overviewTaskSchema = summarySchema.extend({ workspace: str, project: str });
 export const overviewSchema = z.object({
 	workspace: str,
 	approvalsEnabled: z.boolean(),
 	feedbackEnabled: z.boolean(),
 	name: str,
-	tasks: z.array(summarySchema),
+	tasks: z.array(overviewTaskSchema),
 	unreadable: list,
 	counts: z.object({ running: count, pending: count, blocked: count, ready: count }),
 });
 export type Task = z.infer<typeof detailSchema>;
-export type Summary = z.infer<typeof summarySchema>;
+export type Summary = z.infer<typeof overviewTaskSchema>;
 export type Overview = z.infer<typeof overviewSchema>;

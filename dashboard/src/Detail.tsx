@@ -224,7 +224,7 @@ export default function Detail({ data }: { data: Overview }) {
 	const [notice, holder] = message.useMessage();
 	const [params, setParams] = useSearchParams();
 	const workspace = params.get('workspace');
-	const summary = data.tasks.find((t) => t.jiraKey === key);
+	const summary = data.tasks.find((t) => t.jiraKey === key && t.workspace === (workspace || data.workspace));
 	const q = useQuery({
 		queryKey: [workspace || data.workspace, key, summary?.runId, summary?.revision],
 		queryFn: () => detail(key, workspace),
@@ -271,7 +271,7 @@ export default function Detail({ data }: { data: Overview }) {
 			{workspace && (
 				<Alert
 					type="info"
-					title={`跨项目只读查看 · ${workspace}`}
+					title={`跨项目只读查看 · ${summary?.project ?? ''} ${workspace}`}
 					description={`审批请在终端运行 vibe dashboard ${key} --workspace ${workspace} --allow-approvals。严格模式须由宿主签名。`}
 				/>
 			)}

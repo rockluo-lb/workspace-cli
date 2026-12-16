@@ -1,4 +1,4 @@
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { keySchema } from '../../contracts/dashboard.js';
 import { AppError } from '../../core/shared/errors.js';
@@ -10,9 +10,10 @@ import {
 } from '../../core/shared/state-paths.js';
 import { directory } from './files.js';
 
-// Resolve only an exact task key. Never take a project path from the browser.
-export async function taskWorkspaces(key: string) {
-	if (!keySchema.safeParse(key).success) throw new AppError('INVALID_JIRA_KEY', 'Invalid Jira key');
+// Discover projects from validated task records. Never take a project path from the browser.
+export async function taskWorkspaces(key?: string) {
+	if (key !== undefined && !keySchema.safeParse(key).success)
+		throw new AppError('INVALID_JIRA_KEY', 'Invalid Jira key');
 	const names = await listWorkspaceDirs();
 	if (!names.length) return [];
 	const base = await realpath(resolveStateBaseDir());
@@ -20,18 +21,35 @@ export async function taskWorkspaces(key: string) {
 	const matches: { root: string; id: string; name: string }[] = [];
 	for (const name of names) {
 		const workspace = path.join(base, 'workspaces', name);
-		const file = path.join(workspace, 'tasks', key, 'progress.json');
+		const tasks = path.join(workspace, 'tasks');
+		let keys: string[];
 		try {
-			const stat = await lstat(file);
-			if (!stat.isFile() || stat.nlink !== 1 || stat.size > 8 * 1024 * 1024 || (await realpath(file)) !== file)
-				continue;
-			const { jiraKey, targetRoot } = JSON.parse(await readFile(file, 'utf8'));
-			if (jiraKey !== key || typeof targetRoot !== 'string' || !path.isAbsolute(targetRoot)) continue;
-			if (resolveWorkspaceStateDir(targetRoot, base) !== workspace) continue;
-			await directory(targetRoot);
-			matches.push({ root: targetRoot, id: workspaceId(targetRoot), name: path.basename(targetRoot) });
+			await directory(tasks);
+			keys = key ? [key] : await readdir(tasks);
 		} catch {
-			// Missing, moved or unreadable workspaces cannot identify this task.
+			continue;
+		}
+		for (const candidate of keys) {
+			if (!keySchema.safeParse(candidate).success) continue;
+			const file = path.join(tasks, candidate, 'progress.json');
+			try {
+				const stat = await lstat(file);
+				if (
+					!stat.isFile() ||
+					stat.nlink !== 1 ||
+					stat.size > 8 * 1024 * 1024 ||
+					(await realpath(file)) !== file
+				)
+					continue;
+				const { jiraKey, targetRoot } = JSON.parse(await readFile(file, 'utf8'));
+				if (jiraKey !== candidate || typeof targetRoot !== 'string' || !path.isAbsolute(targetRoot)) continue;
+				if (resolveWorkspaceStateDir(targetRoot, base) !== workspace) continue;
+				await directory(targetRoot);
+				matches.push({ root: targetRoot, id: workspaceId(targetRoot), name: path.basename(targetRoot) });
+				break;
+			} catch {
+				// Missing, moved or unreadable workspaces cannot identify this task.
+			}
 		}
 	}
 	return matches;
