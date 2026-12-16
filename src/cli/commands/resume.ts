@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
+import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
 import type { QueryContext } from '../runtime.js';
-import { guideLead, printValue } from '../runtime.js';
+import { guideLead, printTaskFiles, printValue } from '../runtime.js';
 
 export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
 	program
@@ -11,6 +12,29 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 			const app = await getApp();
 			const result = await app.orchestrator.resumeTask(jiraKey);
 			printValue('Resume Task', result);
+			await printTaskFiles(app, jiraKey);
+			if (process.env.VIBE_MEMORY_RETRIEVAL !== '0') {
+				try {
+					const [issue, progress, plan] = await Promise.all([
+						app.taskStore.loadIssue(jiraKey),
+						app.taskStore.loadProgress(jiraKey),
+						app.taskStore.loadPlan(jiraKey),
+					]);
+					if (issue && progress) {
+						const memory = await recallForTask(
+							process.cwd(),
+							issue,
+							progress,
+							{ role: 'lead' },
+							plan ?? undefined
+						);
+						if (memory) printValue('Lead Memory', { notice: memoryNotice, ...memory });
+						else process.stdout.write('当前目录未启用匹配的本地记忆库，沿用本次任务记录。\n');
+					}
+				} catch {
+					console.warn('本地记忆暂不可读，沿用本次任务记录。');
+				}
+			}
 			guideLead(result.decision ? 'decision' : result.status === 'context_ready' ? 'context' : 'advance');
 		});
 }

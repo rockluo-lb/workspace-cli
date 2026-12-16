@@ -4,7 +4,7 @@ import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { pendingDecision, recordDecision } from '../../core/approval/decision.js';
 import { assertValidJiraKey } from '../../core/shared/validation.js';
-import { guideLead, printValue, type QueryContext } from '../runtime.js';
+import { guideLead, printTaskFiles, printValue, type QueryContext } from '../runtime.js';
 
 export function registerDecisionCommand(
 	program: Command,
@@ -38,10 +38,12 @@ export function registerDecisionCommand(
 						'Chat approval requires only --approve <digest> and --reply <explicit user approval>'
 					);
 				const writing = chat || opts.confirm || opts.from !== undefined || opts.signature !== undefined;
-				const { taskStore, config, orchestrator } = await (writing ? getApp() : query());
+				const app = await (writing ? getApp() : query());
+				const { taskStore, config, orchestrator } = app;
 				assertValidJiraKey(key, config.jira.allowedPrefixes);
 				const progress = await taskStore.loadProgress(key);
 				if (!progress) throw new Error('Task not found');
+				if (!writing) await printTaskFiles(app, key);
 				const plan = await taskStore.loadPlan(key);
 				const pending = pendingDecision(progress, plan);
 				if (!pending?.digest) {

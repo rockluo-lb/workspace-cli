@@ -1,3 +1,5 @@
+import { lstat } from 'node:fs/promises';
+import path from 'node:path';
 import { createApp } from '../core/create-app.js';
 import type { StateBaseInit } from '../core/shared/state-paths.js';
 import { renderValueScreen } from './render.js';
@@ -16,6 +18,28 @@ export function createAppLoader(rootDir: string) {
 export function printValue(title: string, value: unknown): void {
 	process.stdout.write(renderValueScreen(title, value));
 }
+export async function taskFiles(app: QueryContext, key: string) {
+	const dir = app.taskStore.taskDir(key);
+	const files: Record<string, string> = {};
+	for (const name of ['issue.json', 'plan.json', 'progress.json', 'reports/context.md']) {
+		const file = path.join(dir, name);
+		const stat = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+			if (error.code !== 'ENOENT') throw error;
+		});
+		if (stat?.isFile()) files[name] = file;
+	}
+	return files;
+}
+
+export async function printTaskFiles(app: QueryContext, key: string) {
+	const files = await taskFiles(app, key);
+	process.stdout.write(
+		'任务资料 · 直接只读文件，禁止通过浏览器、截图或网页接口查询流程状态。\n' +
+			JSON.stringify(files, null, 2) +
+			'\n'
+	);
+}
+
 const guidance = {
 	context: '核对验收条件，继续制定计划。若仅获授权初始化，请询问用户是否继续制定计划。',
 	decision:

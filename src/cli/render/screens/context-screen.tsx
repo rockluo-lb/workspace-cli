@@ -30,6 +30,12 @@ export function ContextScreen({ result }: { result: ContextResult }) {
 					<BulletList items={result.acceptanceCriteria.map(({ id, text }) => `${id}  ${text}`)} />
 				</Section>
 			) : null}
+			{result.leadMemory && (
+				<Section title="Lead Memory">
+					<Text>{result.leadMemory.notice}</Text>
+					<BulletList items={result.leadMemory.selected.map((item) => item.text + ' · ' + item.source)} />
+				</Section>
+			)}
 			<Section title="Warnings">
 				<BulletList items={result.warnings} color="yellow" />
 			</Section>

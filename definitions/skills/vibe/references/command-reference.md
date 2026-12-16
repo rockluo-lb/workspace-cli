@@ -363,6 +363,8 @@ Fails with `STEPS_NOT_COMMITTED` while any step is uncommitted, and with `TASK_N
 
 **Purpose:** Display the current stored state for a task (issue, plan, progress).
 
+`vibe show <JIRA_KEY> --files` prints a JSON map of available local file paths for direct reading. Use `issue.json` for requirements, `plan.json` for the implementation plan, `progress.json` for state and `reports/context.md` for collected context. Write changes only through workflow commands.
+
 ---
 
 ### `vibe resume <JIRA_KEY>`

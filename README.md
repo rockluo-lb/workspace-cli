@@ -93,7 +93,7 @@ Use **记忆宫殿 → 角色检索预览** or run a local query. Preview does n
 vibe memory recall --role coding --profile quick --query '订单筛选 OrderList' --files src/OrderList.tsx
 ```
 
-The supported roles are `lead`, `coding`, `plan-review`, `branch-review` and `verify`. The Lead preview is returned by `vibe context` separately from shared context. Coding uses the selected step. Portable briefs retain the selected version, evidence digest, reason and policy in hashed sources. Reusing an attempt checks those sources. Compatibility Markdown includes its own selection and budget summary. Historical material cannot authorize execution or satisfy current verification.
+The supported roles are `lead`, `coding`, `plan-review`, `branch-review` and `verify`. The CLI reads local Lead memory directly during context collection and `vibe resume KEY`. Resume includes current plan paths in the query. Historical references remain separate from shared context. Use `vibe show KEY --files` to locate the underlying task records. Coding uses the selected step. Portable briefs retain the selected version, evidence digest, reason and policy in hashed sources. Reusing an attempt checks those sources. Compatibility Markdown includes its own selection and budget summary. Historical material cannot authorize execution or satisfy current verification.
 
 Confirmed task choices take precedence over directory exceptions and personal defaults. Conflicting preferences remain excluded while a decision is pending. Current task decisions and mandatory rules retain priority. The selector uses paths, topic terms, identifiers, Chinese character pairs and optional FTS5 matching. It skips whole entries when the estimated budget is exhausted.
 
