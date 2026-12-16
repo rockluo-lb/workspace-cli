@@ -145,7 +145,8 @@ Use `vibe dashboard PROJ-123 --allow-feedback` in an interactive terminal. This 
 
 Use `vibe decision KEY` to inspect a pending requirement or architecture decision. Blocking questions suspend the previous plan. Resolve them in an explicit spec and resubmit with `vibe plan KEY --from <file>`. Requirement decisions also cover user-sourced answers, requirement revisions, missing criteria and sensitive task signals. Complex work, shared interfaces, cross-repo work, permission changes and unresolved uncertainty at the review limit can require architecture confirmation.
 
-- In ordinary mode the engineer runs `vibe decision KEY --confirm` in a terminal, enters a rationale and confirms the ticket. This records a local acknowledgement. A shared shell cannot authenticate human identity.
+- Lead asks the user in chat about the current scope, risks and recommendation. On explicit approval in ordinary mode, Lead runs `vibe decision KEY --approve DIGEST --reply "EXACT USER ANSWER"` with the digest from the question and follows the returned next action. Ask separately for each new decision. On changes, revise and resubmit. On refusal, stop. The user never needs to run a command.
+- Ordinary mode trusts the host to interpret and relay consent. The CLI checks the digest and stores the reply with the local account. It cannot authenticate the chat participant. Manual terminal confirmation via `--confirm` remains optional.
 - In Strict mode the host authenticates a human and signs only after explicit approval. Use `vibe decision KEY --from approval.json --signature approval.sig`. Sign the UTF-8 bytes of compact JSON in this exact field order with the registered Ed25519 key. Use the displayed request fields and trim both added strings. The signature file contains raw bytes.
 
 ```json

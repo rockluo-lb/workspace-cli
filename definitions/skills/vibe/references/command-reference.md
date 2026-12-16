@@ -151,7 +151,7 @@ Use `vibe review <JIRA_KEY>` for deferred or legacy checks. In strict mode, disp
     - `score <= threshold` → check pending human decisions and any independent review before execution
     - `score > threshold` → task returns to `planned`; you must resolve open questions and re-plan
 4. Saves a `review.md` report and returns a recommended `nextAction`
-5. When uncertainty persists at `review.maxIterations`, stop and show `vibe decision KEY`. Only the human may confirm. Use `vibe resume KEY` for the next step.
+5. When uncertainty persists at `review.maxIterations`, run `vibe decision KEY` and follow [Decisions in chat](../SKILL.md#decisions-in-chat). Lead records the user’s explicit reply and continues.
 
 **Usage:**
 

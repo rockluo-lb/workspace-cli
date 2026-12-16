@@ -89,12 +89,12 @@ function decisionDetails(
 	const canApprove = approvalsEnabled && mode !== 'strict' && pending?.digest && !dispatched;
 	const canRevise = !committed && ['planned', 'reviewing', 'plan_approved', 'failed', 'coding'].includes(p.status);
 	const change = p.human?.changes?.at(-1);
-	let instruction = '在交互终端运行 vibe decision ' + p.jiraKey + ' --confirm';
+	let instruction = '请在宿主对话中回复本次决策，由宿主记录并继续。';
 	if (canApprove) instruction = '在此提交理由，然后在启动工作台的终端确认。';
 	else if (change && !change.revisedAt) instruction = '已要求调整，等待 Lead 修订计划后重新评审。';
 	else if (!pending?.digest) instruction = '请先澄清问题，再更新规格和计划。';
 	else if (dispatched) instruction = '请等待当前派发结束后再确认。';
-	else if (mode === 'strict') instruction = '请在可信宿主核实身份并签名，通过 --from 和 --signature 提交。';
+	else if (mode === 'strict') instruction = '请在对话中答复，由可信宿主核实身份并签名提交。';
 
 	return {
 		availableActions: canApprove ? (canRevise ? ['approve', 'request-changes'] : ['approve']) : [],

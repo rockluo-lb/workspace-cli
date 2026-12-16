@@ -272,7 +272,7 @@ export default function Detail({ data }: { data: Overview }) {
 				<Alert
 					type="info"
 					title={`跨项目只读查看 · ${summary?.project ?? ''} ${workspace}`}
-					description={`审批请在终端运行 vibe dashboard ${key} --workspace ${workspace} --allow-approvals。严格模式须由宿主签名。`}
+					description={`请在 ${key} 的宿主对话中答复决策，由宿主执行后续操作。严格模式须由可信宿主签名。`}
 				/>
 			)}
 			<h1>

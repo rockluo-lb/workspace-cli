@@ -154,7 +154,7 @@ This workflow enforces a deliberate loop to drive down uncertainty before any co
     - If **not approved** (score above threshold), the task returns to `planned`. You MUST:
         - Take the `openQuestions` and **ask the user** to resolve divergence and uncertainty (see next section).
         - Incorporate the answers into the plan file: record each answer in `decisions` (with the question text copied verbatim from `review.md`), update the steps, then rerun `vibe plan <JIRA_KEY> --from <file>`.
-        - Run `vibe review` again. At the review limit, present `vibe decision KEY` to the human. Never self-approve.
+        - Run `vibe review` again. At the review limit, run `vibe decision KEY` yourself and follow [Decisions in chat](../SKILL.md#decisions-in-chat).
     - If **approved** (uncertainty low enough), the task moves to `plan_approved` and the lead may dispatch the first coding sub-agent.
 
 **Hard rule:** `vibe code` will fail with `PLAN_NOT_APPROVED` if the plan has not been reviewed and approved. Never skip the review loop.

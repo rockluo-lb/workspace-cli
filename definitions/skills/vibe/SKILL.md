@@ -13,8 +13,14 @@ Apply this in every mode, including restarts and resumed tasks. At each boundary
 
 - After context collection, reconcile the acceptance criteria with available evidence and draft the plan. If the request covers only initialization or the next stage needs a choice, ask a concrete question before ending the turn. For example, “Should I prepare the two-step migration plan from the local snapshot, or wait for the missing dialog designs?”
 - When input is needed, ask the user directly in their language using the host's question UI if available. Give the options, your recommendation and its effect. For a missing worker, failed check or inaccessible artifact, try safe recovery first. If still blocked, explain the blocker and ask for the specific input that unblocks it. Never leave a status label or CLI command as the only handoff.
-- For pending decisions, explain the scope and risks and ask whether to accept the proposed scope or request changes. Show the exact confirmation route. A chat reply such as “continue” cannot replace a recorded approval or a required signature. After confirmation, resume the same run.
+- Lead runs every Vibe command. The user answers in chat. Never ask the user to run a command, type a terminal phrase or report back after approval.
 - Workers return open questions to Lead. Only Lead asks the user. At delivery, report evidence and gaps and ask about any outstanding acceptance choice. Do not publish without authorization.
+
+### Decisions in chat
+
+1. Run `vibe decision KEY` yourself. Explain the current stage, scope, exclusions, risks and recommendation. Ask a direct question using the host question tool when available. Offer explicit choices such as “同意仅在本地验证，不执行真实支付” and “调整范围”. Wait for the answer. A status update or a claim that a request was sent is insufficient.
+2. For explicit approval of this specific question in ordinary mode, run `vibe decision KEY --approve DIGEST --reply "EXACT USER ANSWER"` yourself. Use the digest shown **before** asking and pass the actual answer as one safely quoted argument. Never invent consent, reuse a previous answer or treat silence or a generic “继续” as approval. Strict mode requires the trusted host to authenticate the answer and submit the signed receipt with `--from` and `--signature`.
+3. If the user requests changes, revise the spec or plan and resubmit without approving. Clarify ambiguous replies. Stop on refusal. Ask again for a changed digest or a new stage. After recording approval, follow the returned next action immediately without waiting for a second “continue”.
 
 ## Strict portable workflow
 
@@ -32,7 +38,7 @@ Use the [Delivery team contract](../../teams/delivery/roles.contract.md#strict-m
 
 Use the **plan → review → plan** loop until the independent plan review passes.
 
-When a human decision is pending, run `vibe decision KEY`. Present the requirement or architecture trade-off, risks and recommendation. Wait for the human to confirm or request changes. Never confirm on their behalf. Resolve blocking questions in an updated spec first. Follow the action printed after confirmation. If the local check was deferred, run `vibe review KEY` before independent review. Independent review still applies.
+Resolve blocking questions in an updated spec first. For pending decisions follow **Decisions in chat** above. If the local check was deferred, run `vibe review KEY` before independent review. Independent review still applies.
 
 1. Gather the relevant requirements, project rules, and design and code evidence. Resolve material scope or design questions with the user and record the decisions in the plan.
 2. Write the smallest dependency-ordered plan. Give every step specific files, an owner boundary, lightweight checks, and a commit message. Copy acceptance IDs from the context printed by `vibe start` into the owning steps' `acceptanceIds` and cover every criterion. For UI changes, record design coverage by interaction and state, including confirmed gaps.

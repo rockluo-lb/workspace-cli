@@ -84,7 +84,7 @@ async function main(): Promise<void> {
 		if (command.parent !== program) return;
 		const workspaceReport = command.name() === 'report' && command.opts().all;
 		if (!workspaceReport && !command.args[0]) return;
-		if (command.name() === 'decision' && !command.opts().confirm && !command.opts().from) return;
+		if (command.name() === 'decision' && Object.keys(command.opts()).length === 0) return;
 		const stateBase = await ensureStateBaseDir();
 		release = await acquireWriteLock(
 			resolveWorkspaceStateDir(process.cwd(), stateBase.baseDir),
