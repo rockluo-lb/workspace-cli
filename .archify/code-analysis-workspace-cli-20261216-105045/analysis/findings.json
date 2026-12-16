@@ -1,0 +1,4564 @@
+{
+  "schema_version": 1,
+  "repository": {
+    "revision": null,
+    "baseRevision": "56792b8bfc57c868e12ac52c93899bbd03cd09e1",
+    "sourceKind": "working-tree",
+    "root": ".",
+    "url": "git@github.com:rockluo-lb/workspace-cli.git",
+    "language": "ts",
+    "adapter": "typescript@5.9.3",
+    "adapterRevision": 30,
+    "snapshotId": "0abbcd44fda83b3a43fec78f91cfbd79f60199db1117570dbb6e4e8d2d7d89ec"
+  },
+  "rules": [
+    "coupling/import-cycle",
+    "coupling/cycle",
+    "coupling/hub",
+    "coupling/concentration",
+    "coupling/internal-leak",
+    "complexity/function"
+  ],
+  "summary": {
+    "errors": 1,
+    "warnings": 22,
+    "info": 40,
+    "suppressed": 0
+  },
+  "analysis": {
+    "analyzer": {
+      "name": "@archify/code-analysis",
+      "version": "0.1.0-dev.1"
+    },
+    "language": "ts",
+    "adapter": "typescript@5.9.3",
+    "adapterRevision": 30,
+    "configDigest": "d397e2218ca2e4e99d58638cbd078e3ff3f853b160fd02e61013868859f6e58d",
+    "ruleVersions": {
+      "complexity/function": 1,
+      "coupling/concentration": 1,
+      "coupling/cycle": 2,
+      "coupling/hub": 1,
+      "coupling/import-cycle": 3,
+      "coupling/internal-leak": 1
+    },
+    "tsProjects": [
+      {
+        "config": null,
+        "optionsDigest": "9167281fd736d5b33fbf5d47ebaf96e43bc05c1e45b269faf80a3020c23a13fd",
+        "files": [
+          ".archify/architecture-vibe-flow-20261211-110816/probe.mjs",
+          "eslint.config.mjs"
+        ],
+        "members": [
+          ".archify/architecture-vibe-flow-20261211-110816/probe.mjs",
+          "eslint.config.mjs"
+        ],
+        "sdkIndex": 0,
+        "sdkVersion": "5.9.3"
+      },
+      {
+        "config": "dashboard/tsconfig.json",
+        "optionsDigest": "2f267204c7a95bc85339bbb583d435300caea5a92024ff99099b784ead011c33",
+        "selectionDigest": "679c18808cd96fd39765a08ecebb6213ff36da1fa71ad7e6b17fe5782e0d6c1d",
+        "files": [
+          "dashboard/src/App.tsx",
+          "dashboard/src/Detail.tsx",
+          "dashboard/src/Feedback.tsx",
+          "dashboard/src/LearningPanel.tsx",
+          "dashboard/src/Palace.tsx",
+          "dashboard/src/Preferences.tsx",
+          "dashboard/src/RecallPanel.tsx",
+          "dashboard/src/api.ts",
+          "dashboard/src/main.tsx",
+          "dashboard/vite.config.ts"
+        ],
+        "members": [
+          "dashboard/src/App.tsx",
+          "dashboard/src/Detail.tsx",
+          "dashboard/src/Feedback.tsx",
+          "dashboard/src/LearningPanel.tsx",
+          "dashboard/src/Palace.tsx",
+          "dashboard/src/Preferences.tsx",
+          "dashboard/src/RecallPanel.tsx",
+          "dashboard/src/api.ts",
+          "dashboard/src/main.tsx",
+          "dashboard/vite.config.ts",
+          "src/contracts/dashboard.ts",
+          "src/contracts/learning.ts",
+          "src/contracts/palace.ts",
+          "src/contracts/preferences.ts",
+          "src/contracts/recall.ts",
+          "src/core/approval/decision.ts",
+          "src/core/contracts/brief-schema.ts",
+          "src/core/contracts/plan-trace-schema.ts",
+          "src/core/contracts/task-spec.ts",
+          "src/core/memory/identity.ts",
+          "src/core/memory/learning-events.ts",
+          "src/core/memory/learning.ts",
+          "src/core/memory/lessons.ts",
+          "src/core/memory/palace.ts",
+          "src/core/memory/policy.ts",
+          "src/core/memory/preferences.ts",
+          "src/core/memory/retrieval.ts",
+          "src/core/memory/sqlite.ts",
+          "src/core/memory/store.ts",
+          "src/core/memory/terms.ts",
+          "src/core/portable/artifacts.ts",
+          "src/core/routing/profile.ts",
+          "src/core/shared/errors.ts",
+          "src/core/shared/fs-utils.ts",
+          "src/core/shared/state-paths.ts",
+          "src/core/shared/types.ts",
+          "src/core/state/task-store.ts"
+        ],
+        "sdkIndex": 0,
+        "sdkVersion": "5.9.3"
+      },
+      {
+        "config": "tsconfig.json",
+        "optionsDigest": "41031b5aaa8a06aa4e99790d383da7392d60513f1f9d4cbc512ca0352e1b2e3b",
+        "selectionDigest": "55aa0827ee61007fbba6244ca5a566357c902767732867a3f3e4b0ddd1729fcd",
+        "files": [
+          "src/application/commands/decision.ts",
+          "src/application/queries/attempts.ts",
+          "src/application/queries/dashboard.ts",
+          "src/application/queries/files.ts",
+          "src/cli/command-context.ts",
+          "src/cli/commands/abort.ts",
+          "src/cli/commands/adopt.ts",
+          "src/cli/commands/brief.ts",
+          "src/cli/commands/clean.ts",
+          "src/cli/commands/code-review.ts",
+          "src/cli/commands/code.ts",
+          "src/cli/commands/commit.ts",
+          "src/cli/commands/context.ts",
+          "src/cli/commands/dashboard.ts",
+          "src/cli/commands/decision.ts",
+          "src/cli/commands/dispatch.ts",
+          "src/cli/commands/done.ts",
+          "src/cli/commands/fix.ts",
+          "src/cli/commands/group.ts",
+          "src/cli/commands/handoff.ts",
+          "src/cli/commands/learn.ts",
+          "src/cli/commands/memory.ts",
+          "src/cli/commands/plan.ts",
+          "src/cli/commands/pr.ts",
+          "src/cli/commands/productivity.ts",
+          "src/cli/commands/resume.ts",
+          "src/cli/commands/review.ts",
+          "src/cli/commands/scope.ts",
+          "src/cli/commands/show.ts",
+          "src/cli/commands/skill.ts",
+          "src/cli/commands/start.ts",
+          "src/cli/commands/verify.ts",
+          "src/cli/dashboard-confirmation.ts",
+          "src/cli/file-list.ts",
+          "src/cli/index.ts",
+          "src/cli/render.tsx",
+          "src/cli/render/components/data-node.tsx",
+          "src/cli/render/components/layout.tsx",
+          "src/cli/render/components/primitives.tsx",
+          "src/cli/render/guards.ts",
+          "src/cli/render/index.tsx",
+          "src/cli/render/screens/commit-step-screen.tsx",
+          "src/cli/render/screens/context-screen.tsx",
+          "src/cli/render/screens/error-screen.tsx",
+          "src/cli/render/screens/execute-step-screen.tsx",
+          "src/cli/render/screens/generic-screen.tsx",
+          "src/cli/render/screens/plan-screen.tsx",
+          "src/cli/render/screens/pr-screen.tsx",
+          "src/cli/render/screens/resume-screen.tsx",
+          "src/cli/render/screens/snapshot-screen.tsx",
+          "src/cli/render/screens/start-task-screen.tsx",
+          "src/cli/render/screens/verify-screen.tsx",
+          "src/cli/render/types.ts",
+          "src/cli/render/utils.ts",
+          "src/cli/runtime.ts",
+          "src/cli/skill-text.ts",
+          "src/contracts/dashboard.ts",
+          "src/contracts/learning.ts",
+          "src/contracts/palace.ts",
+          "src/contracts/preferences.ts",
+          "src/contracts/recall.ts",
+          "src/core/approval/decision.ts",
+          "src/core/contracts/brief-schema.ts",
+          "src/core/contracts/plan-trace-schema.ts",
+          "src/core/contracts/role-result-schema.ts",
+          "src/core/contracts/task-spec.ts",
+          "src/core/create-app.ts",
+          "src/core/definitions/project-skills.ts",
+          "src/core/definitions/resolver.ts",
+          "src/core/definitions/skill-bundle.ts",
+          "src/core/definitions/snapshot.ts",
+          "src/core/execution/diff-guard.ts",
+          "src/core/execution/files-placeholder.ts",
+          "src/core/execution/scope-files.ts",
+          "src/core/execution/step-executor.ts",
+          "src/core/execution/test-scope.ts",
+          "src/core/git/base-ref.ts",
+          "src/core/git/local-git-service.ts",
+          "src/core/git/verify-service.ts",
+          "src/core/group/task-group.ts",
+          "src/core/memory/backend.ts",
+          "src/core/memory/brief-memory.ts",
+          "src/core/memory/identity.ts",
+          "src/core/memory/learning-events.ts",
+          "src/core/memory/learning.ts",
+          "src/core/memory/lessons.ts",
+          "src/core/memory/palace.ts",
+          "src/core/memory/policy.ts",
+          "src/core/memory/preferences.ts",
+          "src/core/memory/retrieval.ts",
+          "src/core/memory/retrospective.ts",
+          "src/core/memory/sqlite.ts",
+          "src/core/memory/store.ts",
+          "src/core/memory/terms.ts",
+          "src/core/orchestrator/branch-changes.ts",
+          "src/core/orchestrator/delivery.ts",
+          "src/core/orchestrator/group-workflow.ts",
+          "src/core/orchestrator/plan-state.ts",
+          "src/core/orchestrator/plan-workflow.ts",
+          "src/core/orchestrator/scope-changes.ts",
+          "src/core/orchestrator/step-commit.ts",
+          "src/core/orchestrator/step-execution.ts",
+          "src/core/orchestrator/task-context.ts",
+          "src/core/orchestrator/task-memory.ts",
+          "src/core/orchestrator/task-recovery.ts",
+          "src/core/orchestrator/task-start.ts",
+          "src/core/orchestrator/workflow-orchestrator.ts",
+          "src/core/orchestrator/workflow-services.ts",
+          "src/core/orchestrator/workflow-state.ts",
+          "src/core/planning/ai-provider.ts",
+          "src/core/planning/code-reviewer.ts",
+          "src/core/planning/mock-ai-provider.ts",
+          "src/core/planning/plan-reviewer.ts",
+          "src/core/planning/plan-trace.ts",
+          "src/core/planning/planner.ts",
+          "src/core/portable/acceptance.ts",
+          "src/core/portable/artifacts.ts",
+          "src/core/portable/brief.ts",
+          "src/core/portable/issue-import.ts",
+          "src/core/portable/strict.ts",
+          "src/core/portable/verification.ts",
+          "src/core/portable/workflow.ts",
+          "src/core/productivity/ledger.ts",
+          "src/core/repo/package-scripts.ts",
+          "src/core/repo/project-rules.ts",
+          "src/core/repo/repo-context-analyzer.ts",
+          "src/core/routing/profile.ts",
+          "src/core/routing/skill-router.ts",
+          "src/core/shared/config.ts",
+          "src/core/shared/errors.ts",
+          "src/core/shared/file-kinds.ts",
+          "src/core/shared/fs-utils.ts",
+          "src/core/shared/issue-text.ts",
+          "src/core/shared/logger.ts",
+          "src/core/shared/migration.ts",
+          "src/core/shared/state-paths.ts",
+          "src/core/shared/types.ts",
+          "src/core/shared/validation.ts",
+          "src/core/state/state-machine.ts",
+          "src/core/state/task-store.ts",
+          "src/core/state/write-lock.ts",
+          "src/core/templates/brief-template.ts",
+          "src/core/templates/context-template.ts",
+          "src/core/templates/human-review.ts",
+          "src/core/templates/plan-template.ts",
+          "src/core/templates/pr-builder.ts",
+          "src/core/templates/pr-template.ts",
+          "src/core/templates/report-template.ts",
+          "src/core/tools/external-tool-adapter.ts",
+          "src/core/tools/figma/figma-mcp-provider.ts",
+          "src/core/tools/figma/figma-plugin-provider.ts",
+          "src/core/tools/figma/figma-provider.ts",
+          "src/core/tools/github/github-mcp-provider.ts",
+          "src/core/tools/github/github-plugin-provider.ts",
+          "src/core/tools/github/github-provider.ts",
+          "src/core/tools/jira/atlassian-mcp-provider.ts",
+          "src/core/tools/jira/atlassian-plugin-provider.ts",
+          "src/core/tools/jira/atlassian-provider-shared.ts",
+          "src/core/tools/jira/jira-provider.ts",
+          "src/core/tools/jira/preferred-jira-provider.ts",
+          "src/core/tools/provider-utils.ts",
+          "src/core/tools/tool-factory.ts",
+          "src/index.ts",
+          "src/server/events.ts",
+          "src/server/index.ts",
+          "tests/helpers/test-env.ts",
+          "tests/helpers/test-repo.ts",
+          "tests/integration/group.test.ts",
+          "tests/integration/productivity.test.ts",
+          "tests/integration/state-init.test.ts",
+          "tests/integration/workflow.test.ts",
+          "tests/unit/behavior-evidence.test.ts",
+          "tests/unit/code-reviewer.test.ts",
+          "tests/unit/config.test.ts",
+          "tests/unit/diff-guard.test.ts",
+          "tests/unit/git-service.test.ts",
+          "tests/unit/lessons.test.ts",
+          "tests/unit/package-scripts.test.ts",
+          "tests/unit/plan-reviewer.test.ts",
+          "tests/unit/planner.test.ts",
+          "tests/unit/profile.test.ts",
+          "tests/unit/project-rules.test.ts",
+          "tests/unit/providers.contract.test.ts",
+          "tests/unit/providers.test.ts",
+          "tests/unit/render.test.tsx",
+          "tests/unit/retrospective.test.ts",
+          "tests/unit/skill-router.test.ts",
+          "tests/unit/skill-text.test.ts",
+          "tests/unit/state-machine.test.ts",
+          "tests/unit/state-paths.test.ts",
+          "tests/unit/step-executor.test.ts",
+          "tests/unit/task-spec.test.ts",
+          "tests/unit/task-store.test.ts",
+          "tests/unit/test-scope.test.ts",
+          "tests/unit/tool-factory.test.ts",
+          "tests/unit/validation.test.ts",
+          "vitest.config.ts"
+        ],
+        "members": [
+          "src/application/commands/decision.ts",
+          "src/application/queries/attempts.ts",
+          "src/application/queries/dashboard.ts",
+          "src/application/queries/files.ts",
+          "src/cli/command-context.ts",
+          "src/cli/commands/abort.ts",
+          "src/cli/commands/adopt.ts",
+          "src/cli/commands/brief.ts",
+          "src/cli/commands/clean.ts",
+          "src/cli/commands/code-review.ts",
+          "src/cli/commands/code.ts",
+          "src/cli/commands/commit.ts",
+          "src/cli/commands/context.ts",
+          "src/cli/commands/dashboard.ts",
+          "src/cli/commands/decision.ts",
+          "src/cli/commands/dispatch.ts",
+          "src/cli/commands/done.ts",
+          "src/cli/commands/fix.ts",
+          "src/cli/commands/group.ts",
+          "src/cli/commands/handoff.ts",
+          "src/cli/commands/learn.ts",
+          "src/cli/commands/memory.ts",
+          "src/cli/commands/plan.ts",
+          "src/cli/commands/pr.ts",
+          "src/cli/commands/productivity.ts",
+          "src/cli/commands/resume.ts",
+          "src/cli/commands/review.ts",
+          "src/cli/commands/scope.ts",
+          "src/cli/commands/show.ts",
+          "src/cli/commands/skill.ts",
+          "src/cli/commands/start.ts",
+          "src/cli/commands/verify.ts",
+          "src/cli/dashboard-confirmation.ts",
+          "src/cli/file-list.ts",
+          "src/cli/index.ts",
+          "src/cli/render.tsx",
+          "src/cli/render/components/data-node.tsx",
+          "src/cli/render/components/layout.tsx",
+          "src/cli/render/components/primitives.tsx",
+          "src/cli/render/guards.ts",
+          "src/cli/render/index.tsx",
+          "src/cli/render/screens/commit-step-screen.tsx",
+          "src/cli/render/screens/context-screen.tsx",
+          "src/cli/render/screens/error-screen.tsx",
+          "src/cli/render/screens/execute-step-screen.tsx",
+          "src/cli/render/screens/generic-screen.tsx",
+          "src/cli/render/screens/plan-screen.tsx",
+          "src/cli/render/screens/pr-screen.tsx",
+          "src/cli/render/screens/resume-screen.tsx",
+          "src/cli/render/screens/snapshot-screen.tsx",
+          "src/cli/render/screens/start-task-screen.tsx",
+          "src/cli/render/screens/verify-screen.tsx",
+          "src/cli/render/types.ts",
+          "src/cli/render/utils.ts",
+          "src/cli/runtime.ts",
+          "src/cli/skill-text.ts",
+          "src/contracts/dashboard.ts",
+          "src/contracts/learning.ts",
+          "src/contracts/palace.ts",
+          "src/contracts/preferences.ts",
+          "src/contracts/recall.ts",
+          "src/core/approval/decision.ts",
+          "src/core/contracts/brief-schema.ts",
+          "src/core/contracts/plan-trace-schema.ts",
+          "src/core/contracts/role-result-schema.ts",
+          "src/core/contracts/task-spec.ts",
+          "src/core/create-app.ts",
+          "src/core/definitions/project-skills.ts",
+          "src/core/definitions/resolver.ts",
+          "src/core/definitions/skill-bundle.ts",
+          "src/core/definitions/snapshot.ts",
+          "src/core/execution/diff-guard.ts",
+          "src/core/execution/files-placeholder.ts",
+          "src/core/execution/scope-files.ts",
+          "src/core/execution/step-executor.ts",
+          "src/core/execution/test-scope.ts",
+          "src/core/git/base-ref.ts",
+          "src/core/git/local-git-service.ts",
+          "src/core/git/verify-service.ts",
+          "src/core/group/task-group.ts",
+          "src/core/memory/backend.ts",
+          "src/core/memory/brief-memory.ts",
+          "src/core/memory/identity.ts",
+          "src/core/memory/learning-events.ts",
+          "src/core/memory/learning.ts",
+          "src/core/memory/lessons.ts",
+          "src/core/memory/palace.ts",
+          "src/core/memory/policy.ts",
+          "src/core/memory/preferences.ts",
+          "src/core/memory/retrieval.ts",
+          "src/core/memory/retrospective.ts",
+          "src/core/memory/sqlite.ts",
+          "src/core/memory/store.ts",
+          "src/core/memory/terms.ts",
+          "src/core/orchestrator/branch-changes.ts",
+          "src/core/orchestrator/delivery.ts",
+          "src/core/orchestrator/group-workflow.ts",
+          "src/core/orchestrator/plan-state.ts",
+          "src/core/orchestrator/plan-workflow.ts",
+          "src/core/orchestrator/scope-changes.ts",
+          "src/core/orchestrator/step-commit.ts",
+          "src/core/orchestrator/step-execution.ts",
+          "src/core/orchestrator/task-context.ts",
+          "src/core/orchestrator/task-memory.ts",
+          "src/core/orchestrator/task-recovery.ts",
+          "src/core/orchestrator/task-start.ts",
+          "src/core/orchestrator/workflow-orchestrator.ts",
+          "src/core/orchestrator/workflow-services.ts",
+          "src/core/orchestrator/workflow-state.ts",
+          "src/core/planning/ai-provider.ts",
+          "src/core/planning/code-reviewer.ts",
+          "src/core/planning/mock-ai-provider.ts",
+          "src/core/planning/plan-reviewer.ts",
+          "src/core/planning/plan-trace.ts",
+          "src/core/planning/planner.ts",
+          "src/core/portable/acceptance.ts",
+          "src/core/portable/artifacts.ts",
+          "src/core/portable/brief.ts",
+          "src/core/portable/issue-import.ts",
+          "src/core/portable/strict.ts",
+          "src/core/portable/verification.ts",
+          "src/core/portable/workflow.ts",
+          "src/core/productivity/ledger.ts",
+          "src/core/repo/package-scripts.ts",
+          "src/core/repo/project-rules.ts",
+          "src/core/repo/repo-context-analyzer.ts",
+          "src/core/routing/profile.ts",
+          "src/core/routing/skill-router.ts",
+          "src/core/shared/config.ts",
+          "src/core/shared/errors.ts",
+          "src/core/shared/file-kinds.ts",
+          "src/core/shared/fs-utils.ts",
+          "src/core/shared/issue-text.ts",
+          "src/core/shared/logger.ts",
+          "src/core/shared/migration.ts",
+          "src/core/shared/state-paths.ts",
+          "src/core/shared/types.ts",
+          "src/core/shared/validation.ts",
+          "src/core/state/state-machine.ts",
+          "src/core/state/task-store.ts",
+          "src/core/state/write-lock.ts",
+          "src/core/templates/brief-template.ts",
+          "src/core/templates/context-template.ts",
+          "src/core/templates/human-review.ts",
+          "src/core/templates/plan-template.ts",
+          "src/core/templates/pr-builder.ts",
+          "src/core/templates/pr-template.ts",
+          "src/core/templates/report-template.ts",
+          "src/core/tools/external-tool-adapter.ts",
+          "src/core/tools/figma/figma-mcp-provider.ts",
+          "src/core/tools/figma/figma-plugin-provider.ts",
+          "src/core/tools/figma/figma-provider.ts",
+          "src/core/tools/github/github-mcp-provider.ts",
+          "src/core/tools/github/github-plugin-provider.ts",
+          "src/core/tools/github/github-provider.ts",
+          "src/core/tools/jira/atlassian-mcp-provider.ts",
+          "src/core/tools/jira/atlassian-plugin-provider.ts",
+          "src/core/tools/jira/atlassian-provider-shared.ts",
+          "src/core/tools/jira/jira-provider.ts",
+          "src/core/tools/jira/preferred-jira-provider.ts",
+          "src/core/tools/provider-utils.ts",
+          "src/core/tools/tool-factory.ts",
+          "src/index.ts",
+          "src/server/events.ts",
+          "src/server/index.ts",
+          "tests/helpers/test-env.ts",
+          "tests/helpers/test-repo.ts",
+          "tests/integration/group.test.ts",
+          "tests/integration/productivity.test.ts",
+          "tests/integration/state-init.test.ts",
+          "tests/integration/workflow.test.ts",
+          "tests/unit/behavior-evidence.test.ts",
+          "tests/unit/code-reviewer.test.ts",
+          "tests/unit/config.test.ts",
+          "tests/unit/diff-guard.test.ts",
+          "tests/unit/git-service.test.ts",
+          "tests/unit/lessons.test.ts",
+          "tests/unit/package-scripts.test.ts",
+          "tests/unit/plan-reviewer.test.ts",
+          "tests/unit/planner.test.ts",
+          "tests/unit/profile.test.ts",
+          "tests/unit/project-rules.test.ts",
+          "tests/unit/providers.contract.test.ts",
+          "tests/unit/providers.test.ts",
+          "tests/unit/render.test.tsx",
+          "tests/unit/retrospective.test.ts",
+          "tests/unit/skill-router.test.ts",
+          "tests/unit/skill-text.test.ts",
+          "tests/unit/state-machine.test.ts",
+          "tests/unit/state-paths.test.ts",
+          "tests/unit/step-executor.test.ts",
+          "tests/unit/task-spec.test.ts",
+          "tests/unit/task-store.test.ts",
+          "tests/unit/test-scope.test.ts",
+          "tests/unit/tool-factory.test.ts",
+          "tests/unit/validation.test.ts",
+          "vitest.config.ts"
+        ],
+        "sdkIndex": 0,
+        "sdkVersion": "5.9.3"
+      }
+    ],
+    "tsSdks": [
+      {
+        "version": "5.9.3",
+        "source": "bundled",
+        "status": "fallback",
+        "packagePath": null
+      }
+    ],
+    "coverage": {
+      "files": 177,
+      "excludedRoles": [
+        "generated",
+        "test"
+      ],
+      "parseErrors": []
+    }
+  },
+  "diagnostics": [
+    {
+      "id": "COMP-2af37297e745",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "App in dashboard/src/App.tsx has cyclomatic complexity 16 (123 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "dashboard/src/App.tsx",
+        "function": "App",
+        "line": 217,
+        "endLine": 339
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 16,
+        "nesting": 1,
+        "deepestLine": 224,
+        "length": 123
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "dashboard/src/App.tsx"
+        ],
+        "lines": [
+          217,
+          339
+        ],
+        "sha256": "b932fd434896480d6a439f2bbafdfb6a48d8ac8671c72e1b428044eab936849f"
+      }
+    },
+    {
+      "id": "COMP-ebbd01e03b28",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "Home in dashboard/src/App.tsx has cyclomatic complexity 23 (183 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "dashboard/src/App.tsx",
+        "function": "Home",
+        "line": 34,
+        "endLine": 216
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 23,
+        "nesting": 0,
+        "deepestLine": 34,
+        "length": 183
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "dashboard/src/App.tsx"
+        ],
+        "lines": [
+          34,
+          216
+        ],
+        "sha256": "908ed3d5c4ff7c792c1658258125c6a4b48fffa7bedadfb462419092c8764800"
+      }
+    },
+    {
+      "id": "COMP-8ecaad515e26",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "Detail in dashboard/src/Detail.tsx has cyclomatic complexity 23 (140 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "dashboard/src/Detail.tsx",
+        "function": "Detail",
+        "line": 219,
+        "endLine": 358
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 23,
+        "nesting": 1,
+        "deepestLine": 229,
+        "length": 140
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "dashboard/src/Detail.tsx"
+        ],
+        "lines": [
+          219,
+          358
+        ],
+        "sha256": "7d764803eefb26c1d1071ac499a5fe1631f109a3dec4785b006ebd386d2093ca"
+      }
+    },
+    {
+      "id": "COMP-3c6af8ee0fc5",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "Palace in dashboard/src/Palace.tsx has cyclomatic complexity 26 (146 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "dashboard/src/Palace.tsx",
+        "function": "Palace",
+        "line": 52,
+        "endLine": 197
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 26,
+        "nesting": 1,
+        "deepestLine": 59,
+        "length": 146
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "dashboard/src/Palace.tsx"
+        ],
+        "lines": [
+          52,
+          197
+        ],
+        "sha256": "50a0aab7e640404d1a1d46a64b7b25b802e098a5b86444e2852d75723c54259a"
+      }
+    },
+    {
+      "id": "COMP-8d0539ce38de",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "dashboardCommands.<locals>.check in src/application/commands/decision.ts has cyclomatic complexity 34 (108 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/application/commands/decision.ts",
+        "function": "dashboardCommands.<locals>.check",
+        "line": 49,
+        "endLine": 156
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 34,
+        "nesting": 4,
+        "deepestLine": 82,
+        "length": 108
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/application/commands/decision.ts"
+        ],
+        "lines": [
+          49,
+          156
+        ],
+        "sha256": "d38832249aa842299ec29e7722e9b1b6fbe6008803dae86bfd8c31df6b7d616e"
+      }
+    },
+    {
+      "id": "COMP-2e765282278f",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "attemptsFor in src/application/queries/attempts.ts has cyclomatic complexity 33 (69 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/application/queries/attempts.ts",
+        "function": "attemptsFor",
+        "line": 10,
+        "endLine": 78
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 33,
+        "nesting": 3,
+        "deepestLine": 33,
+        "length": 69
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/application/queries/attempts.ts"
+        ],
+        "lines": [
+          10,
+          78
+        ],
+        "sha256": "048d4d86889b76249fb4c4cd2405c6cf8529e323d578b765d650171117abb201"
+      }
+    },
+    {
+      "id": "COMP-6385c710010f",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "dashboardQueries.<locals>.snapshot in src/application/queries/dashboard.ts has cyclomatic complexity 139 (282 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/application/queries/dashboard.ts",
+        "function": "dashboardQueries.<locals>.snapshot",
+        "line": 48,
+        "endLine": 329
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 139,
+        "nesting": 3,
+        "deepestLine": 204,
+        "length": 282
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/application/queries/dashboard.ts"
+        ],
+        "lines": [
+          48,
+          329
+        ],
+        "sha256": "503915c7badb68102c98fd19186e5d1dbdd92fc4eec4801df8c3b0685973258f"
+      }
+    },
+    {
+      "id": "COMP-049ef9280901",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "readArtifact in src/application/queries/files.ts has cyclomatic complexity 16 (31 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/application/queries/files.ts",
+        "function": "readArtifact",
+        "line": 58,
+        "endLine": 88
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 16,
+        "nesting": 2,
+        "deepestLine": 64,
+        "length": 31
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/application/queries/files.ts"
+        ],
+        "lines": [
+          58,
+          88
+        ],
+        "sha256": "056caff12ed74d37149ced6bebb4133993487c1e52ec9f2dace96d48b07b8f85"
+      }
+    },
+    {
+      "id": "COMP-131ab01dd205",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "registerDecisionCommand in src/cli/commands/decision.ts has cyclomatic complexity 24 (64 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/cli/commands/decision.ts",
+        "function": "registerDecisionCommand",
+        "line": 9,
+        "endLine": 72
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 24,
+        "nesting": 3,
+        "deepestLine": 63,
+        "length": 64
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/cli/commands/decision.ts"
+        ],
+        "lines": [
+          9,
+          72
+        ],
+        "sha256": "99f9876ce37c98b122386e2fef29f9aae4a0aaf4cada4775971946150c7ef031"
+      }
+    },
+    {
+      "id": "COMP-49c99d505df3",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "renderValueScreen in src/cli/render/index.tsx has cyclomatic complexity 19 (41 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/cli/render/index.tsx",
+        "function": "renderValueScreen",
+        "line": 25,
+        "endLine": 65
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 19,
+        "nesting": 1,
+        "deepestLine": 27,
+        "length": 41
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/cli/render/index.tsx"
+        ],
+        "lines": [
+          25,
+          65
+        ],
+        "sha256": "c972ffaa223dc43fa5e6d6ad979acb1214171f0b763a68b439114516d2ec37e1"
+      }
+    },
+    {
+      "id": "COMP-84b09c1069f1",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "pendingDecision in src/core/approval/decision.ts has cyclomatic complexity 24 (65 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/approval/decision.ts",
+        "function": "pendingDecision",
+        "line": 72,
+        "endLine": 136
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 24,
+        "nesting": 2,
+        "deepestLine": 122,
+        "length": 65
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/approval/decision.ts"
+        ],
+        "lines": [
+          72,
+          136
+        ],
+        "sha256": "bb47ee9df3c3f583ae7b63016152ade5f830abea6f8b25e790f7307159aef0e1"
+      }
+    },
+    {
+      "id": "COMP-dfa330270f41",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "<callback of z.discriminatedUnion(…).superRefine> in src/core/contracts/role-result-schema.ts has cyclomatic complexity 17 (25 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/contracts/role-result-schema.ts",
+        "function": "<callback of z.discriminatedUnion(…).superRefine>",
+        "line": 107,
+        "endLine": 131
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 17,
+        "nesting": 2,
+        "deepestLine": 113,
+        "length": 25
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/contracts/role-result-schema.ts"
+        ],
+        "lines": [
+          107,
+          131
+        ],
+        "sha256": "0cdaa948e88705308948fb0ab3b15bddd6dd9e335b126efc57e07fb807886e9e"
+      }
+    },
+    {
+      "id": "COMP-696859ad1986",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "snapshotProjectSkills in src/core/definitions/project-skills.ts has cyclomatic complexity 18 (71 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/definitions/project-skills.ts",
+        "function": "snapshotProjectSkills",
+        "line": 53,
+        "endLine": 123
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 18,
+        "nesting": 3,
+        "deepestLine": 93,
+        "length": 71
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/definitions/project-skills.ts"
+        ],
+        "lines": [
+          53,
+          123
+        ],
+        "sha256": "08928e002a9b2cc2747aaf1089b5779503a7817f2edada5849086ff66a85d2d4"
+      }
+    },
+    {
+      "id": "COMP-ccdf87baec30",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "resolveIdentity in src/core/memory/identity.ts has cyclomatic complexity 15 (41 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/identity.ts",
+        "function": "resolveIdentity",
+        "line": 47,
+        "endLine": 87
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 15,
+        "nesting": 3,
+        "deepestLine": 64,
+        "length": 41
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/identity.ts"
+        ],
+        "lines": [
+          47,
+          87
+        ],
+        "sha256": "2567b250795c5a4f6a3f77e50a975969701dcc5e3bdd97c5ab895b4bc09138df"
+      }
+    },
+    {
+      "id": "COMP-cd951eafcd05",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "collect in src/core/memory/learning-events.ts has cyclomatic complexity 30 (45 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/learning-events.ts",
+        "function": "collect",
+        "line": 43,
+        "endLine": 87
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 30,
+        "nesting": 3,
+        "deepestLine": 60,
+        "length": 45
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/learning-events.ts"
+        ],
+        "lines": [
+          43,
+          87
+        ],
+        "sha256": "476b0b959a5fb5f9b806251b279668d420c681057b96e0a6285b3dd1302bde36"
+      }
+    },
+    {
+      "id": "COMP-0458229f4aa5",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "project in src/core/memory/learning.ts has cyclomatic complexity 24 (64 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/learning.ts",
+        "function": "project",
+        "line": 40,
+        "endLine": 103
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 24,
+        "nesting": 3,
+        "deepestLine": 49,
+        "length": 64
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/learning.ts"
+        ],
+        "lines": [
+          40,
+          103
+        ],
+        "sha256": "a5b5485abac55c46b2eb40aecb47ce99b32ed6e709dd99c29ba51b10064c30ab"
+      }
+    },
+    {
+      "id": "COMP-0897ae9b679a",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "revise in src/core/memory/learning.ts has cyclomatic complexity 19 (37 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/learning.ts",
+        "function": "revise",
+        "line": 137,
+        "endLine": 173
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 19,
+        "nesting": 3,
+        "deepestLine": 160,
+        "length": 37
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/learning.ts"
+        ],
+        "lines": [
+          137,
+          173
+        ],
+        "sha256": "f7f472aa700a95aa8b0b6905433c5bb341bc618e69622a393e52cfd9d060990f"
+      }
+    },
+    {
+      "id": "COMP-480722c7b519",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "managePalace in src/core/memory/palace.ts has cyclomatic complexity 23 (75 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/palace.ts",
+        "function": "managePalace",
+        "line": 153,
+        "endLine": 227
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 23,
+        "nesting": 4,
+        "deepestLine": 183,
+        "length": 75
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/palace.ts"
+        ],
+        "lines": [
+          153,
+          227
+        ],
+        "sha256": "155a546271d2ed451ba7c57e1de97036d6f5a0134bff9828493e625c9bc0b416"
+      }
+    },
+    {
+      "id": "COMP-558fa6aa8f12",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "ingest in src/core/memory/policy.ts has cyclomatic complexity 17 (44 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/policy.ts",
+        "function": "ingest",
+        "line": 23,
+        "endLine": 66
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 17,
+        "nesting": 3,
+        "deepestLine": 48,
+        "length": 44
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/policy.ts"
+        ],
+        "lines": [
+          23,
+          66
+        ],
+        "sha256": "793f13b4d3439efba3be8531ea258d1720b296edc639c92495ebfb3d1e1bf7c1"
+      }
+    },
+    {
+      "id": "COMP-c590fe068b38",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "propose in src/core/memory/preferences.ts has cyclomatic complexity 19 (56 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/preferences.ts",
+        "function": "propose",
+        "line": 190,
+        "endLine": 245
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 19,
+        "nesting": 1,
+        "deepestLine": 192,
+        "length": 56
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/preferences.ts"
+        ],
+        "lines": [
+          190,
+          245
+        ],
+        "sha256": "9a1f7bc856db4a9c96880b1562260c512a22a19ea55fa89bf5d5a5aa9278d55b"
+      }
+    },
+    {
+      "id": "COMP-e1e7fd52455f",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "resolveProposal in src/core/memory/preferences.ts has cyclomatic complexity 22 (58 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/preferences.ts",
+        "function": "resolveProposal",
+        "line": 247,
+        "endLine": 304
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 22,
+        "nesting": 2,
+        "deepestLine": 264,
+        "length": 58
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/preferences.ts"
+        ],
+        "lines": [
+          247,
+          304
+        ],
+        "sha256": "a67e7e8d37c624dfeeabc63227f40a24e116b21e066e8445495e3e4bccb8db46"
+      }
+    },
+    {
+      "id": "COMP-c3cb6f11c58f",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "snapshot in src/core/memory/preferences.ts has cyclomatic complexity 16 (57 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/preferences.ts",
+        "function": "snapshot",
+        "line": 66,
+        "endLine": 122
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 16,
+        "nesting": 2,
+        "deepestLine": 70,
+        "length": 57
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/preferences.ts"
+        ],
+        "lines": [
+          66,
+          122
+        ],
+        "sha256": "994bf5830dac10b829bb188bda08d6e7161405d99e779ce146ce36a240a96e01"
+      }
+    },
+    {
+      "id": "COMP-13bb6b168a6b",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "recall in src/core/memory/retrieval.ts has cyclomatic complexity 45 (122 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/retrieval.ts",
+        "function": "recall",
+        "line": 113,
+        "endLine": 234
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 45,
+        "nesting": 2,
+        "deepestLine": 128,
+        "length": 122
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/retrieval.ts"
+        ],
+        "lines": [
+          113,
+          234
+        ],
+        "sha256": "904b4033610567a0c8b7bb256f2f803c92025a09fbe2fb1f05daf13fc465a71a"
+      }
+    },
+    {
+      "id": "COMP-53ffeb38af85",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "findingCandidates in src/core/memory/retrospective.ts has cyclomatic complexity 23 (47 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/retrospective.ts",
+        "function": "findingCandidates",
+        "line": 5,
+        "endLine": 51
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 23,
+        "nesting": 1,
+        "deepestLine": 13,
+        "length": 47
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/retrospective.ts"
+        ],
+        "lines": [
+          5,
+          51
+        ],
+        "sha256": "c194d708974d3057603771aa60512d02f64ff60bd184d8b32c45a7858343529b"
+      }
+    },
+    {
+      "id": "COMP-48b460a027f5",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "openLibrary in src/core/memory/sqlite.ts has cyclomatic complexity 17 (35 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/sqlite.ts",
+        "function": "openLibrary",
+        "line": 51,
+        "endLine": 85
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 17,
+        "nesting": 3,
+        "deepestLine": 69,
+        "length": 35
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/sqlite.ts"
+        ],
+        "lines": [
+          51,
+          85
+        ],
+        "sha256": "87fafb9aaabcca0a67d842863de514fd23912df62dcd8b5d87d984e27332863c"
+      }
+    },
+    {
+      "id": "COMP-388cb3f79f05",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "persist in src/core/memory/store.ts has cyclomatic complexity 21 (57 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/memory/store.ts",
+        "function": "persist",
+        "line": 51,
+        "endLine": 107
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 21,
+        "nesting": 2,
+        "deepestLine": 80,
+        "length": 57
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/memory/store.ts"
+        ],
+        "lines": [
+          51,
+          107
+        ],
+        "sha256": "13396b08fc60e9df41404c0672597fe4129b75ccb0085b79c7143e973d524379"
+      }
+    },
+    {
+      "id": "COMP-668011b080a1",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "syncTask in src/core/orchestrator/branch-changes.ts has cyclomatic complexity 15 (74 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/orchestrator/branch-changes.ts",
+        "function": "syncTask",
+        "line": 110,
+        "endLine": 183
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 15,
+        "nesting": 2,
+        "deepestLine": 135,
+        "length": 74
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/orchestrator/branch-changes.ts"
+        ],
+        "lines": [
+          110,
+          183
+        ],
+        "sha256": "85d15ab34933112ec59d357c81267e99398e88e0ec112db049a8362ce60a2b20"
+      }
+    },
+    {
+      "id": "COMP-74ccdfb48a89",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "generatePlan in src/core/orchestrator/plan-workflow.ts has cyclomatic complexity 39 (124 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/orchestrator/plan-workflow.ts",
+        "function": "generatePlan",
+        "line": 28,
+        "endLine": 151
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 39,
+        "nesting": 4,
+        "deepestLine": 98,
+        "length": 124
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/orchestrator/plan-workflow.ts"
+        ],
+        "lines": [
+          28,
+          151
+        ],
+        "sha256": "248cd5b1b29ae74bc4f2ca26c41be8bbda8bf0585bd133dc9838ed8e12ee3a87"
+      }
+    },
+    {
+      "id": "COMP-01b534ac7854",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "reviewPlan in src/core/orchestrator/plan-workflow.ts has cyclomatic complexity 19 (89 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/orchestrator/plan-workflow.ts",
+        "function": "reviewPlan",
+        "line": 231,
+        "endLine": 319
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 19,
+        "nesting": 1,
+        "deepestLine": 238,
+        "length": 89
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/orchestrator/plan-workflow.ts"
+        ],
+        "lines": [
+          231,
+          319
+        ],
+        "sha256": "8bd21fec830ba5fa41076ab4b088b9f8c58fe6458c221988148aa2accbe30c5e"
+      }
+    },
+    {
+      "id": "COMP-1835f599ca67",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "addFixStep in src/core/orchestrator/scope-changes.ts has cyclomatic complexity 38 (115 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/orchestrator/scope-changes.ts",
+        "function": "addFixStep",
+        "line": 80,
+        "endLine": 194
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 38,
+        "nesting": 2,
+        "deepestLine": 91,
+        "length": 115
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/orchestrator/scope-changes.ts"
+        ],
+        "lines": [
+          80,
+          194
+        ],
+        "sha256": "9ef2c9650824de7d59aa628ee699a1369f648324b09a70044236a6cdd6311d83"
+      }
+    },
+    {
+      "id": "COMP-ea4f1ee06751",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "addStepScope in src/core/orchestrator/scope-changes.ts has cyclomatic complexity 15 (66 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/orchestrator/scope-changes.ts",
+        "function": "addStepScope",
+        "line": 13,
+        "endLine": 78
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 15,
+        "nesting": 2,
+        "deepestLine": 25,
+        "length": 66
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/orchestrator/scope-changes.ts"
+        ],
+        "lines": [
+          13,
+          78
+        ],
+        "sha256": "20133db17e4d943d12423dc349a5dc93bc853d7bdded3ca0da7df03dcbd64702"
+      }
+    },
+    {
+      "id": "COMP-39b72b9f67cc",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "commitStep in src/core/orchestrator/step-commit.ts has cyclomatic complexity 22 (87 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/orchestrator/step-commit.ts",
+        "function": "commitStep",
+        "line": 15,
+        "endLine": 101
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 22,
+        "nesting": 2,
+        "deepestLine": 31,
+        "length": 87
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/orchestrator/step-commit.ts"
+        ],
+        "lines": [
+          15,
+          101
+        ],
+        "sha256": "1ec304b4bc1f759e7682db2a71fe63cd03c8486bac214802578edbb101a83518"
+      }
+    },
+    {
+      "id": "COMP-1e6685aeb499",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "executeStep in src/core/orchestrator/step-execution.ts has cyclomatic complexity 26 (92 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/orchestrator/step-execution.ts",
+        "function": "executeStep",
+        "line": 11,
+        "endLine": 102
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 26,
+        "nesting": 2,
+        "deepestLine": 55,
+        "length": 92
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/orchestrator/step-execution.ts"
+        ],
+        "lines": [
+          11,
+          102
+        ],
+        "sha256": "30b7972032428e66cbed5276879fc36116fa65d5f63ce394d25be4faf47a8cbf"
+      }
+    },
+    {
+      "id": "COMP-9483ab6a838f",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "buildContext in src/core/orchestrator/task-context.ts has cyclomatic complexity 27 (96 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/orchestrator/task-context.ts",
+        "function": "buildContext",
+        "line": 14,
+        "endLine": 109
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 27,
+        "nesting": 4,
+        "deepestLine": 40,
+        "length": 96
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/orchestrator/task-context.ts"
+        ],
+        "lines": [
+          14,
+          109
+        ],
+        "sha256": "1d75d64b585f2c463de5a4f75a1d4e9efdc2dcce8847b0ec46ddb097c71c24a4"
+      }
+    },
+    {
+      "id": "COMP-e0b3b0877815",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "buildBrief in src/core/orchestrator/task-memory.ts has cyclomatic complexity 16 (63 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/orchestrator/task-memory.ts",
+        "function": "buildBrief",
+        "line": 32,
+        "endLine": 94
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 16,
+        "nesting": 2,
+        "deepestLine": 51,
+        "length": 63
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/orchestrator/task-memory.ts"
+        ],
+        "lines": [
+          32,
+          94
+        ],
+        "sha256": "7f18483ec6cae0baff5a30114243804370456627a91b6019397b75506251e3d0"
+      }
+    },
+    {
+      "id": "COMP-eada906b9bf2",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "resumeTask in src/core/orchestrator/task-recovery.ts has cyclomatic complexity 42 (80 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/orchestrator/task-recovery.ts",
+        "function": "resumeTask",
+        "line": 9,
+        "endLine": 88
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 42,
+        "nesting": 2,
+        "deepestLine": 62,
+        "length": 80
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/orchestrator/task-recovery.ts"
+        ],
+        "lines": [
+          9,
+          88
+        ],
+        "sha256": "19fed5804821651d0df18db5dc622139458685913edce1c42b32b50bd665a3fa"
+      }
+    },
+    {
+      "id": "COMP-6e53cdea0d63",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "startTask in src/core/orchestrator/task-start.ts has cyclomatic complexity 50 (166 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/orchestrator/task-start.ts",
+        "function": "startTask",
+        "line": 27,
+        "endLine": 192
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 50,
+        "nesting": 2,
+        "deepestLine": 76,
+        "length": 166
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/orchestrator/task-start.ts"
+        ],
+        "lines": [
+          27,
+          192
+        ],
+        "sha256": "4b3b37ab1efb2524140246c5ff12e123ac64d54d354181cd3850189d441dd9f3"
+      }
+    },
+    {
+      "id": "COMP-281ffc61e60f",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "HeuristicCodeReviewer.review in src/core/planning/code-reviewer.ts has cyclomatic complexity 29 (145 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/planning/code-reviewer.ts",
+        "function": "HeuristicCodeReviewer.review",
+        "line": 33,
+        "endLine": 177
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 29,
+        "nesting": 3,
+        "deepestLine": 118,
+        "length": 145
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/planning/code-reviewer.ts"
+        ],
+        "lines": [
+          33,
+          177
+        ],
+        "sha256": "f19ef52f8591487fdf2224e55ed4ad0e4d8f4178633fdbdd78bc1ddbe37fecd9"
+      }
+    },
+    {
+      "id": "COMP-2e917c3362b4",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "HeuristicPlanReviewer.review in src/core/planning/plan-reviewer.ts has cyclomatic complexity 26 (161 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/planning/plan-reviewer.ts",
+        "function": "HeuristicPlanReviewer.review",
+        "line": 34,
+        "endLine": 194
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 26,
+        "nesting": 2,
+        "deepestLine": 85,
+        "length": 161
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/planning/plan-reviewer.ts"
+        ],
+        "lines": [
+          34,
+          194
+        ],
+        "sha256": "2533469bce387591e9d1f2e914056aa9c48b7e96253e3fca5770987e46795ed8"
+      }
+    },
+    {
+      "id": "COMP-c35d0aad6401",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "validatePlanTrace in src/core/planning/plan-trace.ts has cyclomatic complexity 15 (47 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/planning/plan-trace.ts",
+        "function": "validatePlanTrace",
+        "line": 31,
+        "endLine": 77
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 15,
+        "nesting": 3,
+        "deepestLine": 49,
+        "length": 47
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/planning/plan-trace.ts"
+        ],
+        "lines": [
+          31,
+          77
+        ],
+        "sha256": "2a26aad51883c5508c1435ca14049e2889150fe50f937b30d3004074cd433455"
+      }
+    },
+    {
+      "id": "COMP-840a5e7b5b45",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "validateAcceptanceResult in src/core/portable/acceptance.ts has cyclomatic complexity 18 (23 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/portable/acceptance.ts",
+        "function": "validateAcceptanceResult",
+        "line": 58,
+        "endLine": 80
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 18,
+        "nesting": 2,
+        "deepestLine": 66,
+        "length": 23
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/portable/acceptance.ts"
+        ],
+        "lines": [
+          58,
+          80
+        ],
+        "sha256": "b68c9c6d744b27baf3dc47b634541f175be43c2dcc7ca3bfbf60847ee4678993"
+      }
+    },
+    {
+      "id": "COMP-9230c4c9db95",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "assembleBrief in src/core/portable/brief.ts has cyclomatic complexity 42 (173 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/portable/brief.ts",
+        "function": "assembleBrief",
+        "line": 19,
+        "endLine": 191
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 42,
+        "nesting": 3,
+        "deepestLine": 62,
+        "length": 173
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/portable/brief.ts"
+        ],
+        "lines": [
+          19,
+          191
+        ],
+        "sha256": "a7a83aa9c841276b93ea36b746758d997a149cc9151e8252200ed27b6c9e7d93"
+      }
+    },
+    {
+      "id": "COMP-1098251072d8",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "renderPortableBrief in src/core/portable/brief.ts has cyclomatic complexity 16 (32 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/portable/brief.ts",
+        "function": "renderPortableBrief",
+        "line": 193,
+        "endLine": 224
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 16,
+        "nesting": 0,
+        "deepestLine": 193,
+        "length": 32
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/portable/brief.ts"
+        ],
+        "lines": [
+          193,
+          224
+        ],
+        "sha256": "71541acc90f646a66afcc6fdf835406c633fa0c483484a50d821216e9a611905"
+      }
+    },
+    {
+      "id": "COMP-8e2345e567fd",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "PortableWorkflow.accept in src/core/portable/workflow.ts has cyclomatic complexity 81 (159 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/portable/workflow.ts",
+        "function": "PortableWorkflow.accept",
+        "line": 452,
+        "endLine": 610
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 81,
+        "nesting": 3,
+        "deepestLine": 536,
+        "length": 159
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/portable/workflow.ts"
+        ],
+        "lines": [
+          452,
+          610
+        ],
+        "sha256": "3c5b8e5c3f8abf9911facc97a28ba30515e3a25181909eb8bef5a42d6db42038"
+      }
+    },
+    {
+      "id": "COMP-f90ac511d558",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "PortableWorkflow.buildBrief in src/core/portable/workflow.ts has cyclomatic complexity 29 (85 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/portable/workflow.ts",
+        "function": "PortableWorkflow.buildBrief",
+        "line": 235,
+        "endLine": 319
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 29,
+        "nesting": 2,
+        "deepestLine": 249,
+        "length": 85
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/portable/workflow.ts"
+        ],
+        "lines": [
+          235,
+          319
+        ],
+        "sha256": "b6c5582045547dd290e236ecfdddff01721e06b58b7181229fb468a8bfb974b3"
+      }
+    },
+    {
+      "id": "COMP-91eb02e56218",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "PortableWorkflow.checkedReceipt in src/core/portable/workflow.ts has cyclomatic complexity 18 (42 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/portable/workflow.ts",
+        "function": "PortableWorkflow.checkedReceipt",
+        "line": 624,
+        "endLine": 665
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 18,
+        "nesting": 2,
+        "deepestLine": 654,
+        "length": 42
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/portable/workflow.ts"
+        ],
+        "lines": [
+          624,
+          665
+        ],
+        "sha256": "e50a149be4d8996109e450bb2bb453fd1101bfbeb578e7bcc900786151de47e3"
+      }
+    },
+    {
+      "id": "COMP-cf5916c00913",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "PortableWorkflow.dispatch in src/core/portable/workflow.ts has cyclomatic complexity 24 (54 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/portable/workflow.ts",
+        "function": "PortableWorkflow.dispatch",
+        "line": 320,
+        "endLine": 373
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 24,
+        "nesting": 3,
+        "deepestLine": 350,
+        "length": 54
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/portable/workflow.ts"
+        ],
+        "lines": [
+          320,
+          373
+        ],
+        "sha256": "59b5f77e0b2450bdddbc163e4547c704c29cdd995a9501c99d1979e46c1aaf92"
+      }
+    },
+    {
+      "id": "COMP-f82142de4ef4",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "PortableWorkflow.nextAction in src/core/portable/workflow.ts has cyclomatic complexity 24 (61 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/portable/workflow.ts",
+        "function": "PortableWorkflow.nextAction",
+        "line": 718,
+        "endLine": 778
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 24,
+        "nesting": 3,
+        "deepestLine": 741,
+        "length": 61
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/portable/workflow.ts"
+        ],
+        "lines": [
+          718,
+          778
+        ],
+        "sha256": "096402c5c0b1f79be56bc52584d58c05e105444307a3c2709b752c980dc9754f"
+      }
+    },
+    {
+      "id": "COMP-df71bc668af7",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "ProductivityLedger.buildGroup in src/core/productivity/ledger.ts has cyclomatic complexity 28 (115 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/productivity/ledger.ts",
+        "function": "ProductivityLedger.buildGroup",
+        "line": 559,
+        "endLine": 673
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 28,
+        "nesting": 2,
+        "deepestLine": 617,
+        "length": 115
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/productivity/ledger.ts"
+        ],
+        "lines": [
+          559,
+          673
+        ],
+        "sha256": "81fd424e6a28fd41e2c3205cc234ace6ed310c5e32e044e2af3d3865fa6402ee"
+      }
+    },
+    {
+      "id": "COMP-3d426e636fa7",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "ProductivityLedger.buildTask in src/core/productivity/ledger.ts has cyclomatic complexity 26 (77 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/productivity/ledger.ts",
+        "function": "ProductivityLedger.buildTask",
+        "line": 476,
+        "endLine": 552
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 26,
+        "nesting": 1,
+        "deepestLine": 478,
+        "length": 77
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/productivity/ledger.ts"
+        ],
+        "lines": [
+          476,
+          552
+        ],
+        "sha256": "469139f09d30b31b42527e169068cfa2c3c382199af8d4fe228fc0b5aeaf7ae4"
+      }
+    },
+    {
+      "id": "COMP-6fefe5669b62",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "ProductivityLedger.close in src/core/productivity/ledger.ts has cyclomatic complexity 23 (51 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/productivity/ledger.ts",
+        "function": "ProductivityLedger.close",
+        "line": 361,
+        "endLine": 411
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 23,
+        "nesting": 2,
+        "deepestLine": 380,
+        "length": 51
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/productivity/ledger.ts"
+        ],
+        "lines": [
+          361,
+          411
+        ],
+        "sha256": "6c2d4037b8f20063778af0da70dc9174d58861c996ad6f59b4a401257898a765"
+      }
+    },
+    {
+      "id": "COMP-1cbf6b4304c7",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "ProductivityLedger.estimate in src/core/productivity/ledger.ts has cyclomatic complexity 21 (57 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/productivity/ledger.ts",
+        "function": "ProductivityLedger.estimate",
+        "line": 271,
+        "endLine": 327
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 21,
+        "nesting": 1,
+        "deepestLine": 273,
+        "length": 57
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/productivity/ledger.ts"
+        ],
+        "lines": [
+          271,
+          327
+        ],
+        "sha256": "693b8479d12675e7768495b4513af50c2229989d10e62521e3f311d8d6133ab5"
+      }
+    },
+    {
+      "id": "COMP-0464415edfb5",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "DefaultRepoContextAnalyzer.analyze in src/core/repo/repo-context-analyzer.ts has cyclomatic complexity 21 (66 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/repo/repo-context-analyzer.ts",
+        "function": "DefaultRepoContextAnalyzer.analyze",
+        "line": 146,
+        "endLine": 211
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 21,
+        "nesting": 0,
+        "deepestLine": 146,
+        "length": 66
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/repo/repo-context-analyzer.ts"
+        ],
+        "lines": [
+          146,
+          211
+        ],
+        "sha256": "e4f1a981769ea546aeee0a61e00233f3aec706ba0472404fe799a2b7c4be3893"
+      }
+    },
+    {
+      "id": "COMP-5b099d2d46b1",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "classify in src/core/routing/profile.ts has cyclomatic complexity 17 (28 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/routing/profile.ts",
+        "function": "classify",
+        "line": 30,
+        "endLine": 57
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 17,
+        "nesting": 1,
+        "deepestLine": 33,
+        "length": 28
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/routing/profile.ts"
+        ],
+        "lines": [
+          30,
+          57
+        ],
+        "sha256": "223353ce11bf80abac9148ff53257b62c2ce3f210d6d9c2c5c98f7e5d632bef8"
+      }
+    },
+    {
+      "id": "COMP-f1d63270866a",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "renderBrief in src/core/templates/brief-template.ts has cyclomatic complexity 18 (82 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/templates/brief-template.ts",
+        "function": "renderBrief",
+        "line": 92,
+        "endLine": 173
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 18,
+        "nesting": 0,
+        "deepestLine": 92,
+        "length": 82
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/templates/brief-template.ts"
+        ],
+        "lines": [
+          92,
+          173
+        ],
+        "sha256": "9d010c1f08f032bf7d21d761c627c5b2f172ba1b125a646d3b26790edf4324af"
+      }
+    },
+    {
+      "id": "COMP-b4f4ffadd1ca",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "renderContextMarkdown in src/core/templates/context-template.ts has cyclomatic complexity 19 (62 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/core/templates/context-template.ts",
+        "function": "renderContextMarkdown",
+        "line": 9,
+        "endLine": 70
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 19,
+        "nesting": 0,
+        "deepestLine": 9,
+        "length": 62
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/templates/context-template.ts"
+        ],
+        "lines": [
+          9,
+          70
+        ],
+        "sha256": "6c16a87a0ad39e58afb55a87162b825b241b1c8da2db93a13dbb4349033b7872"
+      }
+    },
+    {
+      "id": "COMP-257bbd7018c7",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "startDashboard in src/server/index.ts has cyclomatic complexity 46 (221 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "src/server/index.ts",
+        "function": "startDashboard",
+        "line": 28,
+        "endLine": 248
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 46,
+        "nesting": 3,
+        "deepestLine": 121,
+        "length": 221
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/server/index.ts"
+        ],
+        "lines": [
+          28,
+          248
+        ],
+        "sha256": "021f4774c2de79e24ad63122596f4ab4a29a78e3b32f76da6e6a411efcf7b036"
+      }
+    },
+    {
+      "id": "COUP-c383aa551b72",
+      "code": "coupling/concentration",
+      "dimension": "coupling",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "src/contracts: 6 of the other 9 modules depend on it directly or through other modules (67%). This is a static fact about where the project is concentrated, not proof that the module should be split.",
+      "subject": {
+        "module": "src-contracts"
+      },
+      "evidence": {
+        "reasons": [
+          "reach"
+        ],
+        "reach": {
+          "dependents": 6,
+          "direct": 5,
+          "dependencies": 1,
+          "modules": 9,
+          "share": 0.67,
+          "sample": [
+            "dashboard-src",
+            "src",
+            "src-application",
+            "src-cli",
+            "src-core",
+            "src-server"
+          ]
+        },
+        "threshold": {
+          "reachShare": 0.5,
+          "sizeShare": 0.4,
+          "minModules": 6
+        }
+      },
+      "supportedFixes": [
+        "keep what dependents use small and stable: every change to it has to be checked against all of them",
+        "check whether most dependents need everything in it; a part only one or two modules use can live next to them",
+        "if this concentration is intended (a shared kernel, one cohesive responsibility), accept the finding with that reason"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/contracts/dashboard.ts",
+          "src/contracts/learning.ts",
+          "src/contracts/palace.ts",
+          "src/contracts/preferences.ts",
+          "src/contracts/recall.ts"
+        ],
+        "sha256": "dd47eade79695953f1004553dc47a762e161880af87262013675da55622cc92b"
+      }
+    },
+    {
+      "id": "COUP-ef47d5bb12bf",
+      "code": "coupling/concentration",
+      "dimension": "coupling",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "src/core: 6 of the other 9 modules depend on it directly or through other modules (67%); it holds 70% of the analyzed source lines (11851 of 16864, in 101 files). This is a static fact about where the project is concentrated, not proof that the module should be split.",
+      "subject": {
+        "module": "src-core"
+      },
+      "evidence": {
+        "reasons": [
+          "reach",
+          "size"
+        ],
+        "reach": {
+          "dependents": 6,
+          "direct": 5,
+          "dependencies": 1,
+          "modules": 9,
+          "share": 0.67,
+          "sample": [
+            "dashboard-src",
+            "src",
+            "src-application",
+            "src-cli",
+            "src-contracts",
+            "src-server"
+          ]
+        },
+        "size": {
+          "loc": 11851,
+          "totalLoc": 16864,
+          "files": 101,
+          "share": 0.7
+        },
+        "threshold": {
+          "reachShare": 0.5,
+          "sizeShare": 0.4,
+          "minModules": 6
+        }
+      },
+      "supportedFixes": [
+        "keep what dependents use small and stable: every change to it has to be checked against all of them",
+        "check whether most dependents need everything in it; a part only one or two modules use can live next to them",
+        "list the reasons this module changes; parts that change for different reasons are candidates to separate",
+        "if this concentration is intended (a shared kernel, one cohesive responsibility), accept the finding with that reason"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/core/approval/decision.ts",
+          "src/core/contracts/brief-schema.ts",
+          "src/core/contracts/plan-trace-schema.ts",
+          "src/core/contracts/role-result-schema.ts",
+          "src/core/contracts/task-spec.ts",
+          "src/core/create-app.ts",
+          "src/core/definitions/project-skills.ts",
+          "src/core/definitions/resolver.ts",
+          "src/core/definitions/skill-bundle.ts",
+          "src/core/definitions/snapshot.ts",
+          "src/core/execution/diff-guard.ts",
+          "src/core/execution/files-placeholder.ts",
+          "src/core/execution/scope-files.ts",
+          "src/core/execution/step-executor.ts",
+          "src/core/execution/test-scope.ts",
+          "src/core/git/base-ref.ts",
+          "src/core/git/local-git-service.ts",
+          "src/core/git/verify-service.ts",
+          "src/core/group/task-group.ts",
+          "src/core/memory/backend.ts",
+          "src/core/memory/brief-memory.ts",
+          "src/core/memory/identity.ts",
+          "src/core/memory/learning-events.ts",
+          "src/core/memory/learning.ts",
+          "src/core/memory/lessons.ts",
+          "src/core/memory/palace.ts",
+          "src/core/memory/policy.ts",
+          "src/core/memory/preferences.ts",
+          "src/core/memory/retrieval.ts",
+          "src/core/memory/retrospective.ts",
+          "src/core/memory/sqlite.ts",
+          "src/core/memory/store.ts",
+          "src/core/memory/terms.ts",
+          "src/core/orchestrator/branch-changes.ts",
+          "src/core/orchestrator/delivery.ts",
+          "src/core/orchestrator/group-workflow.ts",
+          "src/core/orchestrator/plan-state.ts",
+          "src/core/orchestrator/plan-workflow.ts",
+          "src/core/orchestrator/scope-changes.ts",
+          "src/core/orchestrator/step-commit.ts",
+          "src/core/orchestrator/step-execution.ts",
+          "src/core/orchestrator/task-context.ts",
+          "src/core/orchestrator/task-memory.ts",
+          "src/core/orchestrator/task-recovery.ts",
+          "src/core/orchestrator/task-start.ts",
+          "src/core/orchestrator/workflow-orchestrator.ts",
+          "src/core/orchestrator/workflow-services.ts",
+          "src/core/orchestrator/workflow-state.ts",
+          "src/core/planning/ai-provider.ts",
+          "src/core/planning/code-reviewer.ts",
+          "src/core/planning/mock-ai-provider.ts",
+          "src/core/planning/plan-reviewer.ts",
+          "src/core/planning/plan-trace.ts",
+          "src/core/planning/planner.ts",
+          "src/core/portable/acceptance.ts",
+          "src/core/portable/artifacts.ts",
+          "src/core/portable/brief.ts",
+          "src/core/portable/issue-import.ts",
+          "src/core/portable/strict.ts",
+          "src/core/portable/verification.ts",
+          "src/core/portable/workflow.ts",
+          "src/core/productivity/ledger.ts",
+          "src/core/repo/package-scripts.ts",
+          "src/core/repo/project-rules.ts",
+          "src/core/repo/repo-context-analyzer.ts",
+          "src/core/routing/profile.ts",
+          "src/core/routing/skill-router.ts",
+          "src/core/shared/config.ts",
+          "src/core/shared/errors.ts",
+          "src/core/shared/file-kinds.ts",
+          "src/core/shared/fs-utils.ts",
+          "src/core/shared/issue-text.ts",
+          "src/core/shared/logger.ts",
+          "src/core/shared/migration.ts",
+          "src/core/shared/state-paths.ts",
+          "src/core/shared/types.ts",
+          "src/core/shared/validation.ts",
+          "src/core/state/state-machine.ts",
+          "src/core/state/task-store.ts",
+          "src/core/state/write-lock.ts",
+          "src/core/templates/brief-template.ts",
+          "src/core/templates/context-template.ts",
+          "src/core/templates/human-review.ts",
+          "src/core/templates/plan-template.ts",
+          "src/core/templates/pr-builder.ts",
+          "src/core/templates/pr-template.ts",
+          "src/core/templates/report-template.ts",
+          "src/core/tools/external-tool-adapter.ts",
+          "src/core/tools/figma/figma-mcp-provider.ts",
+          "src/core/tools/figma/figma-plugin-provider.ts",
+          "src/core/tools/figma/figma-provider.ts",
+          "src/core/tools/github/github-mcp-provider.ts",
+          "src/core/tools/github/github-plugin-provider.ts",
+          "src/core/tools/github/github-provider.ts",
+          "src/core/tools/jira/atlassian-mcp-provider.ts",
+          "src/core/tools/jira/atlassian-plugin-provider.ts",
+          "src/core/tools/jira/atlassian-provider-shared.ts",
+          "src/core/tools/jira/jira-provider.ts",
+          "src/core/tools/jira/preferred-jira-provider.ts",
+          "src/core/tools/provider-utils.ts",
+          "src/core/tools/tool-factory.ts"
+        ],
+        "sha256": "f036894caaa97582ad27073ff06d6085bcd94d9263dbaf9afdd5d5986a5336b5"
+      }
+    },
+    {
+      "id": "COUP-b44cbfc0bb3c",
+      "code": "coupling/cycle",
+      "dimension": "coupling",
+      "severity": "error",
+      "confidence": 1,
+      "message": "2 modules depend on each other at package level: src/contracts → src/core → src/contracts. See coupling/import-cycle for whether any file actually cycles.",
+      "subject": {
+        "modules": [
+          "src-contracts",
+          "src-core"
+        ]
+      },
+      "evidence": {
+        "kind": "eager",
+        "path": [
+          "src-contracts",
+          "src-core"
+        ],
+        "edges": [
+          {
+            "from": "src-contracts",
+            "to": "src-core",
+            "weight": 2,
+            "lazy": 0,
+            "deferred": false
+          },
+          {
+            "from": "src-core",
+            "to": "src-contracts",
+            "weight": 4,
+            "lazy": 0,
+            "deferred": false
+          }
+        ],
+        "closingLazyImports": [],
+        "imports": [
+          {
+            "file": "src/contracts/recall.ts",
+            "line": 2,
+            "to": "src/core/contracts/brief-schema.ts"
+          },
+          {
+            "file": "src/contracts/recall.ts",
+            "line": 3,
+            "to": "src/core/routing/profile.ts"
+          },
+          {
+            "file": "src/core/memory/learning-events.ts",
+            "line": 1,
+            "to": "src/contracts/learning.ts"
+          },
+          {
+            "file": "src/core/memory/learning.ts",
+            "line": 3,
+            "to": "src/contracts/learning.ts"
+          }
+        ],
+        "totalImports": 6,
+        "threshold": null
+      },
+      "supportedFixes": [
+        "move the shared piece both sides need into a new leaf module",
+        "invert one edge by passing the dependency in as a parameter",
+        "if one direction is a single import, check whether it is a convenience re-export that can be dropped"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/contracts/dashboard.ts",
+          "src/contracts/learning.ts",
+          "src/contracts/palace.ts",
+          "src/contracts/preferences.ts",
+          "src/contracts/recall.ts",
+          "src/core/approval/decision.ts",
+          "src/core/contracts/brief-schema.ts",
+          "src/core/contracts/plan-trace-schema.ts",
+          "src/core/contracts/role-result-schema.ts",
+          "src/core/contracts/task-spec.ts",
+          "src/core/create-app.ts",
+          "src/core/definitions/project-skills.ts",
+          "src/core/definitions/resolver.ts",
+          "src/core/definitions/skill-bundle.ts",
+          "src/core/definitions/snapshot.ts",
+          "src/core/execution/diff-guard.ts",
+          "src/core/execution/files-placeholder.ts",
+          "src/core/execution/scope-files.ts",
+          "src/core/execution/step-executor.ts",
+          "src/core/execution/test-scope.ts",
+          "src/core/git/base-ref.ts",
+          "src/core/git/local-git-service.ts",
+          "src/core/git/verify-service.ts",
+          "src/core/group/task-group.ts",
+          "src/core/memory/backend.ts",
+          "src/core/memory/brief-memory.ts",
+          "src/core/memory/identity.ts",
+          "src/core/memory/learning-events.ts",
+          "src/core/memory/learning.ts",
+          "src/core/memory/lessons.ts",
+          "src/core/memory/palace.ts",
+          "src/core/memory/policy.ts",
+          "src/core/memory/preferences.ts",
+          "src/core/memory/retrieval.ts",
+          "src/core/memory/retrospective.ts",
+          "src/core/memory/sqlite.ts",
+          "src/core/memory/store.ts",
+          "src/core/memory/terms.ts",
+          "src/core/orchestrator/branch-changes.ts",
+          "src/core/orchestrator/delivery.ts",
+          "src/core/orchestrator/group-workflow.ts",
+          "src/core/orchestrator/plan-state.ts",
+          "src/core/orchestrator/plan-workflow.ts",
+          "src/core/orchestrator/scope-changes.ts",
+          "src/core/orchestrator/step-commit.ts",
+          "src/core/orchestrator/step-execution.ts",
+          "src/core/orchestrator/task-context.ts",
+          "src/core/orchestrator/task-memory.ts",
+          "src/core/orchestrator/task-recovery.ts",
+          "src/core/orchestrator/task-start.ts",
+          "src/core/orchestrator/workflow-orchestrator.ts",
+          "src/core/orchestrator/workflow-services.ts",
+          "src/core/orchestrator/workflow-state.ts",
+          "src/core/planning/ai-provider.ts",
+          "src/core/planning/code-reviewer.ts",
+          "src/core/planning/mock-ai-provider.ts",
+          "src/core/planning/plan-reviewer.ts",
+          "src/core/planning/plan-trace.ts",
+          "src/core/planning/planner.ts",
+          "src/core/portable/acceptance.ts",
+          "src/core/portable/artifacts.ts",
+          "src/core/portable/brief.ts",
+          "src/core/portable/issue-import.ts",
+          "src/core/portable/strict.ts",
+          "src/core/portable/verification.ts",
+          "src/core/portable/workflow.ts",
+          "src/core/productivity/ledger.ts",
+          "src/core/repo/package-scripts.ts",
+          "src/core/repo/project-rules.ts",
+          "src/core/repo/repo-context-analyzer.ts",
+          "src/core/routing/profile.ts",
+          "src/core/routing/skill-router.ts",
+          "src/core/shared/config.ts",
+          "src/core/shared/errors.ts",
+          "src/core/shared/file-kinds.ts",
+          "src/core/shared/fs-utils.ts",
+          "src/core/shared/issue-text.ts",
+          "src/core/shared/logger.ts",
+          "src/core/shared/migration.ts",
+          "src/core/shared/state-paths.ts",
+          "src/core/shared/types.ts",
+          "src/core/shared/validation.ts",
+          "src/core/state/state-machine.ts",
+          "src/core/state/task-store.ts",
+          "src/core/state/write-lock.ts",
+          "src/core/templates/brief-template.ts",
+          "src/core/templates/context-template.ts",
+          "src/core/templates/human-review.ts",
+          "src/core/templates/plan-template.ts",
+          "src/core/templates/pr-builder.ts",
+          "src/core/templates/pr-template.ts",
+          "src/core/templates/report-template.ts",
+          "src/core/tools/external-tool-adapter.ts",
+          "src/core/tools/figma/figma-mcp-provider.ts",
+          "src/core/tools/figma/figma-plugin-provider.ts",
+          "src/core/tools/figma/figma-provider.ts",
+          "src/core/tools/github/github-mcp-provider.ts",
+          "src/core/tools/github/github-plugin-provider.ts",
+          "src/core/tools/github/github-provider.ts",
+          "src/core/tools/jira/atlassian-mcp-provider.ts",
+          "src/core/tools/jira/atlassian-plugin-provider.ts",
+          "src/core/tools/jira/atlassian-provider-shared.ts",
+          "src/core/tools/jira/jira-provider.ts",
+          "src/core/tools/jira/preferred-jira-provider.ts",
+          "src/core/tools/provider-utils.ts",
+          "src/core/tools/tool-factory.ts"
+        ],
+        "sha256": "ba709804c054c6fa662dbb142355565755108b6265cb5146071de3238c65549b"
+      }
+    },
+    {
+      "id": "COUP-1b0f943eb930",
+      "code": "coupling/internal-leak",
+      "dimension": "coupling",
+      "severity": "info",
+      "confidence": 1,
+      "message": "src/application has no entry file: 2 modules import 3 of its 4 files directly (4 imports).",
+      "subject": {
+        "module": "src-application"
+      },
+      "evidence": {
+        "entries": [],
+        "entrySource": "none",
+        "internalFiles": [
+          "src/application/commands/decision.ts",
+          "src/application/queries/dashboard.ts",
+          "src/application/queries/files.ts"
+        ],
+        "moduleFiles": 4,
+        "consumers": [
+          "src-cli",
+          "src-server"
+        ],
+        "viaEntry": 0,
+        "totalImports": 4,
+        "files": [
+          "src/cli/dashboard-confirmation.ts",
+          "src/server/index.ts"
+        ],
+        "imports": [
+          {
+            "file": "src/cli/dashboard-confirmation.ts",
+            "line": 2,
+            "to": "src/application/commands/decision.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/server/index.ts",
+            "line": 7,
+            "to": "src/application/commands/decision.ts"
+          },
+          {
+            "file": "src/server/index.ts",
+            "line": 13,
+            "to": "src/application/queries/dashboard.ts"
+          },
+          {
+            "file": "src/server/index.ts",
+            "line": 14,
+            "to": "src/application/queries/files.ts"
+          }
+        ],
+        "threshold": {
+          "minFiles": 3
+        }
+      },
+      "supportedFixes": [
+        "add an entry file to src/application that re-exports what other modules use, and import from it",
+        "if deep imports are the project convention, set rules.coupling.internalLeak.entries or ignore the rule in the analysis config"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/application/commands/decision.ts",
+          "src/application/queries/dashboard.ts",
+          "src/application/queries/files.ts",
+          "src/cli/dashboard-confirmation.ts",
+          "src/server/index.ts"
+        ],
+        "sha256": "6113fec997c0b73d37d59390892b148d27f3799534a7d4e7bff34ec458b7e6f1"
+      }
+    },
+    {
+      "id": "COUP-a435e1248d3f",
+      "code": "coupling/internal-leak",
+      "dimension": "coupling",
+      "severity": "info",
+      "confidence": 1,
+      "message": "src/contracts has no entry file: 5 modules import 5 of its 5 files directly (25 imports).",
+      "subject": {
+        "module": "src-contracts"
+      },
+      "evidence": {
+        "entries": [],
+        "entrySource": "none",
+        "internalFiles": [
+          "src/contracts/dashboard.ts",
+          "src/contracts/learning.ts",
+          "src/contracts/palace.ts",
+          "src/contracts/preferences.ts",
+          "src/contracts/recall.ts"
+        ],
+        "moduleFiles": 5,
+        "consumers": [
+          "dashboard-src",
+          "src-application",
+          "src-cli",
+          "src-core",
+          "src-server"
+        ],
+        "viaEntry": 0,
+        "totalImports": 25,
+        "files": [
+          "dashboard/src/App.tsx",
+          "dashboard/src/Detail.tsx",
+          "dashboard/src/Feedback.tsx",
+          "dashboard/src/LearningPanel.tsx",
+          "dashboard/src/Palace.tsx",
+          "dashboard/src/Preferences.tsx",
+          "dashboard/src/RecallPanel.tsx",
+          "dashboard/src/api.ts",
+          "src/application/commands/decision.ts",
+          "src/application/queries/attempts.ts",
+          "src/application/queries/dashboard.ts",
+          "src/cli/commands/memory.ts",
+          "src/core/memory/learning-events.ts",
+          "src/core/memory/learning.ts",
+          "src/core/memory/palace.ts",
+          "src/core/memory/preferences.ts",
+          "src/server/events.ts",
+          "src/server/index.ts"
+        ],
+        "imports": [
+          {
+            "file": "dashboard/src/App.tsx",
+            "line": 5,
+            "to": "src/contracts/dashboard.ts"
+          },
+          {
+            "file": "dashboard/src/Detail.tsx",
+            "line": 6,
+            "to": "src/contracts/dashboard.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "dashboard/src/Feedback.tsx",
+            "line": 3,
+            "to": "src/contracts/dashboard.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "dashboard/src/LearningPanel.tsx",
+            "line": 3,
+            "to": "src/contracts/learning.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "dashboard/src/Palace.tsx",
+            "line": 3,
+            "to": "src/contracts/palace.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "dashboard/src/Preferences.tsx",
+            "line": 3,
+            "to": "src/contracts/preferences.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "dashboard/src/RecallPanel.tsx",
+            "line": 4,
+            "to": "src/contracts/recall.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "dashboard/src/api.ts",
+            "line": 2,
+            "to": "src/contracts/dashboard.ts"
+          },
+          {
+            "file": "dashboard/src/api.ts",
+            "line": 3,
+            "to": "src/contracts/learning.ts"
+          },
+          {
+            "file": "dashboard/src/api.ts",
+            "line": 4,
+            "to": "src/contracts/palace.ts"
+          },
+          {
+            "file": "dashboard/src/api.ts",
+            "line": 5,
+            "to": "src/contracts/preferences.ts"
+          },
+          {
+            "file": "dashboard/src/api.ts",
+            "line": 6,
+            "to": "src/contracts/recall.ts"
+          },
+          {
+            "file": "src/application/commands/decision.ts",
+            "line": 2,
+            "to": "src/contracts/dashboard.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/application/queries/attempts.ts",
+            "line": 4,
+            "to": "src/contracts/dashboard.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/application/queries/dashboard.ts",
+            "line": 3,
+            "to": "src/contracts/dashboard.ts"
+          },
+          {
+            "file": "src/cli/commands/memory.ts",
+            "line": 2,
+            "to": "src/contracts/learning.ts"
+          },
+          {
+            "file": "src/cli/commands/memory.ts",
+            "line": 3,
+            "to": "src/contracts/palace.ts"
+          },
+          {
+            "file": "src/cli/commands/memory.ts",
+            "line": 4,
+            "to": "src/contracts/preferences.ts"
+          },
+          {
+            "file": "src/core/memory/learning-events.ts",
+            "line": 1,
+            "to": "src/contracts/learning.ts"
+          },
+          {
+            "file": "src/core/memory/learning.ts",
+            "line": 3,
+            "to": "src/contracts/learning.ts"
+          },
+          {
+            "file": "src/core/memory/palace.ts",
+            "line": 6,
+            "to": "src/contracts/palace.ts"
+          },
+          {
+            "file": "src/core/memory/preferences.ts",
+            "line": 3,
+            "to": "src/contracts/preferences.ts"
+          },
+          {
+            "file": "src/server/events.ts",
+            "line": 5,
+            "to": "src/contracts/dashboard.ts"
+          },
+          {
+            "file": "src/server/index.ts",
+            "line": 15,
+            "to": "src/contracts/dashboard.ts"
+          },
+          {
+            "file": "src/server/index.ts",
+            "line": 16,
+            "to": "src/contracts/recall.ts"
+          }
+        ],
+        "threshold": {
+          "minFiles": 3
+        }
+      },
+      "supportedFixes": [
+        "add an entry file to src/contracts that re-exports what other modules use, and import from it",
+        "if deep imports are the project convention, set rules.coupling.internalLeak.entries or ignore the rule in the analysis config"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "dashboard/src/App.tsx",
+          "dashboard/src/Detail.tsx",
+          "dashboard/src/Feedback.tsx",
+          "dashboard/src/LearningPanel.tsx",
+          "dashboard/src/Palace.tsx",
+          "dashboard/src/Preferences.tsx",
+          "dashboard/src/RecallPanel.tsx",
+          "dashboard/src/api.ts",
+          "src/application/commands/decision.ts",
+          "src/application/queries/attempts.ts",
+          "src/application/queries/dashboard.ts",
+          "src/cli/commands/memory.ts",
+          "src/contracts/dashboard.ts",
+          "src/contracts/learning.ts",
+          "src/contracts/palace.ts",
+          "src/contracts/preferences.ts",
+          "src/contracts/recall.ts",
+          "src/core/memory/learning-events.ts",
+          "src/core/memory/learning.ts",
+          "src/core/memory/palace.ts",
+          "src/core/memory/preferences.ts",
+          "src/server/events.ts",
+          "src/server/index.ts"
+        ],
+        "sha256": "4fa45bde0ca2d8f46f2e270aa9af618577973e76565dbce9b919ef4def742f38"
+      }
+    },
+    {
+      "id": "COUP-5a8cbd5368ab",
+      "code": "coupling/internal-leak",
+      "dimension": "coupling",
+      "severity": "info",
+      "confidence": 1,
+      "message": "src/core has no entry file: 5 modules import 22 of its 101 files directly (65 imports).",
+      "subject": {
+        "module": "src-core"
+      },
+      "evidence": {
+        "entries": [],
+        "entrySource": "none",
+        "internalFiles": [
+          "src/core/approval/decision.ts",
+          "src/core/contracts/brief-schema.ts",
+          "src/core/contracts/role-result-schema.ts",
+          "src/core/contracts/task-spec.ts",
+          "src/core/create-app.ts",
+          "src/core/definitions/resolver.ts",
+          "src/core/memory/backend.ts",
+          "src/core/memory/lessons.ts",
+          "src/core/memory/palace.ts",
+          "src/core/memory/preferences.ts",
+          "src/core/memory/retrieval.ts",
+          "src/core/planning/planner.ts",
+          "src/core/portable/acceptance.ts",
+          "src/core/portable/artifacts.ts",
+          "src/core/productivity/ledger.ts",
+          "src/core/routing/profile.ts",
+          "src/core/shared/errors.ts",
+          "src/core/shared/state-paths.ts",
+          "src/core/shared/types.ts",
+          "src/core/shared/validation.ts",
+          "src/core/state/write-lock.ts",
+          "src/core/templates/human-review.ts"
+        ],
+        "moduleFiles": 101,
+        "consumers": [
+          "src",
+          "src-application",
+          "src-cli",
+          "src-contracts",
+          "src-server"
+        ],
+        "viaEntry": 0,
+        "totalImports": 65,
+        "files": [
+          "src/application/commands/decision.ts",
+          "src/application/queries/attempts.ts",
+          "src/application/queries/dashboard.ts",
+          "src/application/queries/files.ts",
+          "src/cli/command-context.ts",
+          "src/cli/commands/brief.ts",
+          "src/cli/commands/clean.ts",
+          "src/cli/commands/code.ts",
+          "src/cli/commands/dashboard.ts",
+          "src/cli/commands/decision.ts",
+          "src/cli/commands/dispatch.ts",
+          "src/cli/commands/done.ts",
+          "src/cli/commands/fix.ts",
+          "src/cli/commands/memory.ts",
+          "src/cli/commands/plan.ts",
+          "src/cli/commands/productivity.ts",
+          "src/cli/commands/start.ts",
+          "src/cli/index.ts",
+          "src/cli/render/guards.ts",
+          "src/cli/render/screens/commit-step-screen.tsx",
+          "src/cli/render/screens/context-screen.tsx",
+          "src/cli/render/screens/execute-step-screen.tsx",
+          "src/cli/render/screens/plan-screen.tsx",
+          "src/cli/render/screens/pr-screen.tsx",
+          "src/cli/render/screens/resume-screen.tsx",
+          "src/cli/render/screens/snapshot-screen.tsx",
+          "src/cli/render/screens/start-task-screen.tsx",
+          "src/cli/render/screens/verify-screen.tsx",
+          "src/cli/runtime.ts",
+          "src/cli/skill-text.ts",
+          "src/contracts/recall.ts",
+          "src/index.ts",
+          "src/server/index.ts"
+        ],
+        "imports": [
+          {
+            "file": "src/application/commands/decision.ts",
+            "line": 10,
+            "to": "src/core/approval/decision.ts"
+          },
+          {
+            "file": "src/application/commands/decision.ts",
+            "line": 11,
+            "to": "src/core/create-app.ts"
+          },
+          {
+            "file": "src/application/commands/decision.ts",
+            "line": 12,
+            "to": "src/core/portable/artifacts.ts"
+          },
+          {
+            "file": "src/application/commands/decision.ts",
+            "line": 13,
+            "to": "src/core/shared/validation.ts"
+          },
+          {
+            "file": "src/application/commands/decision.ts",
+            "line": 14,
+            "to": "src/core/state/write-lock.ts"
+          },
+          {
+            "file": "src/application/queries/attempts.ts",
+            "line": 5,
+            "to": "src/core/contracts/brief-schema.ts"
+          },
+          {
+            "file": "src/application/queries/attempts.ts",
+            "line": 6,
+            "to": "src/core/contracts/role-result-schema.ts"
+          },
+          {
+            "file": "src/application/queries/attempts.ts",
+            "line": 7,
+            "to": "src/core/portable/artifacts.ts"
+          },
+          {
+            "file": "src/application/queries/dashboard.ts",
+            "line": 11,
+            "to": "src/core/approval/decision.ts"
+          },
+          {
+            "file": "src/application/queries/dashboard.ts",
+            "line": 12,
+            "to": "src/core/contracts/task-spec.ts"
+          },
+          {
+            "file": "src/application/queries/dashboard.ts",
+            "line": 13,
+            "to": "src/core/create-app.ts"
+          },
+          {
+            "file": "src/application/queries/dashboard.ts",
+            "line": 14,
+            "to": "src/core/portable/acceptance.ts"
+          },
+          {
+            "file": "src/application/queries/dashboard.ts",
+            "line": 15,
+            "to": "src/core/portable/artifacts.ts"
+          },
+          {
+            "file": "src/application/queries/dashboard.ts",
+            "line": 16,
+            "to": "src/core/shared/state-paths.ts"
+          },
+          {
+            "file": "src/application/queries/dashboard.ts",
+            "line": 17,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/application/queries/dashboard.ts",
+            "line": 18,
+            "to": "src/core/templates/human-review.ts"
+          },
+          {
+            "file": "src/application/queries/files.ts",
+            "line": 4,
+            "to": "src/core/portable/artifacts.ts"
+          },
+          {
+            "file": "src/cli/command-context.ts",
+            "line": 1,
+            "to": "src/core/create-app.ts"
+          },
+          {
+            "file": "src/cli/commands/brief.ts",
+            "line": 2,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/commands/clean.ts",
+            "line": 3,
+            "to": "src/core/shared/state-paths.ts"
+          },
+          {
+            "file": "src/cli/commands/clean.ts",
+            "line": 4,
+            "to": "src/core/state/write-lock.ts"
+          },
+          {
+            "file": "src/cli/commands/code.ts",
+            "line": 2,
+            "to": "src/core/memory/lessons.ts"
+          },
+          {
+            "file": "src/cli/commands/dashboard.ts",
+            "line": 3,
+            "to": "src/core/shared/errors.ts"
+          },
+          {
+            "file": "src/cli/commands/decision.ts",
+            "line": 5,
+            "to": "src/core/approval/decision.ts"
+          },
+          {
+            "file": "src/cli/commands/decision.ts",
+            "line": 6,
+            "to": "src/core/shared/validation.ts"
+          },
+          {
+            "file": "src/cli/commands/dispatch.ts",
+            "line": 3,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/commands/done.ts",
+            "line": 2,
+            "to": "src/core/shared/errors.ts"
+          },
+          {
+            "file": "src/cli/commands/fix.ts",
+            "line": 2,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/commands/memory.ts",
+            "line": 5,
+            "to": "src/core/contracts/brief-schema.ts"
+          },
+          {
+            "file": "src/cli/commands/memory.ts",
+            "line": 6,
+            "to": "src/core/memory/backend.ts"
+          },
+          {
+            "file": "src/cli/commands/memory.ts",
+            "line": 7,
+            "to": "src/core/memory/palace.ts"
+          },
+          {
+            "file": "src/cli/commands/memory.ts",
+            "line": 8,
+            "to": "src/core/memory/preferences.ts"
+          },
+          {
+            "file": "src/cli/commands/memory.ts",
+            "line": 9,
+            "to": "src/core/memory/retrieval.ts"
+          },
+          {
+            "file": "src/cli/commands/memory.ts",
+            "line": 10,
+            "to": "src/core/routing/profile.ts"
+          },
+          {
+            "file": "src/cli/commands/plan.ts",
+            "line": 4,
+            "to": "src/core/planning/planner.ts"
+          },
+          {
+            "file": "src/cli/commands/productivity.ts",
+            "line": 2,
+            "to": "src/core/productivity/ledger.ts"
+          },
+          {
+            "file": "src/cli/commands/productivity.ts",
+            "line": 3,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/commands/start.ts",
+            "line": 2,
+            "to": "src/core/routing/profile.ts"
+          },
+          {
+            "file": "src/cli/index.ts",
+            "line": 4,
+            "to": "src/core/create-app.ts"
+          },
+          {
+            "file": "src/cli/index.ts",
+            "line": 5,
+            "to": "src/core/shared/errors.ts"
+          },
+          {
+            "file": "src/cli/index.ts",
+            "line": 6,
+            "to": "src/core/shared/state-paths.ts"
+          },
+          {
+            "file": "src/cli/index.ts",
+            "line": 7,
+            "to": "src/core/state/write-lock.ts"
+          },
+          {
+            "file": "src/cli/render/guards.ts",
+            "line": 1,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/render/screens/commit-step-screen.tsx",
+            "line": 2,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/render/screens/context-screen.tsx",
+            "line": 2,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/render/screens/execute-step-screen.tsx",
+            "line": 2,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/render/screens/plan-screen.tsx",
+            "line": 2,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/render/screens/pr-screen.tsx",
+            "line": 2,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/render/screens/resume-screen.tsx",
+            "line": 2,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/render/screens/snapshot-screen.tsx",
+            "line": 2,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/render/screens/start-task-screen.tsx",
+            "line": 1,
+            "to": "src/core/routing/profile.ts"
+          },
+          {
+            "file": "src/cli/render/screens/start-task-screen.tsx",
+            "line": 3,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/render/screens/verify-screen.tsx",
+            "line": 2,
+            "to": "src/core/shared/types.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/runtime.ts",
+            "line": 1,
+            "to": "src/core/create-app.ts"
+          },
+          {
+            "file": "src/cli/runtime.ts",
+            "line": 2,
+            "to": "src/core/shared/state-paths.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "src/cli/skill-text.ts",
+            "line": 1,
+            "to": "src/core/definitions/resolver.ts"
+          },
+          {
+            "file": "src/contracts/recall.ts",
+            "line": 2,
+            "to": "src/core/contracts/brief-schema.ts"
+          },
+          {
+            "file": "src/contracts/recall.ts",
+            "line": 3,
+            "to": "src/core/routing/profile.ts"
+          },
+          {
+            "file": "src/index.ts",
+            "line": 1,
+            "to": "src/core/create-app.ts"
+          },
+          {
+            "file": "src/server/index.ts",
+            "line": 17,
+            "to": "src/core/memory/backend.ts"
+          },
+          {
+            "file": "src/server/index.ts",
+            "line": 18,
+            "to": "src/core/memory/palace.ts"
+          },
+          {
+            "file": "src/server/index.ts",
+            "line": 19,
+            "to": "src/core/memory/preferences.ts"
+          },
+          {
+            "file": "src/server/index.ts",
+            "line": 20,
+            "to": "src/core/memory/retrieval.ts"
+          },
+          {
+            "file": "src/server/index.ts",
+            "line": 21,
+            "to": "src/core/shared/errors.ts"
+          },
+          {
+            "file": "src/server/index.ts",
+            "line": 22,
+            "to": "src/core/state/write-lock.ts"
+          }
+        ],
+        "threshold": {
+          "minFiles": 3
+        }
+      },
+      "supportedFixes": [
+        "add an entry file to src/core that re-exports what other modules use, and import from it",
+        "if deep imports are the project convention, set rules.coupling.internalLeak.entries or ignore the rule in the analysis config"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "src/application/commands/decision.ts",
+          "src/application/queries/attempts.ts",
+          "src/application/queries/dashboard.ts",
+          "src/application/queries/files.ts",
+          "src/cli/command-context.ts",
+          "src/cli/commands/brief.ts",
+          "src/cli/commands/clean.ts",
+          "src/cli/commands/code.ts",
+          "src/cli/commands/dashboard.ts",
+          "src/cli/commands/decision.ts",
+          "src/cli/commands/dispatch.ts",
+          "src/cli/commands/done.ts",
+          "src/cli/commands/fix.ts",
+          "src/cli/commands/memory.ts",
+          "src/cli/commands/plan.ts",
+          "src/cli/commands/productivity.ts",
+          "src/cli/commands/start.ts",
+          "src/cli/index.ts",
+          "src/cli/render/guards.ts",
+          "src/cli/render/screens/commit-step-screen.tsx",
+          "src/cli/render/screens/context-screen.tsx",
+          "src/cli/render/screens/execute-step-screen.tsx",
+          "src/cli/render/screens/plan-screen.tsx",
+          "src/cli/render/screens/pr-screen.tsx",
+          "src/cli/render/screens/resume-screen.tsx",
+          "src/cli/render/screens/snapshot-screen.tsx",
+          "src/cli/render/screens/start-task-screen.tsx",
+          "src/cli/render/screens/verify-screen.tsx",
+          "src/cli/runtime.ts",
+          "src/cli/skill-text.ts",
+          "src/contracts/recall.ts",
+          "src/core/approval/decision.ts",
+          "src/core/contracts/brief-schema.ts",
+          "src/core/contracts/role-result-schema.ts",
+          "src/core/contracts/task-spec.ts",
+          "src/core/create-app.ts",
+          "src/core/definitions/resolver.ts",
+          "src/core/memory/backend.ts",
+          "src/core/memory/lessons.ts",
+          "src/core/memory/palace.ts",
+          "src/core/memory/preferences.ts",
+          "src/core/memory/retrieval.ts",
+          "src/core/planning/planner.ts",
+          "src/core/portable/acceptance.ts",
+          "src/core/portable/artifacts.ts",
+          "src/core/productivity/ledger.ts",
+          "src/core/routing/profile.ts",
+          "src/core/shared/errors.ts",
+          "src/core/shared/state-paths.ts",
+          "src/core/shared/types.ts",
+          "src/core/shared/validation.ts",
+          "src/core/state/write-lock.ts",
+          "src/core/templates/human-review.ts",
+          "src/index.ts",
+          "src/server/index.ts"
+        ],
+        "sha256": "18cd1e874c54bca61d5b9ac3c714e54c1a92a061b4cec38abfe7449501ac162c"
+      }
+    }
+  ]
+}

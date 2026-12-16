@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "mode": "standalone",
+  "ir": null,
+  "map": null,
+  "run": {
+    "locale": "zh-CN",
+    "openAnalysis": true,
+    "resume": {
+      "command": "node /Users/rock.luo/.dsh/profiles/desktop/node_modules/@tt-a1i/archify-dsh/skills/archify/bin/archify.mjs start /Users/rock.luo/Desktop/project/workspace-cli --out /Users/rock.luo/Desktop/project/workspace-cli/.archify/code-analysis-workspace-cli-20261216-105045 --locale zh-CN --language ts --baseline /Users/rock.luo/Desktop/project/workspace-cli/.archify/code-analysis-workspace-cli-20261216-105045/baseline.json --quality standard",
+      "shell": "POSIX sh"
+    },
+    "suppressed": [],
+    "exclude": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/target/**/*.java",
+      "**/coverage/**",
+      "**/*.d.ts",
+      "**/venv/**",
+      "**/venv-*/**",
+      "**/.venv/**",
+      "**/site-packages/**",
+      "**/__pycache__/**",
+      "**/.pytest_cache/**",
+      "**/.git/**",
+      "**/_archive/**"
+    ],
+    "otherLanguages": [],
+    "boundaries": null
+  }
+}
