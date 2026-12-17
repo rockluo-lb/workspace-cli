@@ -5,7 +5,7 @@ import { AppError } from '../../core/shared/errors.js';
 export function registerDashboardCommand(program: Command) {
 	program
 		.command('dashboard [jiraKey]')
-		.description('Open the local workspace dashboard (task data read-only by default, user Skills editable)')
+		.description('Open the local dashboard to inspect tasks, delete local records and manage user Skills')
 		.option('--workspace <id>', 'Choose a workspace ID when a Jira key occurs in multiple projects')
 		.option('--port <port>', 'Loopback port', '8787')
 		.option('--allow-approvals', 'Allow ordinary decisions with interactive terminal confirmation')
@@ -28,7 +28,10 @@ export function registerDashboardCommand(program: Command) {
 				const { startDashboard } = await import('../../server/index.js');
 				const writes = options.allowApprovals || options.allowFeedback;
 				if (writes && (!process.stdin.isTTY || !process.stdout.isTTY))
-					throw new AppError('CAPABILITY_UNAVAILABLE', 'Dashboard writes require an interactive terminal.');
+					throw new AppError(
+						'CAPABILITY_UNAVAILABLE',
+						'Decision and feedback permissions require an interactive terminal.'
+					);
 				const confirm = writes
 					? (await import('../dashboard-confirmation.js')).confirmDashboardDecision
 					: undefined;

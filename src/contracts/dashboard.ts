@@ -63,6 +63,7 @@ export const summarySchema = z.object({
 	acceptance: counts.nullable(),
 	pendingDecision: decision.optional(),
 	availableActions: z.array(decisionAction),
+	canDelete: z.boolean(),
 	role: str.optional(),
 	blocker: str.optional(),
 	nextAction: str,

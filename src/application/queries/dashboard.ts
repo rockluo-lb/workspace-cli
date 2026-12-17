@@ -336,6 +336,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			steps: { total: steps.length, committed },
 			acceptance,
 			role,
+			canDelete: !dispatched,
 			blocker,
 			nextAction,
 			latest: timeline[0],

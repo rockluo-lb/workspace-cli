@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Empty, Input, Progress, Select, Spin, Table, Tag } from 'antd';
+import { Alert, Button, Empty, Input, message, Modal, Progress, Select, Space, Spin, Table, Tag } from 'antd';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { statuses, type Overview, type Summary } from '../../src/contracts/dashboard';
-import { client, overview } from './api';
+import { client, deleteTask, overview } from './api';
 import s from './style.module.css';
 import { decisionTitle, eventLabel, statusLabels } from './taskLabels';
 
@@ -45,6 +45,47 @@ function Home({ data }: { data: Overview }) {
 	const decisions = pathname === '/decisions';
 	const acceptance = pathname === '/acceptance';
 	const home = !decisions && !acceptance;
+	const [modal, modalHolder] = Modal.useModal();
+	const [notice, noticeHolder] = message.useMessage();
+	function confirmDelete(task: Summary) {
+		modal.confirm({
+			title: '删除 ' + task.jiraKey + ' 的本地记录？',
+			content: (
+				<>
+					<p>
+						<strong>{task.title}</strong>
+					</p>
+					<p>
+						项目 {task.project} · 工作区 {task.workspace}
+					</p>
+					<p>
+						将永久删除本次任务的需求快照、计划、进度、日志和验收报告，无法恢复。代码、Git
+						分支、记忆库及其他项目的同名任务会保留。
+					</p>
+				</>
+			),
+			okText: '删除记录',
+			cancelText: '取消',
+			okButtonProps: { danger: true },
+			focusable: { autoFocusButton: 'cancel' },
+			async onOk() {
+				try {
+					await deleteTask(task);
+					client.removeQueries({ queryKey: [task.workspace, task.jiraKey] });
+					client.removeQueries({
+						queryKey: ['report'],
+						predicate: ({ queryKey }) => queryKey[2] === task.jiraKey && queryKey[3] === task.runId,
+					});
+					void client.invalidateQueries({ queryKey: ['lookup', task.jiraKey] });
+					void notice.success('已删除 ' + task.project + ' · ' + task.jiraKey + ' 的本地记录');
+				} catch (error) {
+					void notice.error(error instanceof Error ? error.message : '删除未完成，请刷新列表。');
+				} finally {
+					await client.invalidateQueries({ queryKey: ['overview'] });
+				}
+			},
+		});
+	}
 	const projects = new Map<string, Set<string>>();
 	for (const task of data.tasks) {
 		const ids = projects.get(task.project) ?? new Set<string>();
@@ -65,6 +106,8 @@ function Home({ data }: { data: Overview }) {
 	);
 	return (
 		<>
+			{modalHolder}
+			{noticeHolder}
 			<h1>{home ? '工作台概览' : decisions ? '人工决策' : '验收与交付'}</h1>
 			{home && (
 				<div className={s.metrics}>
@@ -196,16 +239,31 @@ function Home({ data }: { data: Overview }) {
 						{
 							title: '操作',
 							render: (_, t) => (
-								<Link to={destination(t, pathname, data.workspace)}>
-									{acceptance
-										? '查看验收'
-										: t.pendingDecision
-											? '查看决策'
-											: t.blocker
-												? '查看阻塞'
-												: '查看详情'}{' '}
-									→
-								</Link>
+								<Space size={8} style={{ whiteSpace: 'nowrap' }}>
+									<Link to={destination(t, pathname, data.workspace)}>
+										{acceptance
+											? '查看验收'
+											: t.pendingDecision
+												? '查看决策'
+												: t.blocker
+													? '查看阻塞'
+													: '查看详情'}{' '}
+										→
+									</Link>
+									{home && (
+										<Button
+											size="small"
+											type="text"
+											danger
+											disabled={!t.canDelete}
+											title={!t.canDelete ? '有执行中的 Agent，暂不可删除' : '删除本地任务记录'}
+											aria-label={'删除 ' + projectName(t) + ' ' + t.jiraKey + ' 的本地记录'}
+											onClick={() => confirmDelete(t)}
+										>
+											删除
+										</Button>
+									)}
+								</Space>
 							),
 						},
 					]}
@@ -313,7 +371,7 @@ export function App() {
 								全部本地项目 · {data?.name} /{' '}
 								{[data?.approvalsEnabled && '决策确认', data?.feedbackEnabled && '验收反馈']
 									.filter(Boolean)
-									.join(' · ') || '只读工作区'}
+									.join(' · ') || '本地任务管理'}
 							</span>
 							<span>
 								{q.dataUpdatedAt

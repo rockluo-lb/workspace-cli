@@ -1,6 +1,12 @@
 import { QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { detailSchema, overviewSchema, type DecisionAction, type Task } from '../../src/contracts/dashboard';
+import {
+	detailSchema,
+	overviewSchema,
+	type DecisionAction,
+	type Summary,
+	type Task,
+} from '../../src/contracts/dashboard';
 import { learningSchema } from '../../src/contracts/learning';
 import { palaceSchema } from '../../src/contracts/palace';
 import { preferencesSchema } from '../../src/contracts/preferences';
@@ -48,6 +54,19 @@ export function artifactUrl(key: string, id: string, workspace?: string | null) 
 }
 export async function report(key: string, id: string, workspace?: string | null) {
 	return (await request(taskRoute(key, workspace, id))).text();
+}
+
+export async function deleteTask({ jiraKey, workspace, runId, revision }: Summary) {
+	const { csrf } = await (await request('/csrf')).json();
+	const response = await fetch(api + taskRoute(jiraKey), {
+		method: 'DELETE',
+		headers: { 'Content-Type': 'application/json', 'X-Vibe-CSRF': csrf },
+		body: JSON.stringify({ workspace, runId, revision }),
+	});
+	if (!response.ok) {
+		const body = await response.json().catch(() => null);
+		throw Error(body?.error ?? '删除未完成，请刷新后核对任务状态。');
+	}
 }
 
 export function submitDecision(task: Task, action: DecisionAction, reason: string) {

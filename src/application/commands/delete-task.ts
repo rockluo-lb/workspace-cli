@@ -21,7 +21,7 @@ export async function deleteTask(key: string, input: DeleteTaskInput) {
 		const { task } = await queries.fresh(key).catch(() => {
 			throw stale();
 		});
-		if (task.role) throw new TaskDeleteConflict('当前有执行中的 Agent，请等待派发结束后再删除。');
+		if (!task.canDelete) throw new TaskDeleteConflict('当前有执行中的 Agent，请等待派发结束后再删除。');
 		if (task.runId !== input.runId || task.revision !== input.revision) throw stale();
 		// Only remove the current task. Prior runs, shared memory and the project stay outside this directory.
 		const dir = path.join(state, 'tasks', key);

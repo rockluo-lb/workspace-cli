@@ -28,7 +28,7 @@ This panel is for human engineers only. The host and workers use workflow CLI co
 
 From any directory, use `vibe dashboard PROJ-123` to open the task in its recorded project. With or without a key, the overview, decisions, acceptance and activity lists include all local projects. Search by partial key, title or project. Each row links to its own workspace, even for duplicate keys.
 
-Discovery uses current task records under the same local state root. The project must still exist and match the recorded workspace ID. When multiple projects have the same key, the current project takes priority. Otherwise select one of the printed IDs with `vibe dashboard PROJ-123 --workspace <id>`. To enable approvals, launch the selected project with `--allow-approvals` in an interactive terminal. Cross-project links never enable task writes or switch the memory library.
+Discovery uses current task records under the same local state root. The project must still exist and match the recorded workspace ID. When multiple projects have the same key, the current project takes priority. Otherwise select one of the printed IDs with `vibe dashboard PROJ-123 --workspace <id>`. To enable approvals, launch the selected project with `--allow-approvals` in an interactive terminal. Cross-project detail links never enable approvals or feedback or switch the memory library.
 
 ```bash
 vibe dashboard
@@ -38,7 +38,11 @@ vibe dashboard --port 8788 --no-open
 
 The dashboard listens on `127.0.0.1:8787` by default. It prints a private, single-use link and opens the browser unless you pass `--no-open`. The browser exchanges the link fragment for a one-hour session. To renew it, restart the dashboard. Ctrl+C stops the server and its file watcher. Task commands work independently.
 
-The dashboard reads workspaces under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes in the selected workspace trigger immediate refreshes. Other projects update on manual or periodic refresh. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. Task data is read-only by default. The authenticated local session can manage Vibe user skills.
+The dashboard reads workspaces under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes in the selected workspace trigger immediate refreshes. Other projects update on manual or periodic refresh. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. Approvals and feedback are disabled by default. The authenticated local session can manage Vibe user skills.
+
+### Delete a local task record
+
+In **工作台概览 → 全部任务**, select **删除** and check the project, workspace ID and ticket before choosing **删除记录**. This permanently removes the current local task directory, including its plan, logs, dispatch history and evidence. Code, Git branches, Jira, archived runs, shared memory and other projects stay intact. Deletion is unavailable during an active dispatch. If the record changes while the dialog is open, refresh and review it again.
 
 ### Memory Palace (M1)
 
