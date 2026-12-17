@@ -27,6 +27,10 @@ export const decisionInput = z.strictObject({
 		.max(500)
 		.regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u),
 });
+export const deleteTaskInput = decisionInput.pick({ runId: true, revision: true }).extend({
+	workspace: str.regex(/^[a-f0-9]{12}$/),
+});
+export type DeleteTaskInput = z.infer<typeof deleteTaskInput>;
 export const feedbackInput = decisionInput.omit({ digest: true }).extend({
 	runId: str.min(1),
 	acceptanceId: str.min(1).max(128),

@@ -10,10 +10,18 @@ import {
 	type Confirmation,
 	type DashboardRequest,
 } from '../application/commands/decision.js';
+import { deleteTask, TaskDeleteConflict } from '../application/commands/delete-task.js';
 import { dashboardQueries } from '../application/queries/dashboard.js';
 import { redact } from '../application/queries/files.js';
 import { dashboardRoot, taskWorkspaces } from '../application/queries/task-workspaces.js';
-import { decisionAction, decisionInput, feedbackInput, fixInput, keySchema } from '../contracts/dashboard.js';
+import {
+	decisionAction,
+	decisionInput,
+	deleteTaskInput,
+	feedbackInput,
+	fixInput,
+	keySchema,
+} from '../contracts/dashboard.js';
 import { recallRequest, recallResult } from '../contracts/recall.js';
 import { linkParams, skillChange, skillName } from '../contracts/user-skills.js';
 import { learning } from '../core/memory/backend.js';
@@ -87,6 +95,21 @@ export async function startDashboard(
 	});
 	const csrf = secret();
 	app.get(api + '/csrf', async () => ({ csrf }));
+	app.delete<{ Params: { key: string } }>(api + '/tasks/:key', async (req, reply) => {
+		if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
+			return reply.code(403).send();
+		const input = deleteTaskInput.safeParse(req.body);
+		if (!input.success || !keySchema.safeParse(req.params.key).success || Object.keys(req.query as object).length)
+			return reply.code(400).send({ error: '任务参数不完整，请刷新后重试。' });
+		try {
+			await deleteTask(req.params.key, input.data);
+			return reply.code(204).send();
+		} catch (error) {
+			if (error instanceof TaskDeleteConflict) return reply.code(409).send({ error: error.message });
+			if (error instanceof WorkspaceBusy) return reply.code(409).send({ error: '任务正在更新，请稍后重试。' });
+			return reply.code(503).send({ error: '删除未完成，请检查本地任务目录权限并刷新列表。' });
+		}
+	});
 	if (confirm) {
 		const submit = dashboardCommands(root, queries, confirm);
 		function register(route: string, parse: (body: unknown) => DashboardRequest) {
