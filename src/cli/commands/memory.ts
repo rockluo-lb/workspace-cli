@@ -82,10 +82,7 @@ export function registerMemoryCommand(program: Command): void {
 		.description('Confirm one preference decision')
 		.requiredOption('--revision <digest>')
 		.requiredOption('--choice <choice>', choices.options.join(', '))
-		.option('--signature <base64>', 'Dedicated Strict host authorization')
-		.action(({ revision, choice, signature }) =>
-			output(resolveProposal(process.cwd(), revision, choice, signature))
-		);
+		.action(({ revision, choice }) => output(resolveProposal(process.cwd(), revision, choice)));
 	memory
 		.command('undo')
 		.description('Restore the previous preference version or archive the first')

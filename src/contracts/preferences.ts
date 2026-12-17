@@ -34,7 +34,6 @@ export const preferencesSchema = z.object({
 			revision: z.string(),
 			deferred: z.boolean(),
 			task: z.string().optional(),
-			strict: z.boolean(),
 			conflict: z.boolean(),
 			options: z.array(choices),
 		})

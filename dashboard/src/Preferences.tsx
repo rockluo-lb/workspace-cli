@@ -31,7 +31,6 @@ function Decision({ item }: { item: Pending }) {
 				<Tag>{roles[item.role]}</Tag>
 				{item.conflict && <Tag color="orange">值冲突</Tag>}
 				{item.deferred && <Tag>已暂缓</Tag>}
-				{item.strict && <Tag>Strict</Tag>}
 			</div>
 			{!!item.previous.length && (
 				<Disclosure title={`对比已有偏好 · ${item.previous.length} 条`}>
@@ -62,19 +61,11 @@ function Decision({ item }: { item: Pending }) {
 				/>
 				{choice && <span>{hints[choice]}</span>}
 			</div>
-			{choice &&
-				(item.strict && choice !== 'defer' ? (
-					<p>
-						需由已登记的宿主签名。签名内容{' '}
-						<Typography.Text code copyable>
-							{'vibe-memory-v1:' + item.revision + ':' + choice}
-						</Typography.Text>
-					</p>
-				) : (
-					<Typography.Text code copyable>
-						{'vibe memory resolve --choice ' + choice + ' --revision ' + item.revision}
-					</Typography.Text>
-				))}
+			{choice && (
+				<Typography.Text code copyable>
+					{'vibe memory resolve --choice ' + choice + ' --revision ' + item.revision}
+				</Typography.Text>
+			)}
 		</div>
 	);
 }

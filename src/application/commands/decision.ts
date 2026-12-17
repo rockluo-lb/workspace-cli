@@ -57,7 +57,6 @@ export function dashboardCommands(
 				const plan = await taskStore.loadPlan(key);
 				if (!p || !plan || task.runId !== input.runId || p.jiraKey !== key || plan.jiraKey !== key)
 					throw stale();
-				if (p.portable?.strict) throw new DecisionError(403, 'Strict 任务仅允许可信宿主签名。');
 				const previous = [
 					...(p.human?.approvals ?? []).map((a) => a.request),
 					...(p.human?.changes ?? []).map((c) => c.request),
@@ -129,7 +128,6 @@ export function dashboardCommands(
 							reason: input.reason,
 							approvedBy: actor,
 						},
-						undefined,
 						request
 					);
 				} else {

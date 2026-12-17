@@ -1,4 +1,3 @@
-import { verify } from 'node:crypto';
 import { z } from 'zod';
 import { hash, planVersion } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
@@ -46,17 +45,7 @@ export interface DecisionState {
 	blocked?: string[];
 	resolved?: string[];
 	escalation?: string[];
-	approvals?: Array<{ value: Approval; at: string; signature?: string; request?: DecisionRequest }>;
-}
-
-function authenticate(progress: ProgressState, value: Approval, signature?: string) {
-	const strict = progress.portable?.strict;
-	if (
-		strict &&
-		(!signature ||
-			!verify(null, Buffer.from(JSON.stringify(value)), strict.hostPublicKey, Buffer.from(signature, 'base64')))
-	)
-		throw new AppError('PLAN_NOT_APPROVED', 'A valid host signature for this human decision is required');
+	approvals?: Array<{ value: Approval; at: string; request?: DecisionRequest }>;
 }
 
 // In-scope repairs and check commands still invalidate technical receipts.
@@ -130,7 +119,7 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 			.reverse()
 			.find((a) => a.value.stage === stage);
 		if (existing?.value.digest === digest && existing.value.jiraKey === key) {
-			authenticate(progress, receipt.parse(existing.value), existing.signature);
+			receipt.parse(existing.value);
 			continue;
 		}
 		return { stage, reasons, digest, nextAction: `vibe decision ${key}` };
@@ -146,23 +135,16 @@ export function requireDecisions(progress: ProgressState, plan: ExecutionPlan | 
 		);
 }
 
-export async function recordDecision(
-	store: TaskStore,
-	key: string,
-	input: unknown,
-	signature?: string,
-	request?: DecisionRequest
-) {
+export async function recordDecision(store: TaskStore, key: string, input: unknown, request?: DecisionRequest) {
 	const value = receipt.parse(input);
 	const progress = await store.loadProgress(key);
 	if (!progress) throw new Error('Task not found');
 	const pending = pendingDecision(progress, await store.loadPlan(key));
 	if (!pending?.digest || value.jiraKey !== key || value.stage !== pending.stage || value.digest !== pending.digest)
 		throw new Error('Missing or stale human decision request');
-	authenticate(progress, value, signature);
 	const approvals = [
 		...(progress.human?.approvals ?? []),
-		{ value, at: new Date().toISOString(), signature, ...(request && { request }) },
+		{ value, at: new Date().toISOString(), ...(request && { request }) },
 	];
 	await store.saveProgress(key, { ...progress, human: { ...progress.human, approvals } });
 }

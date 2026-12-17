@@ -1,4 +1,4 @@
-import { randomUUID, verify } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { choices, preferencesSchema, proposal, type Preferences } from '../../contracts/preferences.js';
 import { resolveWorkspaceStateDir } from '../shared/state-paths.js';
@@ -42,7 +42,6 @@ const rowSchema = proposal.omit({ source: true }).extend({
 	time: z.string(),
 	sources: z.array(z.string()),
 	archived: z.boolean(),
-	host: z.string().optional(),
 	run: z.string().optional(),
 });
 type Row = z.infer<typeof rowSchema>;
@@ -111,7 +110,6 @@ function snapshot(ctx: Context, proposals = entries(ctx.project, 'proposal')): P
 			revision,
 			deferred: !!receipts.length,
 			conflict: previous.some((p) => normalized(p.value) !== normalized(row.value)),
-			strict: !!row.host,
 		});
 	}
 	return preferencesSchema.parse({
@@ -149,7 +147,7 @@ export function withRecallSources<T>(
 	);
 }
 function append(db: Db, actor: string, kind: 'proposal' | 'preference', row: Row) {
-	const { id, topic, role, value, version, time, archived, task, host, run } = row;
+	const { id, topic, role, value, version, time, archived, task, run } = row;
 	const status = kind === 'proposal' ? 'pending' : archived ? 'archived' : 'approved';
 	if (version === 1) db.prepare('INSERT INTO memory VALUES(?,?,?,?,?,?)').run(id, kind, topic, version, status, time);
 	else if (
@@ -163,7 +161,7 @@ function append(db: Db, actor: string, kind: 'proposal' | 'preference', row: Row
 		id,
 		version,
 		value,
-		JSON.stringify({ archived, task, host, run }),
+		JSON.stringify({ archived, task, run }),
 		role,
 		content,
 		time
@@ -179,13 +177,8 @@ function evidence(db: Db, id: string, version: number, source: string, key: stri
 async function taskContext(root: string, task?: string) {
 	if (!task) return {};
 	const progress = await new FileTaskStore(resolveWorkspaceStateDir(root)).loadProgress(task);
-	if (
-		!progress ||
-		progress.jiraKey !== task ||
-		(progress.portable?.strict && !progress.portable.strict.hostPublicKey)
-	)
-		throw Error('Unknown task in this directory.');
-	return { task, run: progress.runId ?? progress.portable?.runId, host: progress.portable?.strict?.hostPublicKey };
+	if (!progress || progress.jiraKey !== task) throw Error('Unknown task in this directory.');
+	return { task, run: progress.runId ?? progress.portable?.runId };
 }
 export async function propose(root: string, raw: unknown) {
 	const parsed = proposal.safeParse(raw);
@@ -211,13 +204,13 @@ export async function propose(root: string, raw: unknown) {
 				const match = (row: Pick<Input, 'topic' | 'role' | 'value'>) =>
 					row.topic === topic && row.role === role && normalized(row.value) === normalized(value);
 				const previous = entries(db, 'proposal').filter(
-					(p) => match(p) && p.task === task && p.run === context.run && p.host === context.host
+					(p) => match(p) && p.task === task && p.run === context.run
 				);
 				if (previous.some((p) => view.decisions.some((d) => d.id === p.id && d.choice === 'keep')))
 					return drop('rejected');
 				const same = previous.find((p) => view.pending.some((item) => item.id === p.id));
 				const active = view.history.find((p) => p.scope === 'project' && p.current && !p.archived && match(p));
-				const target = same ?? (context.host ? undefined : active);
+				const target = same ?? active;
 				if (target) {
 					evidence(db, target.id, target.version, source, event);
 					audit(db, ctx.actor, 'MERGE', target.id, null, event);
@@ -244,12 +237,7 @@ export async function propose(root: string, raw: unknown) {
 	);
 }
 
-export async function resolveProposal(
-	root: string,
-	revision: string,
-	choice: z.infer<typeof choices>,
-	signature?: string
-) {
+export async function resolveProposal(root: string, revision: string, choice: z.infer<typeof choices>) {
 	if (!choices.safeParse(choice).success) throw stale();
 	return locked(root, async () => {
 		const candidate = await libraries(root, (ctx) => {
@@ -258,12 +246,7 @@ export async function resolveProposal(
 			return entries(ctx.project, 'proposal').find((p) => p.id === pending.id)!;
 		});
 		const current = await taskContext(root, candidate.task);
-		if (current.run !== candidate.run || current.host !== candidate.host) throw stale();
-		if (candidate.host && choice !== 'defer') {
-			const payload = Buffer.from('vibe-memory-v1:' + revision + ':' + choice);
-			if (!signature || !verify(null, payload, candidate.host, Buffer.from(signature, 'base64')))
-				throw Error('Strict memory decisions require a separate registered host signature.');
-		}
+		if (current.run !== candidate.run) throw stale();
 		return libraries(root, (ctx) => {
 			const db = choice === 'user' ? ctx.user : ctx.project;
 			return transaction(db, () => {
