@@ -43,7 +43,12 @@ export async function printTaskFiles(app: QueryContext, key: string) {
 
 const guidance = {
 	context: ['CONTINUE', '核对验收条件并制定计划。仅要求初始化时，报告初始化结果后结束。'],
-	decision: ['ASK_USER', '宿主核对本次决策，说明选项、影响和建议，实际提问并等待回复。'],
+	decision: [
+		'ASK_USER',
+		'宿主先读取当前决策，再通过提问工具说明范围、风险和建议，等待用户明确答复。由宿主执行命令。',
+	],
+	target: ['ASK_USER', '请确认唯一可写项目和只读参考项目。仅在用户明确确认后由宿主使用 --confirm-target。'],
+	revise: ['CONTINUE', '用户已要求调整，按修改意见修订计划并重新提交，不得批准旧方案。'],
 	clarify: ['ASK_USER', '列出尚未解决的具体问题及建议，向用户提问。收到答复后更新规格和计划，重新评审。'],
 	advance: ['CONTINUE', '本轮直接执行已授权的下一步。进度更新不结束本轮，不要等待用户说继续。'],
 	wait: ['WAIT_WORKER', '宿主等待当前执行者返回并接收结果。不要重复派发或让用户催办。'],
@@ -57,9 +62,15 @@ export function guideLead(stage: keyof typeof guidance, action?: string) {
 	process.stdout.write(`Lead · ${state} · ${instruction}${action ? ' ' + action : ''}\n`);
 }
 
+export function guideDecision(decision: NonNullable<ResumeResult['decision']>) {
+	if (decision.action === 'revise') return guideLead('revise', decision.nextAction);
+	if (decision.action === 'clarify') return guideLead('clarify', decision.reasons.join(' / '));
+	guideLead('decision', decision.nextAction);
+}
+
 export function guideResume(result: ResumeResult) {
 	if (result.status === 'aborted') return guideLead('stopped');
-	if (result.decision) return guideLead('decision', result.decision.nextAction);
+	if (result.decision) return guideDecision(result.decision);
 	if (result.actionKind === 'wait') return guideLead('wait');
 	if (result.actionKind === 'recover' || (result.status === 'failed' && !result.actionKind))
 		return guideLead('recover');

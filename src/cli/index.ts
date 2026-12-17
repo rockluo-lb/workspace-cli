@@ -33,7 +33,7 @@ import { registerSkillCommand } from './commands/skill.js';
 import { registerStartCommand } from './commands/start.js';
 import { registerVerifyCommand } from './commands/verify.js';
 import { renderErrorScreen } from './render.js';
-import { createAppLoader } from './runtime.js';
+import { createAppLoader, guideLead } from './runtime.js';
 import { requireTaskEntry } from './task-entry.js';
 
 async function main(): Promise<void> {
@@ -133,5 +133,8 @@ main().catch((error) => {
 	if (error instanceof AppError && error.cause instanceof Error) {
 		process.stderr.write('\n');
 	}
+	if (appError.code === 'TARGET_NOT_CONFIRMED') guideLead('target');
+	if (appError.code === 'PLAN_INVALID' && appError.message.startsWith('Resolve blocking questions'))
+		guideLead('clarify');
 	process.exit(appError.exitCode);
 });

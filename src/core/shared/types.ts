@@ -773,7 +773,7 @@ export interface PRResult {
 export interface ResumeResult {
 	actionKind?:
 		'commit' | 'wait' | 'plan-review' | 'recover' | 'review' | 'coding' | 'branch-review' | 'verify' | 'pr';
-	decision?: { stage: string; reasons: string[]; nextAction: string };
+	decision?: { action?: 'clarify' | 'revise'; stage: string; reasons: string[]; nextAction: string };
 	jiraKey: string;
 	status: TaskStatus;
 	nextAction: string;

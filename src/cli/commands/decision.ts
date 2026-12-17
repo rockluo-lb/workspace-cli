@@ -3,7 +3,8 @@ import fs from 'fs-extra';
 import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { pendingDecision, recordDecision } from '../../core/approval/decision.js';
-import { guideLead, guideResume, printTaskFiles, printValue, type QueryContext } from '../runtime.js';
+import { AppError } from '../../core/shared/errors.js';
+import { guideDecision, guideLead, guideResume, printTaskFiles, printValue, type QueryContext } from '../runtime.js';
 import { requireTaskEntry } from '../task-entry.js';
 
 export function registerDecisionCommand(
@@ -47,7 +48,8 @@ export function registerDecisionCommand(
 				if (!pending?.digest) {
 					if (writing) throw new Error('No approvable request');
 					printValue('Decision', pending ?? { message: 'No outstanding decision' });
-					return guideLead(pending ? 'decision' : 'advance');
+					if (pending) return guideDecision(pending);
+					return guideLead('advance', `vibe resume ${key}`);
 				}
 				const request = {
 					kind: 'vibe-human-approval-v1',
@@ -56,7 +58,13 @@ export function registerDecisionCommand(
 					digest: pending.digest,
 				};
 				if (!writing) {
+					const subject = pending.stage === 'requirement' ? '需求范围' : '架构方案';
+					const question = {
+						title: `${key} · 是否同意本次${subject}？`,
+						options: [`同意本次${subject}`, '需要调整', '暂停本次任务'],
+					};
 					printValue('Human decision', {
+						question,
 						request,
 						reasons: pending.reasons,
 						plan,
@@ -68,7 +76,12 @@ export function registerDecisionCommand(
 						process.stdout.write(
 							`宿主收到明确同意后执行，--reply 后传入用户原话 · vibe decision ${key} --approve ${pending.digest} --reply\n`
 						);
-					return guideLead('decision');
+					process.stdout.write(
+						'Lead · ASK_USER · 请用宿主提问工具补充本次范围、影响和建议并实际发问。没有提问工具时在对话中直接提问。等待回复，不要让用户运行命令。\n' +
+							JSON.stringify(question) +
+							'\n'
+					);
+					return;
 				}
 				await orchestrator.portable.ensureIdle(key);
 				if (progress.portable?.strict) {
@@ -83,6 +96,19 @@ export function registerDecisionCommand(
 				} else if (chat) {
 					if (opts.approve !== pending.digest)
 						throw new Error('Decision changed. Inspect the current decision and ask the user again.');
+					// The host interprets free text. Never accept the non-approval choices or a bare request to continue.
+					const reply = opts.reply!.trim().replace(/[。.!！\s]+$/u, '');
+					if (
+						!reply ||
+						/^(继续|继续执行|继续推进|下一步|continue|proceed|next|需要调整|调整范围|暂停本次任务|暂停|拒绝|不同意|不批准|no|stop|cancel)$/iu.test(
+							reply
+						) ||
+						reply === (pending.stage === 'requirement' ? '同意本次架构方案' : '同意本次需求范围')
+					)
+						throw new AppError(
+							'PLAN_NOT_APPROVED',
+							'未收到针对当前事项的明确同意。按用户意见调整或暂停，答复不明时在对话中澄清。'
+						);
 					await recordDecision(taskStore, key, {
 						...request,
 						approvedBy: 'host-chat:' + userInfo().username,
@@ -104,7 +130,8 @@ export function registerDecisionCommand(
 						terminal.close();
 					}
 				}
-				const result = await orchestrator.resumeTask(key);
+				const result = await orchestrator.resumeTask(key).catch(() => undefined);
+				if (!result) return guideLead('recover', `已记录决定，不要重复提交。宿主执行 vibe resume ${key}。`);
 				printValue('Resume', result);
 				guideResume(result);
 			}

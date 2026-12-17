@@ -75,6 +75,7 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 	const state = progress.human;
 	if (state?.blocked?.length)
 		return {
+			action: 'clarify' as const,
 			stage: 'requirement' as const,
 			reasons: state.blocked,
 			nextAction: `Resolve blockers in the spec and run vibe plan ${key} --from <plan.json>`,
@@ -82,6 +83,7 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 	const change = state?.changes?.at(-1);
 	if (change && !change.revisedAt)
 		return {
+			action: 'revise' as const,
 			stage: change.stage,
 			reasons: [change.reason],
 			nextAction: 'Revise the plan and run vibe plan ' + key + ' --from <plan.json>',
