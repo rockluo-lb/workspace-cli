@@ -234,3 +234,43 @@
 		font-size: 22px;
 	}
 }
+
+.disclosure {
+	margin: 6px 0;
+	min-width: 0;
+}
+.disclosure > summary {
+	cursor: pointer;
+	color: #3856be;
+	padding: 6px 0;
+	width: fit-content;
+	max-width: 100%;
+}
+.disclosure > summary:hover {
+	text-decoration: underline;
+}
+.disclosure > div {
+	border-left: 2px solid #dbe2f5;
+	padding: 4px 14px;
+	margin: 4px 0 12px;
+	color: #36435c;
+	overflow-wrap: anywhere;
+}
+.disclosure > div > :first-child {
+	margin-top: 0;
+}
+.disclosure > div > :last-child {
+	margin-bottom: 0;
+}
+.disclosure ul {
+	padding-left: 18px;
+}
+.milestones {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 20px;
+}
+.milestones > a {
+	font-weight: 500;
+}

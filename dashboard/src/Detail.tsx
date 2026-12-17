@@ -5,8 +5,10 @@ import Markdown from 'react-markdown';
 import { Link, useParams, useSearchParams } from 'react-router';
 import type { DecisionAction, Overview, Task } from '../../src/contracts/dashboard';
 import { artifactUrl, client, detail, report, submitDecision } from './api';
+import { Disclosure } from './Disclosure';
 import { Feedback } from './Feedback';
 import s from './style.module.css';
+import { decisionTitle, eventLabel, label, statusLabels } from './taskLabels';
 import { WorkspaceMatches } from './WorkspaceMatches';
 
 function SafeText({ text }: { text: string }) {
@@ -28,6 +30,15 @@ function Lines({ title, items }: { title: string; items: string[] }) {
 		</>
 	) : null;
 }
+function PlanSummary({ text }: { text: string }) {
+	if (!text) return null;
+	if (text.length <= 120 && !text.includes('\n')) return <p>{text}</p>;
+	return (
+		<Disclosure title="查看计划摘要">
+			<SafeText text={text} />
+		</Disclosure>
+	);
+}
 function Preview({ task }: { task: Task }) {
 	const [params] = useSearchParams();
 	const workspace = params.get('workspace');
@@ -43,7 +54,6 @@ function Preview({ task }: { task: Task }) {
 	});
 	return (
 		<>
-			<h3>留存文件</h3>
 			<p>仅供查阅，历史报告不代表当前验收结果。缺失或超出限制的文件无法预览。</p>
 			{task.artifacts.length
 				? task.artifacts.map((a) => (
@@ -81,89 +91,131 @@ function Preview({ task }: { task: Task }) {
 	);
 }
 function Acceptance({ task, notify }: { task: Task; notify: (text: string, ok: boolean) => void }) {
+	const awaiting = task.matrix.filter((item) => !item.verification).length;
+	const rows = task.matrix.map((item) => (
+		<article key={item.id}>
+			<b>
+				{item.id} · {item.text}
+			</b>
+			<div className={s.milestones}>
+				{(['review', 'verification'] as const).map((stage) => {
+					const status = item[stage]?.status;
+					return (
+						<span key={stage}>
+							{stage === 'review' ? '分支评审' : '最终验证'}{' '}
+							<Tag
+								color={
+									!status
+										? 'default'
+										: ['passed', 'covered'].includes(status)
+											? 'green'
+											: status === 'failed'
+												? 'red'
+												: 'orange'
+								}
+							>
+								{status ? label(status) : '暂无回执'}
+							</Tag>
+						</span>
+					);
+				})}
+			</div>
+			<Disclosure
+				title={
+					'查看验收详情' +
+					(item.feedback.length ? ' · ' + item.feedback.length + ' 条反馈' : item.canFeedback ? '与反馈' : '')
+				}
+			>
+				<p>
+					实现步骤 {item.stepIds.join('、') || '未关联'} {item.verificationMethods?.join(' / ')}
+				</p>
+				{(['review', 'verification'] as const).map((stage) => {
+					const value = item[stage];
+					return (
+						<div key={stage}>
+							<h3>{stage === 'review' ? '分支评审' : '最终验证'}</h3>
+							{value ? value.reason : '暂无有效回执'}
+							<ul>
+								{value?.evidence?.map((e, i) => (
+									<li key={i}>
+										{e.kind && <Tag>{e.kind}</Tag>}
+										{e.observation} · {e.reference}
+									</li>
+								))}
+							</ul>
+						</div>
+					);
+				})}
+				<Feedback key={task.revision} task={task} item={item} notify={notify} />
+			</Disclosure>
+		</article>
+	));
 	return (
 		<>
 			{!task.acceptance ? (
 				<p>未启用逐项验收</p>
 			) : (
-				<h2>
-					通过 {task.acceptance.passed} / {task.acceptance.total}
-				</h2>
+				<div className={s.milestones}>
+					<b>验收结果</b>
+					{task.acceptance.passed > 0 && <Tag color="green">通过 {task.acceptance.passed}</Tag>}
+					{task.acceptance.failed > 0 && <Tag color="red">失败 {task.acceptance.failed}</Tag>}
+					{task.acceptance.blocked > 0 && <Tag color="orange">受阻 {task.acceptance.blocked}</Tag>}
+					{task.acceptance.notCovered > 0 && <Tag>未覆盖 {task.acceptance.notCovered}</Tag>}
+					{awaiting > 0 && <Tag>待验证 {awaiting}</Tag>}
+				</div>
 			)}
-			{task.matrix.map((item) => (
-				<article key={item.id}>
-					<b>
-						{item.id} · {item.text}
-					</b>
-					<p>
-						实现步骤 {item.stepIds.join('、') || '未关联'} {item.verificationMethods?.join(' / ')}
-					</p>
-					{(['review', 'verification'] as const).map((stage) => {
-						const value = item[stage];
-						return (
-							<div key={stage}>
-								{stage === 'review' ? '分支评审' : '最终验证'}
-								<Tag
-									color={
-										!value
-											? 'default'
-											: ['passed', 'covered'].includes(value.status)
-												? 'green'
-												: 'orange'
-									}
-								>
-									{value?.status ?? '暂无有效回执'}
-								</Tag>
-								{value?.reason}
-								<ul>
-									{value?.evidence?.map((e, i) => (
-										<li key={i}>
-											{e.kind && <Tag>{e.kind}</Tag>}
-											{e.observation} · {e.reference}
-										</li>
-									))}
-								</ul>
-							</div>
-						);
-					})}
-					<Feedback key={task.revision} task={task} item={item} notify={notify} />
-				</article>
-			))}
-			<Preview task={task} />
-			<Lines title="人工 Code Review 建议（可跳过）" items={task.guidance} />
+			{rows.length > 5 ? <Disclosure title={`查看全部验收项 · ${rows.length}`}>{rows}</Disclosure> : rows}
+			<Disclosure title={`留存文件 · ${task.artifacts.length}`}>
+				<Preview task={task} />
+			</Disclosure>
+			{!!task.guidance.length && (
+				<Disclosure title="人工 Code Review 建议（可选）">
+					<Lines title="评审建议" items={task.guidance} />
+				</Disclosure>
+			)}
 		</>
 	);
 }
 function Activity({ task }: { task: Task }) {
+	const attempts = task.attempts.map((a) => (
+		<article key={a.id}>
+			<b>{label(a.role)}</b>{' '}
+			<Tag>{a.verdict ? '收到结果 · ' + label(a.verdict) : a.stoppedAt ? '已停止' : '已派发'}</Tag>
+			{a.current === false && <Tag>历史回执</Tag>}
+			<Disclosure title={a.notes.length ? `查看详情 · ${a.notes.length} 条建议` : '查看派发详情'}>
+				<small>派发 ID · {a.id}</small>
+				<Lines title="问题和建议" items={a.notes} />
+			</Disclosure>
+		</article>
+	));
+	const events = task.timeline.map((e) => ({
+		content: (
+			<>
+				{eventLabel(e.label)}
+				<br />
+				<time>{new Date(e.at).toLocaleString()}</time>
+			</>
+		),
+	}));
 	return (
 		<div className={s.grid}>
 			<div>
 				<h2>派发与评审记录</h2>
 				<Lines title="最近评分" items={task.scores} />
-				{!task.attempts.length && <p>暂无派发记录</p>}
-				{task.attempts.map((a) => (
-					<article key={a.id}>
-						<b>{a.role}</b>
-						<Tag>{a.verdict ? '收到结果 · ' + a.verdict : a.stoppedAt ? '已停止' : '已派发'}</Tag>
-						{a.current === false && <Tag>历史回执</Tag>}
-						<p>{a.id}</p>
-						<Lines title="问题和建议" items={a.notes} />
-					</article>
-				))}
+				{!attempts.length && <p>暂无派发记录</p>}
+				{attempts.slice(0, 3)}
+				{attempts.length > 3 && (
+					<Disclosure title={`更早的派发 · ${attempts.length - 3}`}>{attempts.slice(3)}</Disclosure>
+				)}
 			</div>
 			<div>
 				<h2>时间线</h2>
-				<Timeline
-					items={task.timeline.map((e) => ({
-						content: (
-							<>
-								{e.label}
-								<br />
-								<time>{new Date(e.at).toLocaleString()}</time>
-							</>
-						),
-					}))}
-				/>
+				<Timeline items={events.slice(0, 5)} />
+				{events.length > 5 && (
+					<Disclosure title={`更早的活动 · ${events.length - 5}`}>
+						<Timeline items={events.slice(5)} />
+					</Disclosure>
+				)}
 			</div>
 		</div>
 	);
@@ -239,17 +291,36 @@ export default function Detail({ data }: { data: Overview }) {
 			</>
 		);
 	const { plan, pendingDecision: d } = task;
+	const reasons = d?.reasons ?? [];
+	const highlights = [...new Set(reasons.filter((reason) => label(reason) !== reason).map(label))];
 	const decision = d ? (
 		<>
-			<h2>{d.stage === 'architecture' ? '架构决策' : '需求决策'}</h2>
-			<Lines title={d.digest ? '触发原因' : '待澄清问题'} items={d.reasons} />
+			<h2>{decisionTitle(d)}</h2>
+			{d.digest && plan && <PlanSummary text={plan.summary} />}
+			{highlights.map((reason) => (
+				<Tag key={reason} color="gold">
+					{reason}
+				</Tag>
+			))}
+			{reasons.length > highlights.length && (
+				<Disclosure title={`${d.digest ? '查看触发原因' : '查看待澄清问题'} · ${reasons.length} 项`}>
+					<Lines title={d.digest ? '触发原因' : '待澄清问题'} items={reasons.map(label)} />
+				</Disclosure>
+			)}
 			{d.digest && plan && (
 				<>
-					<p>{plan.summary}</p>
-					<Lines title="方案取舍" items={plan.choices} />
-					<Lines title="影响范围" items={plan.scope} />
-					<Lines title="风险" items={plan.risks} />
-					<code>{d.digest}</code>
+					{!!plan.risks.length && (
+						<Disclosure title={`风险提示 · ${plan.risks.length} 项`}>
+							<Lines title="风险" items={plan.risks} />
+						</Disclosure>
+					)}
+					<Disclosure title={`查看方案详情 · ${plan.steps.length} 步 · 影响范围 ${plan.scope.length} 项`}>
+						<Lines title="执行计划" items={plan.steps.map((step) => step.title)} />
+						<Lines title="方案取舍" items={plan.choices} />
+						<Lines title="影响范围" items={plan.scope} />
+						<h3>决策摘要校验值</h3>
+						<code>{d.digest}</code>
+					</Disclosure>
 				</>
 			)}
 			<Alert type="info" title={d.instruction} />
@@ -268,31 +339,63 @@ export default function Detail({ data }: { data: Overview }) {
 		<>
 			{holder}
 			<Link to="/">← 返回概览</Link>
-			{workspace && (
-				<Alert
-					type="info"
-					title={`跨项目只读查看 · ${summary?.project ?? ''} ${workspace}`}
-					description={`请在 ${key} 的宿主对话中答复决策，由宿主执行后续操作。严格模式须由可信宿主签名。`}
-				/>
-			)}
 			<h1>
 				{key} {task.title}
 			</h1>
-			<p>
-				<Tag color="blue">{task.displayStatus}</Tag>
-				{task.status} · {task.mode} {task.profile} · {task.branch} {task.role && '已派发 ' + task.role}
-			</p>
-			<p>
-				运行 ID {task.runId ?? '不可用'} · 已提交 {task.steps.committed}/{task.steps.total} 步
-			</p>
-			{task.warnings.map((w) => (
-				<Alert key={w} type="warning" title={w} />
-			))}
-			{task.blocker && <Alert type="error" title={task.blocker} />}
-			<p>
+			<div className={s.milestones}>
+				<Tag color={task.blocker ? 'red' : d ? 'gold' : task.displayStatus === 'Ready' ? 'green' : 'blue'}>
+					{statusLabels[task.displayStatus]}
+				</Tag>
+				{summary && (
+					<span>
+						{summary.project}
+						{workspace && ' · 只读'}
+					</span>
+				)}
+				<span>
+					已提交 {task.steps.committed}/{task.steps.total} 步
+				</span>
+				{task.acceptance && (
+					<span>
+						验收通过 {task.acceptance.passed}/{task.acceptance.total} 项
+					</span>
+				)}
+				{task.role && <span>已派发 · {label(task.role)}</span>}
+				{d && params.get('view') !== 'decision' && (
+					<Link
+						to={{ search: '?' + new URLSearchParams({ ...Object.fromEntries(params), view: 'decision' }) }}
+					>
+						{decisionTitle(d)} →
+					</Link>
+				)}
+			</div>
+			<Disclosure key={`${workspace || data.workspace}/${key}/${task.runId}`} title="运行详情">
+				<p>
+					状态 {task.status} · 模式 {task.mode} {task.profile} · 分支 {task.branch}
+				</p>
+				<p>
+					运行 ID {task.runId ?? '不可用'} · 工作区 {workspace || data.workspace}
+				</p>
 				下一步 <code>{task.nextAction}</code>
-			</p>
-			<section>
+			</Disclosure>
+			{task.blocker && (
+				<Alert
+					type="error"
+					title="任务受阻"
+					description={<Disclosure title="查看阻塞原因">{task.blocker}</Disclosure>}
+				/>
+			)}
+			{!!task.warnings.length && (
+				<Alert
+					type="warning"
+					title={
+						<Disclosure title={`查看 ${task.warnings.length} 条提醒`}>
+							<Lines title="提醒" items={task.warnings} />
+						</Disclosure>
+					}
+				/>
+			)}
+			<section key={`${workspace || data.workspace}/${key}/${task.runId}`}>
 				<Tabs
 					activeKey={params.get('view') ?? 'plan'}
 					onChange={(view) => setParams(workspace ? { view, workspace } : { view })}
@@ -303,43 +406,55 @@ export default function Detail({ data }: { data: Overview }) {
 							children: (
 								<div className={s.grid}>
 									<div>
-										<h2>需求</h2>
-										<SafeText text={task.description || task.title} />
-										<Lines title="验收条件" items={task.criteria} />
-										{plan && (
-											<>
+										<h2>需求与范围</h2>
+										{plan && <PlanSummary text={plan.summary} />}
+										<Disclosure title="查看需求原文">
+											<SafeText text={task.description || task.title} />
+										</Disclosure>
+										{!!task.criteria.length && (
+											<Disclosure title={`验收条件 · ${task.criteria.length} 项`}>
+												<Lines title="验收条件" items={task.criteria} />
+											</Disclosure>
+										)}
+										{plan?.spec && (
+											<Disclosure title="需求规格">
 												<SafeText text={plan.spec} />
+											</Disclosure>
+										)}
+										{!!plan?.risks.length && (
+											<Disclosure title={`风险提示 · ${plan.risks.length} 项`}>
 												<Lines title="风险" items={plan.risks} />
+											</Disclosure>
+										)}
+										{!!plan?.choices.length && (
+											<Disclosure title={`方案取舍 · ${plan.choices.length} 项`}>
 												<Lines title="方案取舍" items={plan.choices} />
-											</>
+											</Disclosure>
 										)}
 									</div>
 									<div>
 										<h2>执行计划</h2>
 										{plan ? (
-											<>
-												<p>{plan.summary}</p>
-												<Steps
-													orientation="vertical"
-													items={plan.steps.map((step) => ({
-														title: step.id + ' · ' + step.title,
-														status:
-															step.status === 'committed'
-																? 'finish'
-																: step.status === 'failed'
-																	? 'error'
-																	: step.id === task.currentStep
-																		? 'process'
-																		: 'wait',
-														content: (
-															<>
-																{step.status} · {step.description}
-																<p>{step.expectedFiles.join('、')}</p>
-															</>
-														),
-													}))}
-												/>
-											</>
+											<Steps
+												orientation="vertical"
+												items={plan.steps.map((step) => ({
+													title: step.id + ' · ' + step.title,
+													status:
+														step.status === 'committed'
+															? 'finish'
+															: step.status === 'failed'
+																? 'error'
+																: step.id === task.currentStep
+																	? 'process'
+																	: 'wait',
+													content: (
+														<Disclosure title={`${label(step.status)} · 查看详情`}>
+															<p>{step.description}</p>
+															<Lines title="涉及文件" items={step.expectedFiles} />
+														</Disclosure>
+													),
+												}))}
+											/>
 										) : (
 											<p>暂无计划</p>
 										)}

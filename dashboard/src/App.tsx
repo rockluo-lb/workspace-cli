@@ -5,6 +5,7 @@ import { Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { statuses, type Overview, type Summary } from '../../src/contracts/dashboard';
 import { client, overview } from './api';
 import s from './style.module.css';
+import { decisionTitle, eventLabel, statusLabels } from './taskLabels';
 
 const Palace = lazy(() => import('./Palace'));
 const Detail = lazy(() => import('./Detail'));
@@ -44,6 +45,15 @@ function Home({ data }: { data: Overview }) {
 	const decisions = pathname === '/decisions';
 	const acceptance = pathname === '/acceptance';
 	const home = !decisions && !acceptance;
+	const projects = new Map<string, Set<string>>();
+	for (const task of data.tasks) {
+		const ids = projects.get(task.project) ?? new Set<string>();
+		ids.add(task.workspace);
+		projects.set(task.project, ids);
+	}
+	function projectName(t: Summary) {
+		return projects.get(t.project)!.size > 1 ? t.project + ' · ' + t.workspace.slice(0, 6) : t.project;
+	}
 	const tasks = data.tasks.filter(
 		(t) =>
 			(!decisions || t.pendingDecision) &&
@@ -111,7 +121,7 @@ function Home({ data }: { data: Overview }) {
 							onChange={setFilter}
 							options={[
 								{ value: 'running', label: '执行中' },
-								...statuses.map((value) => ({ value, label: value })),
+								...statuses.map((value) => ({ value, label: statusLabels[value] })),
 							]}
 						/>
 					)}
@@ -139,28 +149,23 @@ function Home({ data }: { data: Overview }) {
 							render: (_, t) => (
 								<Link className={s.title} to={destination(t, pathname, data.workspace)}>
 									<b>{t.jiraKey}</b>
-									<small title={t.workspace}>
-										{t.project} · {t.workspace.slice(0, 6)}
-									</small>
+									<small title={t.workspace}>{projectName(t)}</small>
 									{t.title}
 								</Link>
 							),
 						},
 						{
 							title: '状态',
-							render: (_, t) => <Tag color={badgeColor(t.displayStatus)}>{t.displayStatus}</Tag>,
+							render: (_, t) => (
+								<Tag color={badgeColor(t.displayStatus)}>{statusLabels[t.displayStatus]}</Tag>
+							),
 						},
 						...(decisions
 							? [
 									{
-										title: '触发原因',
-										render: (_: unknown, t: Summary) => (
-											<>
-												{t.pendingDecision?.reasons.join('，')}
-												<br />
-												{t.pendingDecision?.instruction}
-											</>
-										),
+										title: '待办事项',
+										render: (_: unknown, t: Summary) =>
+											t.pendingDecision && decisionTitle(t.pendingDecision),
 									},
 								]
 							: [
@@ -189,12 +194,17 @@ function Home({ data }: { data: Overview }) {
 									},
 								]),
 						{
-							title: acceptance ? '阻塞原因' : '当前提示',
+							title: '操作',
 							render: (_, t) => (
 								<Link to={destination(t, pathname, data.workspace)}>
-									{t.blocker ??
-										t.pendingDecision?.reasons[0] ??
-										(acceptance ? '查看证据 →' : t.role ? '已派发 ' + t.role : '查看详情 →')}
+									{acceptance
+										? '查看验收'
+										: t.pendingDecision
+											? '查看决策'
+											: t.blocker
+												? '查看阻塞'
+												: '查看详情'}{' '}
+									→
 								</Link>
 							),
 						},
@@ -214,10 +224,8 @@ function Home({ data }: { data: Overview }) {
 								className={s.activity}
 							>
 								<b>{t.jiraKey}</b>
-								<small title={t.workspace}>
-									{t.project} · {t.workspace.slice(0, 6)}
-								</small>
-								<span>{t.latest?.label}</span>
+								<small title={t.workspace}>{projectName(t)}</small>
+								<span>{t.latest && eventLabel(t.latest.label)}</span>
 								<time>{new Date(t.latest!.at).toLocaleString()}</time>
 							</Link>
 						))}
