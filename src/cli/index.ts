@@ -87,11 +87,7 @@ async function main(): Promise<void> {
 		'handoff',
 		'fix',
 		'extend',
-		'tweak',
-		'code-review',
-		'done',
 		'scope',
-		'sync',
 		'dispatch-cancel',
 		'reviewer-replace',
 	]);
