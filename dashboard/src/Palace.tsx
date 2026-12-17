@@ -3,6 +3,7 @@ import { Alert, Button, Spin, Tabs, Tag, Typography } from 'antd';
 import { useSearchParams } from 'react-router';
 import type { PalaceOperation, PalaceView } from '../../src/contracts/palace';
 import { palace } from './api';
+import { Disclosure } from './Disclosure';
 import LearningPanel from './LearningPanel';
 import s from './Palace.module.css';
 import Preferences from './Preferences';
@@ -84,7 +85,7 @@ function ProjectMemory() {
 		<>
 			{q.isError && <Alert type="error" title={q.error.message} action={refresh} />}
 			<div className={common.meta}>
-				<span>本地工作区 / {workspace}</span>
+				<span>本地工作区</span>
 				<span>
 					最后同步 {new Date(q.dataUpdatedAt).toLocaleTimeString()} {refresh}
 				</span>
@@ -92,13 +93,16 @@ function ProjectMemory() {
 			<h2>
 				项目记忆 <Tag color={mode === 'active' ? 'green' : 'blue'}>{labels[mode]}</Tag>
 			</h2>
-			<div className={s.row}>
-				<span>
-					仅本机 · 目录标识 ·{' '}
-					<Typography.Text copyable={{ text: projectId }}>{projectId.slice(0, 16)}</Typography.Text>
-				</span>
-				<Tag>{!driver ? 'SQLite 不可用' : fts ? 'SQLite · FTS5' : 'SQLite · 仅精确匹配'}</Tag>
-			</div>
+			<Disclosure title="工作区详情">
+				<div className={s.row}>
+					<span>工作区 {workspace}</span>
+					<span>
+						目录标识 ·{' '}
+						<Typography.Text copyable={{ text: projectId }}>{projectId.slice(0, 16)}</Typography.Text>
+					</span>
+					<Tag>{!driver ? 'SQLite 不可用' : fts ? 'SQLite · FTS5' : 'SQLite · 仅精确匹配'}</Tag>
+				</div>
+			</Disclosure>
 			{mode === 'changed' && (
 				<Alert type="warning" title="本地路径已变更，原项目记忆已隔离。请核对新目录后重新绑定。" />
 			)}
@@ -150,65 +154,69 @@ function ProjectMemory() {
 			{q.data.insights && <LearningPanel items={q.data.insights} />}
 			{review && <Preferences data={review} />}
 			<section>
-				<h2>迁移预览</h2>
-				<p>
-					旧文件共 {scan.total} 条，仅导入当前工作区的 {total(scan.eligible)} 条。以下记录保留在原文件中。
-				</p>
-				<div className={s.row}>
-					<span>全局 {scan.global}</span>
-					<span>缺少作用域 {scan.missingScope}</span>
-					<span>其他工作区 {scan.other}</span>
-					<span>格式异常或重复 {scan.invalid}</span>
-				</div>
-				{driver && (
-					<>
-						<p>
-							在当前项目根目录执行命令，完成后点击上方「刷新」。
-							{stale
-								? '旧文件有变化，请重新导入并核对。'
-								: mode === 'staged'
-									? '请核对数量和样本后再启用。'
-									: mode === 'active'
-										? '回退会保留 SQLite 文件，恢复旧文件读写。'
-										: '导入会先备份原文件，启用前仍使用旧文件。'}
-						</p>
-						{actions(mode)
-							.filter((action) => !stale || action !== 'enable')
-							.map((action) => (
-								<div className={s.command} key={action}>
-									<b>{steps[action]}</b>
-									<Typography.Text code copyable>
-										{'vibe memory ' + action + ' --revision ' + revision}
-									</Typography.Text>
-								</div>
-							))}
-					</>
-				)}
+				<h2>记忆迁移</h2>
+				{stale && <Alert type="warning" title="旧记录有变化，需重新导入并核对。" />}
+				<Disclosure title={`查看迁移详情与操作 · 当前目录 ${total(scan.eligible)} 条`}>
+					<p>
+						旧文件共 {scan.total} 条，仅导入当前工作区的 {total(scan.eligible)} 条。以下记录保留在原文件中。
+					</p>
+					<div className={s.row}>
+						<span>全局 {scan.global}</span>
+						<span>缺少作用域 {scan.missingScope}</span>
+						<span>其他工作区 {scan.other}</span>
+						<span>格式异常或重复 {scan.invalid}</span>
+					</div>
+					{driver && (
+						<>
+							<p>
+								在当前项目根目录执行命令，完成后点击上方「刷新」。
+								{stale
+									? '旧文件有变化，请重新导入并核对。'
+									: mode === 'staged'
+										? '请核对数量和样本后再启用。'
+										: mode === 'active'
+											? '回退会保留 SQLite 文件，恢复旧文件读写。'
+											: '导入会先备份原文件，启用前仍使用旧文件。'}
+							</p>
+							{actions(mode)
+								.filter((action) => !stale || action !== 'enable')
+								.map((action) => (
+									<div className={s.command} key={action}>
+										<b>{steps[action]}</b>
+										<Typography.Text code copyable>
+											{'vibe memory ' + action + ' --revision ' + revision}
+										</Typography.Text>
+									</div>
+								))}
+						</>
+					)}
+				</Disclosure>
 			</section>
 			{!hidden && (
 				<section>
-					<h2>项目记忆抽样</h2>
-					{sample.length === 0
-						? '当前项目库暂无记录。'
-						: sample.map((row) => (
-								<div className={s.item} key={row.id}>
-									<Tag
-										color={
-											row.status === 'approved'
-												? 'green'
-												: row.status === 'pending'
-													? 'gold'
-													: 'default'
-										}
-									>
-										{statuses[row.status]}
-									</Tag>
-									<small>
-										{row.kind} · {row.sources} 条证据
-									</small>
-									<div>{row.text}</div>
-								</div>
-							))}
+					<Disclosure title={`项目记忆抽样 · ${sample.length} 条`}>
+						{sample.length === 0
+							? '当前项目库暂无记录。'
+							: sample.map((row) => (
+									<div className={s.item} key={row.id}>
+										<Tag
+											color={
+												row.status === 'approved'
+													? 'green'
+													: row.status === 'pending'
+														? 'gold'
+														: 'default'
+											}
+										>
+											{statuses[row.status]}
+										</Tag>
+										<small>
+											{row.kind} · {row.sources} 条证据
+										</small>
+										<div>{row.text}</div>
+									</div>
+								))}
+					</Disclosure>
 				</section>
 			)}
 		</>

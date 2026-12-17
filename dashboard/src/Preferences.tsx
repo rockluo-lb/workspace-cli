@@ -1,6 +1,7 @@
 import { Input, Select, Tabs, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import type { Preferences } from '../../src/contracts/preferences';
+import { Disclosure } from './Disclosure';
 import s from './Palace.module.css';
 
 const scopes = { project: '项目例外', user: '个人偏好' };
@@ -32,22 +33,24 @@ function Decision({ item }: { item: Pending }) {
 				{item.deferred && <Tag>已暂缓</Tag>}
 				{item.strict && <Tag>Strict</Tag>}
 			</div>
-			{item.previous.map((old) => (
-				<p key={old.id}>
-					<small>
-						{scopes[old.scope]} · {roles[old.role]} · v{old.version}
-					</small>
-					{old.value} <small>（{old.sources.join('、')}）</small>
-				</p>
-			))}
+			{!!item.previous.length && (
+				<Disclosure title={`对比已有偏好 · ${item.previous.length} 条`}>
+					{item.previous.map((old) => (
+						<p key={old.id}>
+							<small>
+								{scopes[old.scope]} · {roles[old.role]} · v{old.version}
+							</small>
+							{old.value} <small>（{old.sources.join('、')}）</small>
+						</p>
+					))}
+				</Disclosure>
+			)}
 			<p>
 				<Tag color="blue">建议值</Tag>
 				<b>{item.value}</b>
 			</p>
-			<small>
-				来源 · {item.sources.join('、')}
-				{item.task && ' 任务 · ' + item.task}
-			</small>
+			{item.task && <small>任务 · {item.task}</small>}
+			<Disclosure title="查看来源">{item.sources.join('、')}</Disclosure>
 			<div className={s.row}>
 				<Select
 					aria-label="选择作用范围"
@@ -116,7 +119,7 @@ export default function PreferencePanel({ data }: { data: Preferences }) {
 									<Tag color={item.scope === 'user' ? 'blue' : 'green'}>{scopes[item.scope]}</Tag>
 									<b>{item.topic}</b> · {roles[item.role]} · v{item.version}
 									<p>{item.value}</p>
-									<small>来源 · {item.sources.join('、')}</small>
+									<Disclosure title="查看来源">{item.sources.join('、')}</Disclosure>
 									{item.undo && (
 										<details>
 											<summary>撤销此版本</summary>

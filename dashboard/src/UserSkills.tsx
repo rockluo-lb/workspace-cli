@@ -3,6 +3,7 @@ import { Alert, Button, Empty, Input, Modal, Popconfirm, Spin, Tag, Typography }
 import { useState } from 'react';
 import { skillChange, type LinkedDirectory, type SkillDocument } from '../../src/contracts/user-skills';
 import { linkedSkill, saveSkill, userSkill, userSkills } from './api';
+import { Disclosure } from './Disclosure';
 import s from './Palace.module.css';
 
 function Editor({
@@ -218,12 +219,13 @@ function LinkedSkills({ link, refresh }: { link: LinkedDirectory; refresh: Refre
 			<div className={s.heading}>
 				<div>
 					<Tag color="blue">软链接 · 只读</Tag>
-					<strong>{link.source}</strong> · {link.items.length} 个
+					<strong title={link.source}>{link.source.split(/[\\/]/).slice(-2).join('/')}</strong> ·{' '}
+					{link.items.length} 个
 				</div>
 				<div className={s.row}>
 					<Popconfirm
 						title="同步整个来源目录？"
-						description="将重新链接源目录中所有 Skill，包括之前单独解除的项，并移除源目录中已不存在的项。"
+						description={`将重新链接 ${link.source} 中所有 Skill，包括之前单独解除的项，并移除已不存在的项。`}
 						okText="确认同步"
 						cancelText="取消"
 						cancelButtonProps={{ autoFocus: true }}
@@ -233,7 +235,7 @@ function LinkedSkills({ link, refresh }: { link: LinkedDirectory; refresh: Refre
 					</Popconfirm>
 					<Popconfirm
 						title="解除整个目录的链接？"
-						description="此链接将不再可用，源文件和已有任务快照保留。"
+						description={`解除 ${link.source}，源文件和已有任务快照保留。`}
 						okText="解除链接"
 						cancelText="取消"
 						cancelButtonProps={{ autoFocus: true }}
@@ -251,27 +253,30 @@ function LinkedSkills({ link, refresh }: { link: LinkedDirectory; refresh: Refre
 			) : (
 				!link.items.length && <p>暂无链接。手动同步可重新导入此目录的 Skill。</p>
 			)}
-			{link.items.map((item) => (
-				<div className={s.skill} key={item.key}>
-					<strong>{item.name}</strong>
-					<div className={s.row}>
-						<CopySkill file={item.file} />
-						<Button onClick={() => setPreview(item)}>查看</Button>
-						<Popconfirm
-							title={'解除「' + item.name + '」的链接？'}
-							description="保留源文件和其他链接。只有手动同步此目录才会重新导入。"
-							okText="确认解除"
-							cancelText="取消"
-							cancelButtonProps={{ autoFocus: true }}
-							onConfirm={() => change.mutate({ action: 'unlink', id: link.id, key: item.key })}
-						>
-							<Button type="text" danger disabled={change.isPending}>
-								解除链接
-							</Button>
-						</Popconfirm>
+			<Disclosure title="查看来源目录与 Skill 列表">
+				<Typography.Text copyable>{link.source}</Typography.Text>
+				{link.items.map((item) => (
+					<div className={s.skill} key={item.key}>
+						<strong>{item.name}</strong>
+						<div className={s.row}>
+							<CopySkill file={item.file} />
+							<Button onClick={() => setPreview(item)}>查看</Button>
+							<Popconfirm
+								title={'解除「' + item.name + '」的链接？'}
+								description="保留源文件和其他链接。只有手动同步此目录才会重新导入。"
+								okText="确认解除"
+								cancelText="取消"
+								cancelButtonProps={{ autoFocus: true }}
+								onConfirm={() => change.mutate({ action: 'unlink', id: link.id, key: item.key })}
+							>
+								<Button type="text" danger disabled={change.isPending}>
+									解除链接
+								</Button>
+							</Popconfirm>
+						</div>
 					</div>
-				</div>
-			))}
+				))}
+			</Disclosure>
 			<Modal
 				open={!!preview}
 				title={preview?.name + ' · 只读'}
@@ -318,10 +323,6 @@ export default function UserSkills() {
 					</Button>
 				</div>
 			</div>
-			<p>
-				当前用户跨项目共享，无需绑定项目。将引用参数追加到 <code>vibe start --strict</code>{' '}
-				命令即可在新任务中使用。
-			</p>
 			{q.isPending && <Spin />}
 			{q.isError && (
 				<Alert
@@ -333,9 +334,15 @@ export default function UserSkills() {
 			{read.error && <Alert type="error" title={read.error.message} />}
 			{data && (
 				<>
-					<Typography.Text type="secondary" copyable>
-						{data.directory}
-					</Typography.Text>
+					<Disclosure title="查看本地目录与使用方式">
+						<p>
+							当前用户跨项目共享，无需绑定项目。将引用参数追加到 <code>vibe start --strict</code>{' '}
+							命令即可在新任务中使用。
+						</p>
+						<Typography.Text type="secondary" copyable>
+							{data.directory}
+						</Typography.Text>
+					</Disclosure>
 					{!data.names.length && !data.links.length && (
 						<Empty
 							image={Empty.PRESENTED_IMAGE_SIMPLE}
