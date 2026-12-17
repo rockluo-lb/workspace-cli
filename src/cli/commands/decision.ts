@@ -3,8 +3,8 @@ import fs from 'fs-extra';
 import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { pendingDecision, recordDecision } from '../../core/approval/decision.js';
-import { assertValidJiraKey } from '../../core/shared/validation.js';
 import { guideLead, printTaskFiles, printValue, type QueryContext } from '../runtime.js';
+import { requireTaskEntry } from '../task-entry.js';
 
 export function registerDecisionCommand(
 	program: Command,
@@ -39,10 +39,8 @@ export function registerDecisionCommand(
 					);
 				const writing = chat || opts.confirm || opts.from !== undefined || opts.signature !== undefined;
 				const app = await (writing ? getApp() : query());
-				const { taskStore, config, orchestrator } = app;
-				assertValidJiraKey(key, config.jira.allowedPrefixes);
-				const progress = await taskStore.loadProgress(key);
-				if (!progress) throw new Error('Task not found');
+				const { taskStore, orchestrator } = app;
+				const progress = await requireTaskEntry(app, key);
 				if (!writing) await printTaskFiles(app, key);
 				const plan = await taskStore.loadPlan(key);
 				const pending = pendingDecision(progress, plan);

@@ -34,6 +34,7 @@ import { registerStartCommand } from './commands/start.js';
 import { registerVerifyCommand } from './commands/verify.js';
 import { renderErrorScreen } from './render.js';
 import { createAppLoader } from './runtime.js';
+import { requireTaskEntry } from './task-entry.js';
 
 async function main(): Promise<void> {
 	const program = new Command();
@@ -78,6 +79,28 @@ async function main(): Promise<void> {
 	registerLearnCommand(program, getApp);
 	registerMemoryCommand(program);
 
+	const taskCommands = new Set([
+		'context',
+		'plan',
+		'review',
+		'code',
+		'commit',
+		'verify',
+		'pr',
+		'brief',
+		'dispatch',
+		'result',
+		'handoff',
+		'fix',
+		'extend',
+		'tweak',
+		'code-review',
+		'done',
+		'scope',
+		'sync',
+		'dispatch-cancel',
+		'reviewer-replace',
+	]);
 	let release: (() => Promise<void>) | undefined;
 	program.hook('preAction', async (_program, command) => {
 		if (['dashboard', 'skill', 'clean', 'show', 'resume'].includes(command.name())) return;
@@ -90,7 +113,8 @@ async function main(): Promise<void> {
 			resolveWorkspaceStateDir(process.cwd(), stateBase.baseDir),
 			workspaceReport ? undefined : command.args[0]
 		);
-		await getApp(stateBase);
+		const app = await getApp(stateBase);
+		if (taskCommands.has(command.name())) await requireTaskEntry(app, command.args[0]!);
 	});
 	try {
 		await program.parseAsync(process.argv);

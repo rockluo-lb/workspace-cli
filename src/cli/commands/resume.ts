@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
 import type { QueryContext } from '../runtime.js';
 import { guideLead, printTaskFiles, printValue } from '../runtime.js';
+import { requireTaskEntry } from '../task-entry.js';
 
 export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
 	program
@@ -10,17 +11,17 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 		.description('Show the next recommended action for a task')
 		.action(async (jiraKey: string) => {
 			const app = await getApp();
+			const progress = await requireTaskEntry(app, jiraKey);
 			const result = await app.orchestrator.resumeTask(jiraKey);
 			printValue('Resume Task', result);
 			await printTaskFiles(app, jiraKey);
 			if (process.env.VIBE_MEMORY_RETRIEVAL !== '0') {
 				try {
-					const [issue, progress, plan] = await Promise.all([
+					const [issue, plan] = await Promise.all([
 						app.taskStore.loadIssue(jiraKey),
-						app.taskStore.loadProgress(jiraKey),
 						app.taskStore.loadPlan(jiraKey),
 					]);
-					if (issue && progress) {
+					if (issue) {
 						const memory = await recallForTask(
 							process.cwd(),
 							issue,

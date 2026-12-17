@@ -5,7 +5,7 @@ import { loadSkillText } from '../skill-text.js';
 export function registerSkillCommand(program: Command): void {
 	program
 		.command('skill')
-		.description('Print the vibe-cli skill agents must follow before any other command')
+		.description('Print the full Vibe workflow guide for AI agents')
 		.action(async () => {
 			const skill = await loadSkillText();
 			process.stdout.write(skill.endsWith('\n') ? skill : `${skill}\n`);

@@ -21,7 +21,13 @@ Print this prerequisite guide. Coding and branch review sub-agents read their br
 
 ---
 
+### `vibe skill`
+
+Print only the full AI workflow guide. Then run `vibe resume KEY` in the target project. Only `TASK_NOT_INITIALIZED` calls for a new start. Never overwrite partial state.
+
 ### `vibe start <JIRA_KEY>`
+
+Repeated CLI starts preserve the active run. Only use `--restart` for an explicit restart. Strict isolation and existing branch checks still apply.
 
 **Purpose:** Initialize a new task from a Jira issue.
 

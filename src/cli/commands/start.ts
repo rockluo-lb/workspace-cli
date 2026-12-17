@@ -1,8 +1,10 @@
 import type { Command } from 'commander';
 import { profileSchema, signalSchema } from '../../core/routing/profile.js';
+import { AppError } from '../../core/shared/errors.js';
 import { collect } from '../file-list.js';
 import type { AppContext } from '../runtime.js';
 import { guideLead, printValue } from '../runtime.js';
+import { taskEntry } from '../task-entry.js';
 
 export function registerStartCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	program
@@ -15,6 +17,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 			collect,
 			[] as string[]
 		)
+		.option('--restart', 'Replace an existing run only on explicit restart')
 		.option('--no-context', 'Defer automatic context collection for an imported issue')
 		.option('--issue <path>', 'Start a portable task from a retrieved Jira snapshot')
 		.option(
@@ -61,6 +64,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					source?: string;
 					confirmTarget?: boolean;
 					issue?: string;
+					restart?: boolean;
 					context: boolean;
 					leadSession?: string;
 					strict?: boolean;
@@ -72,6 +76,14 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 				}
 			) => {
 				const app = await getApp();
+				const existing = await taskEntry(app, jiraKey);
+				if (existing && existing.status !== 'aborted' && !options.restart)
+					throw new AppError(
+						'CAPABILITY_UNAVAILABLE',
+						`${jiraKey} 已初始化。运行 vibe resume ${jiraKey} 继续。仅在用户明确要求重启时使用 --restart。`
+					);
+				if (options.leadSession && !options.issue)
+					throw new AppError('JIRA_FETCH_FAILED', 'Host sessions require a real Jira snapshot via --issue.');
 				const result = await app.orchestrator.startTask(jiraKey, {
 					profile: profileSchema.optional().parse(options.profile),
 					signals: signalSchema.array().parse(options.signal),
@@ -88,6 +100,10 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					skillFiles: options.skill,
 					verifySkillFiles: options.verifySkill,
 				});
+				const initialized = await taskEntry(app, jiraKey);
+				if (!initialized || initialized.status !== 'initialized' || !initialized.runId)
+					throw new AppError('STATE_CORRUPTED', '未能核实初始化记录，请先核对本地任务状态。');
+				process.stdout.write(`已初始化 · ${jiraKey} · run ${initialized.runId}\n`);
 				printValue('Start Task', {
 					...result,
 					stateRoot: app.stateBase.baseDir,

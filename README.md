@@ -214,6 +214,8 @@ Keep a project skill in one entry with all its applicable roles. If a file is se
 
 [The Delivery team contract](definitions/teams/delivery/roles.contract.md) defines the versioned four-role contract and the host dispatch protocol. It binds to no agent product and needs no runtime setting: any host that can create a clean-context worker, report its ID, message it, wait for it and stop it can run it. Dispatch is host-mediated: `vibe dispatch` registers a worker the host created; it does not launch an agent process.
 
+Lead reads the full AI workflow guide with `vibe skill`, independent of the local project or personal skill library. Run `vibe resume KEY` in the target project first. On `TASK_NOT_INITIALIZED`, verify the project and state root and initialize with the retrieved issue. A duplicate CLI start leaves the active run intact. Use `--restart` only when the user explicitly requests a new run. Never restart on a read or context error.
+
 New portable tasks explicitly import retrieved Jira input:
 
 ```bash
