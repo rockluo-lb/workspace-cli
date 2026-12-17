@@ -9,7 +9,7 @@ export async function savePlanReport(
 	plan: ExecutionPlan
 ) {
 	const markdown = renderPlanMarkdown(plan);
-	if (progress.portable?.strict) await services.portable.archivePlan(key, progress, plan, markdown);
+	if (progress.portable) await services.portable.archivePlan(key, progress, plan, markdown);
 	return services.deps.taskStore.writeTaskFile(key, 'plan.md', markdown);
 }
 

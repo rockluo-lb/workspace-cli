@@ -71,15 +71,10 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 		.command('result')
 		.argument('<jiraKey>')
 		.requiredOption('--from <path>', 'Role-result JSON returned by the worker')
-		.option('--signature <path>', 'Binary Ed25519 host signature of exact result JSON bytes')
 		.description('Validate and retain the active role result')
-		.action(async (key: string, options: { from: string; signature?: string }) => {
+		.action(async (key: string, options: { from: string }) => {
 			const app = await getApp();
-			const receipt = await app.orchestrator.portable.acceptFile(
-				key,
-				await fs.readFile(options.from),
-				options.signature ? await fs.readFile(options.signature) : undefined
-			);
+			const receipt = await app.orchestrator.portable.acceptFile(key, await fs.readFile(options.from));
 			if (receipt.verdict === 'pass') return printAfterWrite(app, key, 'Accept Result', receipt);
 			printValue('Accept Result', {
 				...receipt,
@@ -105,7 +100,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 		.requiredOption('--session <id>', 'Replacement native reviewer session')
 		.requiredOption('--reason <text>', 'Reason the current reviewer cannot continue')
 		.option('--stopped', 'Confirm the old reviewer has stopped')
-		.description('Record an explicit reviewer handoff for a strict task')
+		.description('Record an explicit reviewer handoff')
 		.action(async (key: string, options: { session: string; reason: string; stopped?: boolean }) => {
 			printValue(
 				'Replace Reviewer',

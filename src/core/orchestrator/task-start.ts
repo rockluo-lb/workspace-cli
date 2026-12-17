@@ -8,7 +8,6 @@ import { resolveBaseRef } from '../git/base-ref.js';
 import { assertGroupId } from '../group/task-group.js';
 import { hash } from '../portable/artifacts.js';
 import { readIssueImport } from '../portable/issue-import.js';
-import { configureStrict } from '../portable/strict.js';
 import { classify } from '../routing/profile.js';
 import { AppError } from '../shared/errors.js';
 import { slimIssue } from '../shared/issue-text.js';
@@ -44,13 +43,11 @@ export async function startTask(
 	const baseBranch = resolvedBase?.ref ?? (initialBranch || fallbackBaseBranch);
 	if (options?.group) assertGroupId(options.group);
 
-	const existing = await services.deps.taskStore.loadProgress(jiraKey);
-	if (existing?.portable?.strict && existing.status !== 'aborted')
-		throw new Error('Resume the current strict task or abort it before starting again');
-	const strict = await configureStrict(options);
 	const imported = options?.issueFile ? await readIssueImport(options.issueFile, jiraKey) : undefined;
-	if (imported && !options?.leadSessionId?.trim()) throw new Error('Portable start requires --lead-session');
-	const issue = imported ? imported.issue : slimIssue(await services.deps.tools.jira.getIssue(jiraKey));
+	if (imported && !options?.leadSessionId?.trim()) throw new Error('Supply the host session ID with --lead-session');
+	const issue = imported
+		? structuredClone(imported.issue)
+		: slimIssue(await services.deps.tools.jira.getIssue(jiraKey));
 	if (isMigrationText(issuePlainText(issue)) && !options?.confirmTarget) {
 		throw new AppError(
 			'TARGET_NOT_CONFIRMED',
@@ -62,7 +59,7 @@ export async function startTask(
 			].join('\n')
 		);
 	}
-	const directLinks = imported ? imported.issue.links : await services.deps.tools.jira.getIssueLinks(jiraKey);
+	const directLinks = imported ? issue.links : await services.deps.tools.jira.getIssueLinks(jiraKey);
 	const comments = imported ? [] : await services.deps.tools.jira.getIssueComments(jiraKey);
 	const commentLinks = comments.flatMap((comment) => commentBodyLinks(comment.body));
 	const links = mergeLinks(issue, directLinks, commentLinks);
@@ -126,7 +123,6 @@ export async function startTask(
 							baseSha: baseSha!,
 							leadSessionId: options!.leadSessionId!,
 							definitions,
-							...(strict && { strict }),
 						},
 					}
 				: {}),

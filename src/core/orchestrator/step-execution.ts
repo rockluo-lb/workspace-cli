@@ -175,8 +175,8 @@ export async function reviewCode(
 }
 
 export async function requireLegacyCodeReview(services: WorkflowServices, key: string) {
-	if ((await services.deps.taskStore.loadProgress(key))?.portable?.strict)
-		throw new Error('Strict tasks require the delegated reviewer; use vibe brief --role branch-review');
+	if ((await services.deps.taskStore.loadProgress(key))?.portable)
+		throw new Error('Vibe tasks require the delegated reviewer; use vibe brief --role branch-review');
 }
 
 function nextStatusForExecution(result: ExecuteStepResult): PlanStep['status'] {

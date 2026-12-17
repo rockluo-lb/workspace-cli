@@ -27,7 +27,7 @@ export async function taskEntry(app: QueryContext, key: string) {
 }
 
 export function startInstruction(key: string) {
-	return `${key} 未初始化。宿主先取得真实需求快照，执行 vibe start ${key} --issue <issue.json> --lead-session <session-id>。启动成功后才能推进。缺少必要输入时直接向用户提问。`;
+	return `${key} 未初始化。宿主先取得真实需求快照，执行 vibe start ${key} --issue <issue.json>。宿主未提供会话环境变量时补充 --lead-session <session-id>。启动成功后才能推进。缺少必要输入时直接向用户提问。`;
 }
 
 export async function requireTaskEntry(app: QueryContext, key: string) {

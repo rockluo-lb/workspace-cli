@@ -9,21 +9,20 @@ export function registerPlanCommand(program: Command, getApp: () => Promise<AppC
 	program
 		.command('plan')
 		.argument('<jiraKey>')
-		.option('--from <file>', 'Import the plan from a JSON file instead of generating it')
-		.option('--no-review', 'Defer the automatic portable plan diagnostic')
-		.option('--amend', 'Append trace records and follow-up steps to the existing strict plan')
+		.requiredOption('--from <file>', 'Import the agent-authored plan JSON')
+		.option('--no-review', 'Defer the automatic plan diagnostic')
+		.option('--amend', 'Append trace records and follow-up steps to the existing plan')
 		.description('Generate a step-by-step execution plan')
-		.action(async (jiraKey: string, options: { from?: string; amend?: boolean; review: boolean }) => {
-			if (options.amend && !options.from) throw new Error('--amend requires --from <file>');
+		.action(async (jiraKey: string, options: { from: string; amend?: boolean; review: boolean }) => {
 			const app = await getApp();
-			const raw = options.from ? await fs.readJson(path.resolve(options.from)) : undefined;
+			const raw = await fs.readJson(path.resolve(options.from));
 			const result = options.amend
 				? await app.orchestrator.amendPlan(jiraKey, parsePlanAmendment(raw))
 				: await app.orchestrator.generatePlan(jiraKey, {
-						draft: options.from ? parsePlanDraft(raw) : undefined,
+						draft: parsePlanDraft(raw),
 					});
 			printValue('Generate Plan', result);
-			if (options.review && !result.decision && (await app.taskStore.loadProgress(jiraKey))?.portable) {
+			if (options.review && !result.decision) {
 				try {
 					const diagnostic = await app.orchestrator.reviewPlan(jiraKey);
 					printValue('Review Plan', diagnostic);

@@ -80,13 +80,12 @@ function taskArtifacts(
 
 function decisionDetails(
 	p: ProgressState,
-	mode: Summary['mode'],
 	pending: ReturnType<typeof pendingDecision>,
 	approvalsEnabled: boolean,
 	dispatched: boolean,
 	committed: number
 ) {
-	const canApprove = approvalsEnabled && mode !== 'strict' && pending?.digest && !dispatched;
+	const canApprove = approvalsEnabled && pending?.digest && !dispatched;
 	const canRevise = !committed && ['planned', 'reviewing', 'plan_approved', 'failed', 'coding'].includes(p.status);
 	const change = p.human?.changes?.at(-1);
 	let instruction = '请在宿主对话中回复本次决策，由宿主记录并继续。';
@@ -94,7 +93,6 @@ function decisionDetails(
 	else if (change && !change.revisedAt) instruction = '已要求调整，等待 Lead 修订计划后重新评审。';
 	else if (!pending?.digest) instruction = '请先澄清问题，再更新规格和计划。';
 	else if (dispatched) instruction = '请等待当前派发结束后再确认。';
-	else if (mode === 'strict') instruction = '请在对话中答复，由可信宿主核实身份并签名提交。';
 
 	return {
 		availableActions: canApprove ? (canRevise ? ['approve', 'request-changes'] : ['approve']) : [],
@@ -171,7 +169,6 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		const runId = p.portable?.runId ?? p.runId ?? null;
 		if ((p.portable || runId !== null) && (typeof runId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(runId)))
 			throw Error('Invalid run');
-		const mode = !p.portable ? 'legacy' : p.portable.strict ? 'strict' : 'portable';
 		const timeline = taskTimeline(p);
 		const { attempts, role } = await attemptsFor(dir, files, key, p.portable?.runId ?? null, timeline);
 		const pending = pendingDecision(p, plan);
@@ -200,7 +197,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		};
 		const review = current('branch-review');
 		const verification = current('verify');
-		const trace = !!(p.portable?.strict?.acceptanceTraceVersion || plan?.spec?.verificationMethods);
+		const trace = !!(p.portable || plan?.spec?.verificationMethods);
 		const dispatched = !!role || files.has('active-dispatch.json');
 		const feedback = (p.acceptanceFeedback ?? []).filter((f) => f.runId === runId);
 		for (const item of feedback) {
@@ -223,7 +220,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 						const canFeedback = !!(
 							feedbackEnabled &&
 							attemptId &&
-							mode === 'portable' &&
+							p.portable &&
 							!pending &&
 							!dispatched &&
 							steps.length &&
@@ -326,13 +323,12 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		if (p.lastUncertaintyScore !== undefined) scores.push('计划评审 · 不确定性评分 ' + p.lastUncertaintyScore);
 		if (p.lastRiskScore !== undefined) scores.push('代码评审 · 风险评分 ' + p.lastRiskScore);
 
-		const decision = decisionDetails(p, mode, pending, approvalsEnabled, dispatched, committed);
+		const decision = decisionDetails(p, pending, approvalsEnabled, dispatched, committed);
 		const parsed = detailSchema.parse({
 			scores,
 			jiraKey: key,
 			title: issue.summary,
 			runId,
-			mode,
 			status: p.status,
 			profile: p.classification?.profile,
 			displayStatus,

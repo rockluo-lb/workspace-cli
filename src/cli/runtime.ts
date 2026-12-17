@@ -80,7 +80,7 @@ export function guideResume(result: ResumeResult) {
 export function guideReview({ review, nextAction }: ReviewResult) {
 	if (review.needsDecision) return guideLead('decision', nextAction);
 	if (!review.approved && review.openQuestions.length) return guideLead('clarify');
-	guideLead('advance');
+	guideLead('advance', nextAction);
 }
 
 // Reading guidance after a successful write must never trigger a replay.

@@ -14,7 +14,7 @@ import type {
 	ProgressState,
 } from '../shared/types.js';
 import { acceptanceMapping, renderAcceptanceMapping } from './acceptance.js';
-import { hash, sharedSource, type Snapshot } from './artifacts.js';
+import { sharedSource, type Snapshot } from './artifacts.js';
 
 export async function assembleBrief(input: {
 	root: string;
@@ -28,7 +28,7 @@ export async function assembleBrief(input: {
 	snapshot: Snapshot;
 	commands: string[];
 	reviewBaseSha?: string;
-	strict?: NonNullable<RoleBrief['strict']> & { history: string };
+	reviewContext: NonNullable<RoleBrief['reviewContext']> & { history: string };
 	planPath?: string;
 	checkReportPath?: string;
 }): Promise<RoleBrief> {
@@ -37,21 +37,16 @@ export async function assembleBrief(input: {
 	const sources: ContextSource[] = [];
 	async function source(kind: ContextSource['kind'], reference: string, content: string) {
 		const id = `source-${sources.length + 1}`;
-		const snapshot = input.strict
-			? await sharedSource(input.strict.history, reference, content)
-			: { reference, snapshotPath: path.join(attemptDir, `${id}.txt`), contentHash: hash(content) };
-		if (!input.strict) await fs.writeFile(snapshot.snapshotPath, content, { flag: 'wx' });
+		const snapshot = await sharedSource(input.reviewContext.history, reference, content);
 		sources.push({ id, kind, ...snapshot });
 		return id;
 	}
 	const rules: RoleBrief['rules'] = [];
-	if (portable.definitions || portable.strict?.skills) {
-		const pinned: PortableDefinitions['documents'] = portable.definitions
-			? [
-					...portable.definitions.documents,
-					...portable.definitions.skills.filter((skill) => skill.roles.includes(options.role)),
-				]
-			: (portable.strict?.skills ?? []);
+	if (portable.definitions) {
+		const pinned: PortableDefinitions['documents'] = [
+			...portable.definitions.documents,
+			...portable.definitions.skills.filter((skill) => skill.roles.includes(options.role)),
+		];
 		for (const { reference, snapshotPath, contentHash, requiredFor } of pinned) {
 			const required = requiredFor?.includes(options.role) ?? true;
 			const id = `source-${sources.length + 1}`;
@@ -81,13 +76,11 @@ export async function assembleBrief(input: {
 	if (projectRules.agentsMd)
 		rules.push({
 			sourceId: await source('rule', 'AGENTS.md', projectRules.agentsMd),
-			content: input.strict ? undefined : projectRules.agentsMd,
 			required: true,
 		});
 	for (const rule of [...projectRules.applied, ...projectRules.onDemand]) {
 		rules.push({
 			sourceId: await source('rule', rule.file, rule.content),
-			content: input.strict ? undefined : rule.content,
 			required: projectRules.applied.includes(rule),
 		});
 	}
@@ -119,8 +112,12 @@ export async function assembleBrief(input: {
 			summary: entry.text,
 		});
 	}
-	const previousReviewSource = input.strict?.previousReviewPath
-		? await source('handoff', 'Prior review receipt', await fs.readFile(input.strict.previousReviewPath, 'utf8'))
+	const previousReviewSource = input.reviewContext?.previousReviewPath
+		? await source(
+				'handoff',
+				'Prior review receipt',
+				await fs.readFile(input.reviewContext.previousReviewPath, 'utf8')
+			)
 		: undefined;
 	const planSource = input.planPath
 		? await source('decision', 'Current plan revision', await fs.readFile(input.planPath, 'utf8'))
@@ -162,12 +159,12 @@ export async function assembleBrief(input: {
 		handoff,
 		contextSources: sources,
 	};
-	const strict = input.strict && {
-		contextVersion: input.strict.contextVersion,
-		issueVersion: input.strict.issueVersion,
-		reviewerSessionId: input.strict.reviewerSessionId,
-		previousReviewAttemptId: input.strict.previousReviewAttemptId,
-		previousReviewPath: input.strict.previousReviewPath
+	const reviewContext = {
+		contextVersion: input.reviewContext.contextVersion,
+		issueVersion: input.reviewContext.issueVersion,
+		reviewerSessionId: input.reviewContext.reviewerSessionId,
+		previousReviewAttemptId: input.reviewContext.previousReviewAttemptId,
+		previousReviewPath: input.reviewContext.previousReviewPath
 			? sources.find((item) => item.id === previousReviewSource)?.snapshotPath
 			: undefined,
 	};
@@ -187,16 +184,13 @@ export async function assembleBrief(input: {
 								checkReportPath: sources.find((item) => item.id === checkSource)?.snapshotPath,
 							}
 						: { step: null, steps };
-	return briefSchema.parse({ ...base, strict, role: options.role, ...extra });
+	return briefSchema.parse({ ...base, reviewContext, role: options.role, ...extra });
 }
 
 export function renderPortableBrief(brief: RoleBrief): string {
-	const reusableRules =
-		brief.strict || brief.contextSources.some((source) => source.reference.startsWith('definitions/'));
-	const sourceInstructions = reusableRules
-		? 'Read required sources once per content hash. Apply the shared contract and your assigned role card. Open optional sources only when relevant.'
-		: 'Read the role contract snapshot in contextSources first.';
-	const reviewInstructions = brief.strict?.previousReviewPath
+	const sourceInstructions =
+		'Read required sources once per content hash. Apply the shared contract and your assigned role card. Open optional sources only when relevant.';
+	const reviewInstructions = brief.reviewContext?.previousReviewPath
 		? ' Read the prior review receipt and explicitly close or carry forward its findings.'
 		: '';
 	const attachmentInstructions = brief.contextSources.some((source) => source.kind === 'attachment')

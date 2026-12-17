@@ -23,8 +23,8 @@ export async function snapshot(root: string, progress: ProgressState, plan: Exec
 	const branch = (await git.branchLocal()).current;
 	if (branch !== progress.branch) throw new Error(`Expected branch ${progress.branch}, got ${branch}`);
 	const headSha = await git.revparse(['HEAD']);
-	if (progress.portable?.strict && headSha !== (progress.commits.at(-1)?.sha ?? progress.portable.baseSha))
-		throw new Error('Strict workflow detected an unmanaged HEAD; restore the last Vibe commit using the host');
+	if (progress.portable && headSha !== (progress.commits.at(-1)?.sha ?? progress.portable.baseSha))
+		throw new Error('Vibe workflow detected an unmanaged HEAD; restore the last Vibe commit using the host');
 	const status = await git.status();
 	const changes = await git.raw(['diff', 'HEAD', '--binary']);
 	const untracked = await Promise.all(

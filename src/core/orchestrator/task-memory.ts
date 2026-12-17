@@ -103,7 +103,7 @@ export async function recordHandoff(
 	if (!plan.steps.some((step) => step.id === stepId)) {
 		throw new AppError('STEP_NOT_FOUND', `Step ${stepId} not found for ${jiraKey}`);
 	}
-	if ((await services.deps.taskStore.loadProgress(jiraKey))?.portable?.strict)
+	if ((await services.deps.taskStore.loadProgress(jiraKey))?.portable)
 		await services.portable.requireActive(jiraKey, 'coding', stepId);
 	const body = text.trim();
 	if (body.length === 0) {

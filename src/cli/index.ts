@@ -6,17 +6,14 @@ import { AppError, toAppError } from '../core/shared/errors.js';
 import { ensureStateBaseDir, resolveWorkspaceStateDir } from '../core/shared/state-paths.js';
 import { acquireWriteLock } from '../core/state/write-lock.js';
 import { registerAbortCommand } from './commands/abort.js';
-import { registerAdoptCommand } from './commands/adopt.js';
 import { registerBriefCommand } from './commands/brief.js';
 import { registerCleanCommand } from './commands/clean.js';
-import { registerCodeReviewCommand } from './commands/code-review.js';
 import { registerCodeCommand } from './commands/code.js';
 import { registerCommitCommand } from './commands/commit.js';
 import { registerContextCommand } from './commands/context.js';
 import { registerDashboardCommand } from './commands/dashboard.js';
 import { registerDecisionCommand } from './commands/decision.js';
 import { registerDispatchCommands } from './commands/dispatch.js';
-import { registerDoneCommand } from './commands/done.js';
 import { registerFixCommand } from './commands/fix.js';
 import { registerGroupCommand } from './commands/group.js';
 import { registerHandoffCommand } from './commands/handoff.js';
@@ -66,9 +63,6 @@ async function main(): Promise<void> {
 	registerAbortCommand(program, getApp);
 	registerScopeCommand(program, getApp);
 	registerFixCommand(program, getApp);
-	registerAdoptCommand(program, getApp);
-	registerCodeReviewCommand(program, getApp);
-	registerDoneCommand(program, getApp);
 	registerCleanCommand(program);
 	program.helpCommand(true);
 

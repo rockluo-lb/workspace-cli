@@ -20,7 +20,7 @@ export async function buildContext(
 	const issue = await requireIssue(services, jiraKey);
 	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
 	const progress = await requireProgress(services, jiraKey);
-	if (progress.portable?.strict) await services.portable.ensureIdle(jiraKey);
+	if (progress.portable) await services.portable.ensureIdle(jiraKey);
 	const confluencePages = [];
 	const figmaContexts = [];
 	const warnings: string[] = [];

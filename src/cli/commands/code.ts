@@ -15,7 +15,7 @@ export function registerCodeCommand(program: Command, getApp: () => Promise<AppC
 				'manualHandoff',
 			])
 		)
-		.option('--manual-handoff', 'Leave the portable handoff to a separate vibe handoff command')
+		.option('--manual-handoff', 'Leave the handoff to a separate vibe handoff command')
 		.description('Execute a single plan step')
 		.action(
 			async (
@@ -30,7 +30,6 @@ export function registerCodeCommand(program: Command, getApp: () => Promise<AppC
 				});
 				printValue(`Execute Step ${options.step}`, result);
 				if (options.dryRun || options.manualHandoff) return;
-				if (!options.handoff && !(await app.taskStore.loadProgress(jiraKey))?.portable) return;
 				const files = result.changedFiles.map((file) => JSON.stringify(file)).join(', ') || 'none';
 				const text =
 					options.handoff ??

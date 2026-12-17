@@ -22,8 +22,7 @@ export async function tweakTask(
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
 	requireDecisions(progress, plan);
-	if (progress.portable?.strict)
-		throw new Error('Strict tasks delegate every change; use vibe fix and dispatch coding');
+	if (progress.portable) throw new Error('Vibe tasks delegate every change; use vibe fix and dispatch coding');
 	if (progress.portable) await services.portable.ensureIdle(jiraKey);
 	if (['initialized', 'context_ready', 'planned', 'reviewing', 'aborted'].includes(progress.status)) {
 		throw new AppError('PLAN_NOT_APPROVED', `Task ${jiraKey} is ${progress.status}; tweaks need an approved plan.`);
@@ -110,8 +109,8 @@ export async function tweakTask(
 export async function syncTask(services: WorkflowServices, jiraKey: string): Promise<SyncResult> {
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
-	if (progress.portable?.strict)
-		throw new Error('Strict tasks reject unmanaged commits; use Vibe to review and commit dispatched coding');
+	if (progress.portable)
+		throw new Error('Vibe tasks reject unmanaged commits; use Vibe to review and commit dispatched coding');
 	if (progress.portable) await services.portable.ensureIdle(jiraKey);
 	if (progress.status === 'aborted') throw new AppError('STATE_CORRUPTED', `Task ${jiraKey} is aborted.`);
 	assertAllStepsCommitted(jiraKey, plan);
@@ -120,9 +119,9 @@ export async function syncTask(services: WorkflowServices, jiraKey: string): Pro
 	if (branch !== progress.branch) {
 		throw new AppError('STATE_CORRUPTED', `Check out ${progress.branch} before syncing (on ${branch}).`);
 	}
-	const base =
-		progress.portable?.baseSha ??
-		(progress.commits[0] ? `${progress.commits[0].sha}^` : (progress.baseRef ?? services.deps.config.baseBranch));
+	const base = progress.commits[0]
+		? `${progress.commits[0].sha}^`
+		: (progress.baseRef ?? services.deps.config.baseBranch);
 	const known = new Set(progress.commits.map((commit) => commit.sha));
 	const log = await git.raw(['log', '--reverse', '--pretty=format:%H%x09%s', `${base}..HEAD`]);
 	const external = log

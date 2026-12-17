@@ -371,7 +371,7 @@ export default function Detail({ data }: { data: Overview }) {
 			</div>
 			<Disclosure key={`${workspace || data.workspace}/${key}/${task.runId}`} title="运行详情">
 				<p>
-					状态 {task.status} · 模式 {task.mode} {task.profile} · 分支 {task.branch}
+					状态 {task.status} · {task.profile} · 分支 {task.branch}
 				</p>
 				<p>
 					运行 ID {task.runId ?? '不可用'} · 工作区 {workspace || data.workspace}

@@ -44,7 +44,7 @@ export function validateAcceptanceIds(ids: string[], criteria: AcceptanceCriteri
 }
 
 export function validateAcceptancePlan(plan: ExecutionPlan) {
-	if (!plan.acceptanceCriteria) throw new AppError('PLAN_INVALID', 'The strict plan needs acceptance criteria');
+	if (!plan.acceptanceCriteria) throw new AppError('PLAN_INVALID', 'The plan needs acceptance criteria');
 	for (const step of plan.steps)
 		validateAcceptanceIds(step.acceptanceIds ?? [], plan.acceptanceCriteria, `Step ${step.id}`);
 	const uncovered = acceptanceMapping(plan)!.filter(({ stepIds }) => stepIds.length === 0);

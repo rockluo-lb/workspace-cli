@@ -99,8 +99,10 @@ describe('workflow integration', () => {
 			expect(await fs.pathExists(path.join(taskDir, file)), file).toBe(false);
 		}
 		expect((await app.taskStore.loadProgress(key))?.portable?.runId).not.toBe(first.runId);
-		await app.orchestrator.buildContext(key);
-		await app.orchestrator.generatePlan(key, { draft: { steps } });
+		const restartedContext = await app.orchestrator.buildContext(key);
+		await app.orchestrator.generatePlan(key, {
+			draft: { steps: [{ ...steps[0]!, acceptanceIds: [restartedContext.acceptanceCriteria![0]!.id] }] },
+		});
 		expect((await app.taskStore.loadPlan(key))?.spec?.objective).toBe('Second requirement');
 	});
 
@@ -135,12 +137,55 @@ describe('workflow integration', () => {
 		await app.orchestrator.startTask('PJ-1', { issueFile: input, leadSessionId: 'lead' });
 		const context = await app.orchestrator.buildContext('PJ-1');
 		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toBe('vibe plan PJ-1 --from <plan.json>');
+		const id = context.acceptanceCriteria![0]!.id;
+		const makeBrief = async (
+			role: 'coding' | 'plan-review' | 'branch-review' | 'verify',
+			session: string,
+			stepId?: number
+		) => {
+			const built = await app.orchestrator.buildBrief('PJ-1', { role, stepId });
+			const brief = await fs.readJson(built.jsonPath!);
+			await app.orchestrator.portable.dispatch('PJ-1', built.attemptId!, session);
+			await fs.writeFile(brief.reportPath, `${role} report`);
+			return {
+				built,
+				brief,
+				base: {
+					contractVersion: '1.0.0',
+					runId: brief.runId,
+					attemptId: brief.attemptId,
+					jiraKey: 'PJ-1',
+					role,
+					sessionId: session,
+					briefHash: built.briefHash,
+					reportPath: brief.reportPath,
+					openQuestions: [],
+					verdict: 'pass',
+				},
+			};
+		};
+
+		const approvePlan = async () => {
+			const { base } = await makeBrief('plan-review', 'review-1');
+			await app.orchestrator.portable.accept('PJ-1', {
+				...base,
+				findings: [],
+				acceptance: [
+					{
+						id,
+						status: 'covered',
+						evidence: [{ reference: 'plan.md', observation: 'README update mapped to step 1' }],
+					},
+				],
+			});
+		};
 		await expect(app.orchestrator.generatePlan('PJ-1')).rejects.toThrow(/agent-authored/);
 		await app.orchestrator.generatePlan('PJ-1', {
 			draft: {
 				steps: [
 					{
 						title: 'Update README',
+						acceptanceIds: [id],
 						description: 'Append the requested update',
 						expectedFiles: ['README.md'],
 					},
@@ -149,9 +194,9 @@ describe('workflow integration', () => {
 		});
 		const review = await app.orchestrator.reviewPlan('PJ-1');
 		expect(review.review.approved).toBe(true);
+		await approvePlan();
 		const prior = await app.orchestrator.buildBrief('PJ-1', { role: 'coding', stepId: 1 });
 		expect(await fs.readFile(prior.jsonPath!, 'utf8')).not.toContain('skills/requirement-analysis/');
-		const id = context.acceptanceCriteria![0]!.id;
 		const revisionDraft = {
 			spec: {
 				objective: 'Update',
@@ -201,6 +246,7 @@ describe('workflow integration', () => {
 		expect((await app.orchestrator.resumeTask('PJ-1')).decision?.stage).toBe('requirement');
 		await confirmPending(app, 'PJ-1');
 		await app.orchestrator.reviewPlan('PJ-1');
+		await approvePlan();
 		await expect(app.orchestrator.portable.dispatch('PJ-1', prior.attemptId!, 'old')).rejects.toThrow(/stale/);
 		const firstRevision = await app.orchestrator.buildBrief('PJ-1', { role: 'coding', stepId: 1 });
 		await app.orchestrator.generatePlan('PJ-1', {
@@ -219,31 +265,10 @@ describe('workflow integration', () => {
 		expect((await app.orchestrator.resumeTask('PJ-1')).decision?.stage).toBe('requirement');
 		await confirmPending(app, 'PJ-1');
 		await app.orchestrator.reviewPlan('PJ-1');
+		await approvePlan();
 		await expect(app.orchestrator.portable.dispatch('PJ-1', firstRevision.attemptId!, 'old')).rejects.toThrow(
 			/stale/
 		);
-		const makeBrief = async (role: 'coding' | 'branch-review' | 'verify', session: string, stepId?: number) => {
-			const built = await app.orchestrator.buildBrief('PJ-1', { role, stepId });
-			const brief = await fs.readJson(built.jsonPath!);
-			await app.orchestrator.portable.dispatch('PJ-1', built.attemptId!, session);
-			await fs.writeFile(brief.reportPath, `${role} report`);
-			return {
-				built,
-				brief,
-				base: {
-					contractVersion: '1.0.0',
-					runId: brief.runId,
-					attemptId: brief.attemptId,
-					jiraKey: 'PJ-1',
-					role,
-					sessionId: session,
-					briefHash: built.briefHash,
-					reportPath: brief.reportPath,
-					openQuestions: [],
-					verdict: 'pass',
-				},
-			};
-		};
 		await makeBrief('coding', 'coding-1', 1);
 		const readme = path.join(root, 'README.md');
 		const original = await fs.readFile(readme, 'utf8');
@@ -295,9 +320,9 @@ describe('workflow integration', () => {
 		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toContain('--role branch-review');
 		const firstReview = await app.orchestrator.buildBrief('PJ-1', { role: 'branch-review' });
 		await expect(app.orchestrator.portable.dispatch('PJ-1', firstReview.attemptId!, 'coding-1')).rejects.toThrow(
-			/fresh worker/
+			/Use the task reviewer session/
 		);
-		await app.orchestrator.portable.dispatch('PJ-1', firstReview.attemptId!, 'cancelled-review');
+		await app.orchestrator.portable.dispatch('PJ-1', firstReview.attemptId!, 'review-1');
 		await expect(app.orchestrator.portable.cancel('PJ-1', false)).rejects.toThrow(/Stop/);
 		await app.orchestrator.portable.cancel('PJ-1', true);
 		const branch = await makeBrief('branch-review', 'review-1');
@@ -362,6 +387,7 @@ describe('workflow integration', () => {
 		});
 		expect((await app.orchestrator.preparePR('PJ-1')).content).toContain('PJ-1');
 		await app.orchestrator.addFixStep('PJ-1', 'Correct wording', ['README.md']);
+		await approvePlan();
 		await expect(app.orchestrator.portable.requirePass('PJ-1', 'branch-review')).rejects.toThrow(/current passing/);
 		// A coding worker from another step is not reused; a retry of the same step may keep its worker.
 		const otherStep = await app.orchestrator.buildBrief('PJ-1', { role: 'coding', stepId: 2 });
@@ -386,7 +412,7 @@ describe('workflow integration', () => {
 		await expect(app.orchestrator.verifyTask('PJ-1')).rejects.toMatchObject({ code: 'CODE_REVIEW_NOT_PASSED' });
 
 		// The next review covers only the changes since the last passing review.
-		const second = await makeBrief('branch-review', 'review-2');
+		const second = await makeBrief('branch-review', 'review-1');
 		expect(second.brief.reviewBaseSha).toBe(branch.brief.repository.headSha);
 		expect(second.brief.diffRange).toBe(`${branch.brief.repository.headSha}..${second.brief.repository.headSha}`);
 		const secondResult = {
@@ -431,6 +457,8 @@ describe('workflow integration', () => {
 		await app.orchestrator.buildContext('PJ-1', { materialsFile: material });
 		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toThrow(/requirement decision/);
 		await confirmPending(app, 'PJ-1');
+		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toMatchObject({ code: 'PLAN_NOT_APPROVED' });
+		await approvePlan();
 		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toMatchObject({ code: 'CODE_REVIEW_NOT_PASSED' });
 		await expect(app.orchestrator.portable.requirePass('PJ-1', 'verify')).rejects.toMatchObject({
 			code: 'TASK_NOT_VERIFIED',

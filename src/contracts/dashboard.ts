@@ -52,7 +52,6 @@ export const summarySchema = z.object({
 	runId: str.nullable(),
 	title: str,
 	profile: z.enum(['quick', 'standard', 'complex']).optional(),
-	mode: z.enum(['legacy', 'portable', 'strict']),
 	status: str,
 	displayStatus: z.enum(statuses),
 	revision: str,

@@ -336,7 +336,7 @@ export default function UserSkills() {
 				<>
 					<Disclosure title="查看本地目录与使用方式">
 						<p>
-							当前用户跨项目共享，无需绑定项目。将引用参数追加到 <code>vibe start --strict</code>{' '}
+							当前用户跨项目共享，无需绑定项目。将引用参数追加到 <code>vibe start</code>{' '}
 							命令即可在新任务中使用。
 						</p>
 						<Typography.Text type="secondary" copyable>

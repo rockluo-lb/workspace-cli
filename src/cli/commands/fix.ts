@@ -9,7 +9,7 @@ interface StepOptions {
 	file: string[];
 	acceptance: string[];
 	filesFrom?: string;
-	fromDiff?: boolean;
+
 	type?: StepType;
 	description?: string;
 }
@@ -19,10 +19,9 @@ function addStepOptions(command: Command, defaultType: StepType): Command {
 		.requiredOption('--message <text>', 'Commit message body for the new step')
 		.option('--file <path>', 'File or glob the step may change (repeat for several)', collect, [] as string[])
 		.option('--files-from <path>', 'Text file listing one file or glob per line')
-		.option('--from-diff', 'Add every file currently changed in the worktree')
 		.option(
 			'--acceptance <id>',
-			'Acceptance criterion assigned to this strict repair step (repeatable)',
+			'Acceptance criterion assigned to this repair step (repeatable)',
 			collect,
 			[] as string[]
 		)
@@ -40,7 +39,6 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 				type: options.type,
 				description: options.description,
 				acceptanceIds: options.acceptance,
-				fromDiff: options.fromDiff,
 			});
 			printValue('Add Step', result);
 		});
@@ -54,29 +52,8 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 				type: options.type,
 				description: options.description,
 				acceptanceIds: options.acceptance,
-				fromDiff: options.fromDiff,
 				replan: true,
 			});
 			printValue('Extend Plan', result);
-		});
-
-	program
-		.command('tweak')
-		.argument('<jiraKey>')
-		.requiredOption('--message <text>', 'Commit message body')
-		.addOption(new Option('--type <type>', 'Commit prefix').choices(STEP_TYPES).default('fix'))
-		.description('Lead commits a small worktree change (at most 3 files, 40 lines) as a checked step')
-		.action(async (jiraKey: string, options: { message: string; type: StepType }) => {
-			const app = await getApp();
-			printValue('Tweak', await app.orchestrator.tweakTask(jiraKey, options.message, { type: options.type }));
-		});
-
-	program
-		.command('sync')
-		.argument('<jiraKey>')
-		.description('Record commits made on the task branch outside vibe and reopen review and verification')
-		.action(async (jiraKey: string) => {
-			const app = await getApp();
-			printValue('Sync Task', await app.orchestrator.syncTask(jiraKey));
 		});
 }

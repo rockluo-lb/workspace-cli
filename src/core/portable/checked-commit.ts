@@ -1,31 +1,6 @@
 import fs from 'fs-extra';
-import { createPublicKey, verify } from 'node:crypto';
 import { simpleGit } from 'simple-git';
-import type { StartTaskOptions, StrictWorkflow } from '../shared/types.js';
 import { writeOnce } from './artifacts.js';
-
-export async function configureStrict(options?: StartTaskOptions): Promise<StrictWorkflow | undefined> {
-	if (!options?.strict) {
-		if (
-			options?.hostEnforced ||
-			options?.hostPublicKey ||
-			options?.skillFiles?.length ||
-			options?.verifySkillFiles?.length
-		)
-			throw new Error('Host enforcement, public key and skill settings require --strict');
-		return;
-	}
-	if (!options.issueFile || !options.leadSessionId?.trim() || !options.hostEnforced || !options.hostPublicKey)
-		throw new Error('Strict start requires --issue, --lead-session, --host-enforced and --host-public-key');
-	const key = createPublicKey(await fs.readFile(options.hostPublicKey));
-	if (key.asymmetricKeyType !== 'ed25519') throw new Error('The strict host public key must be Ed25519');
-	return { hostPublicKey: key.export({ type: 'spki', format: 'pem' }).toString(), acceptanceTraceVersion: 1 };
-}
-
-export function authenticateResult(settings: StrictWorkflow, bytes: Buffer, signature?: Buffer) {
-	if (!signature || !verify(null, bytes, settings.hostPublicKey, signature))
-		throw new Error('Strict result requires a valid Ed25519 signature from the registered host');
-}
 
 export interface CommitIntent {
 	step: number;

@@ -38,9 +38,7 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 		['coded', 'verified', 'reviewed'].includes(currentStepStatus) &&
 		(await hasCurrentCheck(services, progress, plan, progress.currentStep));
 	const portableNext =
-		progress.portable &&
-		!['initialized', 'context_ready', 'aborted'].includes(progress.status) &&
-		(progress.portable.strict || !['planned', 'reviewing'].includes(progress.status))
+		progress.portable && !['initialized', 'context_ready', 'aborted'].includes(progress.status)
 			? await services.portable.nextAction(jiraKey)
 			: undefined;
 	if (portableNext) return { jiraKey, status: progress.status, pendingSteps, ...portableNext };
@@ -89,7 +87,7 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 
 export async function abortTask(services: WorkflowServices, jiraKey: string): Promise<AbortTaskResult> {
 	const progress = await requireProgress(services, jiraKey);
-	if (progress.portable?.strict) await services.portable.ensureIdle(jiraKey);
+	if (progress.portable) await services.portable.ensureIdle(jiraKey);
 	const aborted = updateTaskStatus(progress, 'aborted');
 	await services.deps.taskStore.saveProgress(jiraKey, aborted);
 	const commitLine =

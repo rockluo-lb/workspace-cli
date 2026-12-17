@@ -58,7 +58,7 @@ export async function verifyTask(services: WorkflowServices, jiraKey: string): P
 		throw new AppError('VERIFY_FAILED', failed.lastError);
 	}
 
-	const waitsForAcceptance = progress.portable?.strict?.acceptanceTraceVersion || plan.spec?.verificationMethods;
+	const waitsForAcceptance = progress.portable || plan.spec?.verificationMethods;
 	if (!waitsForAcceptance)
 		await services.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(verifying, 'pr_ready'));
 	const outcome = waitsForAcceptance ? 'command checks passed; waiting for the acceptance result' : 'passed';

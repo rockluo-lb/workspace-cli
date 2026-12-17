@@ -77,7 +77,7 @@ ${
 	review.needsDecision
 		? '- 等待人工决策。运行 `vibe decision <JIRA_KEY>` 查看待确认事项。'
 		: review.approved
-			? '- 计划检查通过。运行 `vibe resume <JIRA_KEY>` 查看下一步，Strict 模式仍需独立审核。'
+			? '- 计划检查通过。运行 `vibe resume <JIRA_KEY>` 查看下一步，仍需独立审核。'
 			: '- 请携带上述未决问题询问用户，补充信息后重新运行 `vibe plan` 完善计划，再次 `vibe review`。'
 }
 `;

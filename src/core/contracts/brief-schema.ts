@@ -92,15 +92,13 @@ const briefBase = runIdentitySchema.extend({
 	notes: z.array(text),
 	/** Structured handoff summaries, never an entire agent conversation. */
 	handoff: z.array(z.strictObject({ from: roleSchema, sourceId: text, summary: text })),
-	strict: z
-		.strictObject({
-			contextVersion: text,
-			issueVersion: text,
-			reviewerSessionId: text.optional(),
-			previousReviewPath: text.optional(),
-			previousReviewAttemptId: text.optional(),
-		})
-		.optional(),
+	reviewContext: z.strictObject({
+		contextVersion: text,
+		issueVersion: text,
+		reviewerSessionId: text.optional(),
+		previousReviewPath: text.optional(),
+		previousReviewAttemptId: text.optional(),
+	}),
 	contextSources: z.array(contextSourceSchema),
 });
 

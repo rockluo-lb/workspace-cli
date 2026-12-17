@@ -392,13 +392,6 @@ export interface PortableDefinitions {
 		}
 	>;
 }
-export interface StrictWorkflow {
-	hostPublicKey: string;
-	acceptanceTraceVersion?: 1;
-	/** Source snapshots from strict tasks started before definition packaging. */
-	skills?: PinnedSource[];
-}
-
 export interface AcceptanceFeedback {
 	request: DecisionRequest;
 	runId: string;
@@ -421,7 +414,6 @@ export interface ProgressState {
 		runId: string;
 		baseSha: string;
 		leadSessionId: string;
-		strict?: StrictWorkflow;
 		definitions?: PortableDefinitions;
 	};
 	/** Every task status change with its time, for phase-level elapsed time. */
@@ -519,9 +511,6 @@ export interface StartTaskOptions {
 	base?: string;
 	/** Cross-repository group for one Jira ticket worked on in several repositories. */
 	group?: string;
-	strict?: boolean;
-	hostEnforced?: boolean;
-	hostPublicKey?: string;
 	enabledSkills?: string[];
 	skillFiles?: string[];
 	verifySkillFiles?: string[];

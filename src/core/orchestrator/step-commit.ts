@@ -3,7 +3,7 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { shellQuote } from '../execution/files-placeholder.js';
-import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/strict.js';
+import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/checked-commit.js';
 import { AppError } from '../shared/errors.js';
 import type { CommitStepResult, ExecutionPlan, PlanStep, ProgressState } from '../shared/types.js';
 import { assertValidCommitMessage } from '../shared/validation.js';
@@ -24,7 +24,7 @@ export async function commitStep(
 	if (!step) {
 		throw new AppError('STEP_NOT_FOUND', `Step ${stepId} not found for ${jiraKey}`);
 	}
-	const intentPath = progress.portable?.strict ? services.portable.commitIntentPath(jiraKey, progress) : undefined;
+	const intentPath = progress.portable ? services.portable.commitIntentPath(jiraKey, progress) : undefined;
 	const pending = intentPath && (await readCommitIntent(intentPath));
 	if (pending) {
 		await services.portable.ensureIdle(jiraKey, true);
@@ -72,13 +72,13 @@ export async function commitStep(
 		throw new AppError('DIFF_OUT_OF_SCOPE', `${guard.errors.join('; ')}${hint}`);
 	}
 
-	const git = progress.portable?.strict ? simpleGit(services.deps.rootDir) : undefined;
+	const git = progress.portable ? simpleGit(services.deps.rootDir) : undefined;
 	if (git) {
 		const staged = (await git.raw(['diff', '--cached', '--name-only', '--no-renames', '-z']))
 			.split('\0')
 			.filter(Boolean);
 		if (staged.some((file) => !changedFiles.includes(path.normalize(file))))
-			throw new Error('Strict commit found staged files outside the checked changes');
+			throw new Error('Vibe commit found staged files outside the checked changes');
 	}
 	await services.deps.gitService.addFiles(changedFiles);
 
@@ -115,9 +115,8 @@ async function recordStepCommit(
 	if (step.status !== 'committed') {
 		assertStepTransition(step.status, 'committed');
 		step.status = 'committed';
-		// Legacy plans collect actual paths. Strict plans retain the approved scope.
-		if (!progress.portable?.strict)
-			step.expectedFiles = [...new Set([...step.expectedFiles, ...changedFiles])].sort();
+		// Legacy plans collect actual paths. Vibe plans retain the approved scope.
+		if (!progress.portable) step.expectedFiles = [...new Set([...step.expectedFiles, ...changedFiles])].sort();
 		await services.deps.taskStore.savePlan(jiraKey, plan);
 	}
 	delete progress.checkedStep;
