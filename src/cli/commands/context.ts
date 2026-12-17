@@ -15,6 +15,6 @@ export function registerContextCommand(program: Command, getApp: () => Promise<A
 			const app = await getApp();
 			const result = await app.orchestrator.buildContext(jiraKey, { materialsFile: options.addMaterial });
 			printValue('Build Context', result);
-			guideLead('advance');
+			guideLead('advance', `vibe resume ${jiraKey}`);
 		});
 }

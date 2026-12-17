@@ -37,6 +37,7 @@ export function registerCodeCommand(program: Command, getApp: () => Promise<AppC
 					`${automaticHandoff} ${result.verifyResults?.length ?? 0} passed. Changed files: ${files}`;
 				const handoff = await app.orchestrator.recordHandoff(jiraKey, options.step, text);
 				printValue('Record Handoff', { handoffPath: handoff.logPath });
+				process.stdout.write('将本步检查和交接结果返回宿主，宿主接收后继续推进。\n');
 			}
 		);
 }

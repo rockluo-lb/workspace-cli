@@ -119,7 +119,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 						console.error(`Task already started. Retry with vibe context ${jiraKey} without restarting.`);
 						throw error;
 					}
-				} else guideLead('advance');
+				} else guideLead('advance', `vibe context ${jiraKey}`);
 			}
 		);
 }

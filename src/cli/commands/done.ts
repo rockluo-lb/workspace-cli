@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 import { AppError } from '../../core/shared/errors.js';
 import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { printAfterWrite, printValue } from '../runtime.js';
 
 export function registerDoneCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	program
@@ -36,6 +36,6 @@ export function registerDoneCommand(program: Command, getApp: () => Promise<AppC
 			}
 
 			const commitResult = await app.orchestrator.commitStep(jiraKey, options.step);
-			printValue(`Commit Step ${options.step}`, commitResult);
+			await printAfterWrite(app, jiraKey, `Commit Step ${options.step}`, commitResult);
 		});
 }

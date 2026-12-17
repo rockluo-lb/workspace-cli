@@ -25,9 +25,13 @@ Dispatched workers use their generated brief and its retained sources.
 
 ## Lead communication at every stage
 
-Apply this in every mode, including restarts and resumed tasks. At each boundary (context, plan, review, checked commit, verification and delivery), tell the user what changed, what remains uncertain and what you will do next. A successful CLI command ends one operation. Continue the requested work in the same turn when the next action is authorized.
+For every mode, report intermediate progress in a non-final update. Keep the same requested outcome across user replies. A fetched design, a located API, a completed check or a resolved blocker does not complete delivery. Before ending a turn, check the latest action and whether any authorized work remains.
 
-- After context collection, reconcile the acceptance criteria with available evidence and draft the plan. If the request covers only initialization or the next stage needs a choice, ask a concrete question before ending the turn. For example, “Should I prepare the two-step migration plan from the local snapshot, or wait for the missing dialog designs?”
+- **CONTINUE** — perform the next authorized action now. Follow context → plan → review → checked steps → branch review → verification → delivery. Do not end on a promise to continue.
+- **WAIT_WORKER** — send the registered brief, wait through the host and accept the result. Never rely on another user message to resume a worker.
+- **RECOVER** — preserve the run, inspect evidence and try safe recovery. If external input is essential, ask for it. If recovery is impossible, report the specific failed action and remaining work.
+- **ASK_USER** — ask an actual question before pausing. Continue independent work while waiting. Resume from the reply without requesting a second confirmation.
+- **DELIVER / STOP** — give a final answer only when the requested scope is complete with evidence, the user stops or narrows the task, or a concrete blocker remains with no authorized next action. A request limited to initialization ends after verified initialization.
 - When input is needed, ask the user directly in their language using the host's question UI if available. Give the options, your recommendation and its effect. For a missing worker, failed check or inaccessible artifact, try safe recovery first. If still blocked, explain the blocker and ask for the specific input that unblocks it. Never leave a status label or CLI command as the only handoff.
 - Lead runs every Vibe command. The user answers in chat. Never ask the user to run a command, type a terminal phrase or report back after approval.
 - Workers return open questions to Lead. Only Lead asks the user. At delivery, report evidence and gaps and ask about any outstanding acceptance choice. Do not publish without authorization.

@@ -2,6 +2,7 @@ import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { createApp } from '../core/create-app.js';
 import type { StateBaseInit } from '../core/shared/state-paths.js';
+import type { ResumeResult, ReviewResult } from '../core/shared/types.js';
 import { renderValueScreen } from './render.js';
 
 export type QueryContext = Omit<AppContext, 'stateBase'>;
@@ -41,21 +42,40 @@ export async function printTaskFiles(app: QueryContext, key: string) {
 }
 
 const guidance = {
-	context: '核对验收条件，继续制定计划。若仅获授权初始化，请询问用户是否继续制定计划。',
-	decision:
-		'宿主在目标项目运行 vibe decision KEY 查看待决策事项，用提问工具向用户说明选项、影响和建议，等待对话回复。明确同意后由宿主执行当前决策命令并继续，Strict 需可信签名。要求调整则修订后重问。不要让用户执行命令，不得自行批准。',
-	advance: '向用户说明阶段结果和下一步。已获授权且无阻塞时继续推进。需要暂停时，请先向用户提出具体问题和建议选项。',
-	delivery: '汇报验收证据和遗留问题，询问尚未确定的交付选择。发布需要明确授权。',
-};
+	context: ['CONTINUE', '核对验收条件并制定计划。仅要求初始化时，报告初始化结果后结束。'],
+	decision: ['ASK_USER', '宿主核对本次决策，说明选项、影响和建议，实际提问并等待回复。'],
+	clarify: ['ASK_USER', '列出尚未解决的具体问题及建议，向用户提问。收到答复后更新规格和计划，重新评审。'],
+	advance: ['CONTINUE', '本轮直接执行已授权的下一步。进度更新不结束本轮，不要等待用户说继续。'],
+	wait: ['WAIT_WORKER', '宿主等待当前执行者返回并接收结果。不要重复派发或让用户催办。'],
+	recover: ['RECOVER', '保留现有工作，先处理可恢复问题。确需用户输入时提出具体问题。'],
+	stopped: ['STOP', '任务已终止。未经明确授权不要重启。'],
+	delivery: ['DELIVER', '汇报交付结果、验收证据和遗留问题。发布需要明确授权。'],
+} as const;
 
-export function guideLead(stage: keyof typeof guidance) {
-	process.stdout.write(`Lead · ${guidance[stage]}\n`);
+export function guideLead(stage: keyof typeof guidance, action?: string) {
+	const [state, instruction] = guidance[stage];
+	process.stdout.write(`Lead · ${state} · ${instruction}${action ? ' ' + action : ''}\n`);
 }
 
-// Guidance is best-effort after a durable action. A read failure must never trigger a replay.
-export function nextAfterWrite(app: QueryContext, key: string) {
-	return app.orchestrator.resumeTask(key).then(
-		(result) => result.nextAction,
-		() => `vibe resume ${key}`
-	);
+export function guideResume(result: ResumeResult) {
+	if (result.status === 'aborted') return guideLead('stopped');
+	if (result.decision) return guideLead('decision', result.decision.nextAction);
+	if (result.actionKind === 'wait') return guideLead('wait');
+	if (result.actionKind === 'recover' || (result.status === 'failed' && !result.actionKind))
+		return guideLead('recover');
+	guideLead(result.status === 'context_ready' ? 'context' : 'advance');
+}
+
+export function guideReview({ review, nextAction }: ReviewResult) {
+	if (review.needsDecision) return guideLead('decision', nextAction);
+	if (!review.approved && review.openQuestions.length) return guideLead('clarify');
+	guideLead('advance');
+}
+
+// Reading guidance after a successful write must never trigger a replay.
+export async function printAfterWrite(app: QueryContext, key: string, title: string, value: object) {
+	const next = await app.orchestrator.resumeTask(key).catch(() => undefined);
+	printValue(title, { ...value, nextAction: next?.nextAction ?? `vibe resume ${key}` });
+	if (next) guideResume(next);
+	else guideLead('recover', `写入已成功，仅重试 vibe resume ${key}。`);
 }

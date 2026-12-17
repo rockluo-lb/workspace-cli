@@ -19,4 +19,4 @@ Read requirements, plan and progress directly from the listed local files as tex
 
 Never use a browser, open tabs, screenshots, OCR or web APIs to inspect Vibe memory, task state, requirements, plans or approvals. If a file is missing, check the project directory and `VIBE_STATE_ROOT`, then use `vibe show KEY`. For a pending decision, Lead runs `vibe decision KEY`, asks the user in chat and records their explicit answer.
 
-Keep following the guide through verification and delivery.
+Use progress updates for intermediate findings. Continue authorized work in the same turn. Wait for dispatched results yourself. Ask a concrete question before pausing for user input. End only on completion of the requested scope, explicit stop or an unresolved blocker after safe recovery.

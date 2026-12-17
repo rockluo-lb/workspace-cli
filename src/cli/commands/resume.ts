@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
 import type { QueryContext } from '../runtime.js';
-import { guideLead, printTaskFiles, printValue } from '../runtime.js';
+import { guideResume, printTaskFiles, printValue } from '../runtime.js';
 import { requireTaskEntry } from '../task-entry.js';
 
 export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
@@ -36,6 +36,6 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 					console.warn('本地记忆暂不可读，沿用本次任务记录。');
 				}
 			}
-			guideLead(result.decision ? 'decision' : result.status === 'context_ready' ? 'context' : 'advance');
+			guideResume(result);
 		});
 }

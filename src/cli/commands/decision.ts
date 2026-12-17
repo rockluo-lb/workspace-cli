@@ -3,7 +3,7 @@ import fs from 'fs-extra';
 import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { pendingDecision, recordDecision } from '../../core/approval/decision.js';
-import { guideLead, printTaskFiles, printValue, type QueryContext } from '../runtime.js';
+import { guideLead, guideResume, printTaskFiles, printValue, type QueryContext } from '../runtime.js';
 import { requireTaskEntry } from '../task-entry.js';
 
 export function registerDecisionCommand(
@@ -106,7 +106,7 @@ export function registerDecisionCommand(
 				}
 				const result = await orchestrator.resumeTask(key);
 				printValue('Resume', result);
-				guideLead(result.decision ? 'decision' : 'advance');
+				guideResume(result);
 			}
 		);
 }
