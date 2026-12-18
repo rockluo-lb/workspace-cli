@@ -155,7 +155,10 @@ export async function assembleBrief(input: {
 		lessons,
 		...(memory.selection && { memory: memory.selection.summary }),
 		decisions,
-		notes: options.notes ?? [],
+		notes: [
+			'回复和结果 JSON 中的摘要、交接、问题、评审建议、验证观察及阻塞原因直接用简体中文撰写。原始证据、标识符、命令、路径和枚举保持原样。',
+			...(options.notes ?? []),
+		],
 		handoff,
 		contextSources: sources,
 	};
@@ -189,7 +192,7 @@ export async function assembleBrief(input: {
 
 export function renderPortableBrief(brief: RoleBrief): string {
 	const sourceInstructions =
-		'所有面向人的记录使用简体中文，包括摘要、计划、开放问题、评审发现与建议、验证观察和阻塞原因。保留原始引用、技术标识、命令、路径和枚举。 Read required sources once per content hash. Apply the shared contract and your assigned role card. Open optional sources only when relevant.';
+		'Read required sources once per content hash. Apply the shared contract and your assigned role card. Open optional sources only when relevant.';
 	const reviewInstructions = brief.reviewContext?.previousReviewPath
 		? ' Read the prior review receipt and explicitly close or carry forward its findings.'
 		: '';

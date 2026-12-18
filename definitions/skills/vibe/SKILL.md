@@ -7,9 +7,9 @@ description: Guide a Vibe CLI delivery task from Jira intake through local PR dr
 
 ## Required entry for every Vibe delivery
 
-任务记录统一用简体中文。导入时保留 Jira 原文和 materials。若标题、说明或验收条件含外语，在同一份导入 JSON 顶层附加 `zhCN`，例如 `{"summary":"邮件设置","description":"配置发件服务","acceptanceCriteria":["可保存配置"]}`。逐项对应 issue，保持顺序、范围和否定条件，缺失的说明留空。无需增加审批或等待外部翻译服务。
+宿主直接用简体中文向用户提问、汇报进展、说明详情和交付结果。首次整理需求时，直接用简体中文填写 `issue.summary`、`issue.description` 和 `issue.acceptanceCriteria`，保留实际范围、否定条件和验收顺序。Jira 原文作为来源保留在 `materials`。不生成双语副本，不追加翻译步骤。
 
-计划摘要、需求规格、步骤、风险、决策理由、交接、评审发现和建议、验证观察、阻塞说明及交付摘要均使用简体中文。技术名称、命令、路径、链接、枚举、引用原文、用户原话和日志保持原样。
+宿主和各角色在写入计划、步骤、风险、决策理由、交接、评审发现与建议、验证观察、阻塞原因和修复说明时直接用简体中文。续作也遵循此规则，无需重写历史记录。技术名称、命令、路径、链接、枚举、原始证据和用户原话保持原样。
 
 Before investigating implementation, collecting design details or editing code, execute the entry check. Run `vibe skill` for the full AI workflow guide, then `vibe resume KEY` in the target project with the actual Jira key. This is an installed shell CLI. Check `command -v vibe` if needed. Searching repository scripts or tool catalogs does not initialize a task.
 
