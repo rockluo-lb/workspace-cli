@@ -307,6 +307,7 @@ export default function Detail({ data }: { data: Overview }) {
 	const [notice, holder] = message.useMessage();
 	const [params, setParams] = useSearchParams();
 	const workspace = params.get('workspace');
+	const [compactTodos, setCompactTodos] = useState(false);
 	const [todoRun, setTodoRun] = useState<string>();
 	const summary = data.tasks.find((t) => t.jiraKey === key && t.workspace === (workspace || data.workspace));
 	const q = useQuery({
@@ -403,6 +404,8 @@ export default function Detail({ data }: { data: Overview }) {
 				)}
 			</div>
 			<TodoList
+				compact={compactTodos}
+				onCompactChange={setCompactTodos}
 				open={todoRun === runKey}
 				onOpenChange={(open) => setTodoRun(open ? runKey : undefined)}
 				task={task}
