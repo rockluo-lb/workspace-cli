@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HeuristicCodeReviewer } from '../../src/core/planning/code-reviewer.js';
 import { defaultConfig } from '../../src/core/shared/config.js';
-import type {
-	CodeReviewInput,
-	DiffGuardResult,
-	DiffStat,
-	PlanStep,
-	RepoContext,
-} from '../../src/core/shared/types.js';
+import type { CodeReviewInput, DiffGuardResult, DiffStat, PlanStep, RepoContext } from '../../src/core/shared/types.js';
 
 function makeInput(overrides: {
 	step?: Partial<PlanStep>;
@@ -126,14 +120,18 @@ describe('HeuristicCodeReviewer', () => {
 		const review = reviewer.review(
 			makeInput({
 				diffStats: [
-					{ file: 'src/api/reporting.ts', insertions: defaultConfig.codeReview.maxInsertions + 50, deletions: 0 },
+					{
+						file: 'src/api/reporting.ts',
+						insertions: defaultConfig.codeReview.maxInsertions + 50,
+						deletions: 0,
+					},
 				],
 			})
 		);
 
 		expect(review.passed).toBe(false);
 		expect(review.findings.some((finding) => finding.category === 'complexity')).toBe(true);
-		expect(review.findings.some((finding) => finding.message.includes('未改动任何测试'))).toBe(true);
+		expect(review.findings.some((finding) => finding.message.includes('without test changes'))).toBe(true);
 	});
 
 	it('asks to split files that grow past the line limit in this step', () => {
@@ -143,11 +141,9 @@ describe('HeuristicCodeReviewer', () => {
 			{ file: 'src/api/legacy.ts', insertions: 5, deletions: 1, lines: limit + 200 },
 			{ file: 'src/api/small.ts', insertions: 10, deletions: 0, lines: 120 },
 		];
-		const review = reviewer.review(
-			makeInput({ changedFiles: diffStats.map((stat) => stat.file), diffStats })
-		);
+		const review = reviewer.review(makeInput({ changedFiles: diffStats.map((stat) => stat.file), diffStats }));
 
-		const splitFindings = review.findings.filter((finding) => finding.message.includes('拆分边界'));
+		const splitFindings = review.findings.filter((finding) => finding.message.includes('Split at clear'));
 		expect(splitFindings.map((finding) => finding.file)).toEqual(['src/api/reporting.ts']);
 	});
 
@@ -161,9 +157,7 @@ describe('HeuristicCodeReviewer', () => {
 			{ file: 'src/api/reporting.test.ts', insertions: 150, deletions: 0 },
 			{ file: 'tests/reporting.spec.ts', insertions: 150, deletions: 0 },
 		];
-		const review = reviewer.review(
-			makeInput({ changedFiles: diffStats.map((stat) => stat.file), diffStats })
-		);
+		const review = reviewer.review(makeInput({ changedFiles: diffStats.map((stat) => stat.file), diffStats }));
 
 		expect(review.findings).toHaveLength(0);
 		expect(review.passed).toBe(true);

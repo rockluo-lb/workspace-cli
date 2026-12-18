@@ -38,31 +38,53 @@ export async function printTaskFiles(app: QueryContext, key: string) {
 	const files = await taskFiles(app, key);
 	if (output.json) return printValue('Task Files', files);
 	process.stdout.write(
-		'任务资料 · 直接只读文件，禁止通过浏览器、截图或网页接口查询流程状态。\n' +
+		'Task files: read local files directly. Never inspect workflow state through a browser, screenshots or web APIs.\n' +
 			JSON.stringify(files, null, 2) +
 			'\n'
 	);
 }
 
 const guidance = {
-	base: ['ASK_USER', '请直接向用户提问，禁止默认选择当前分支。'],
-	context: ['CONTINUE', '核对验收条件并制定计划。仅要求初始化时，报告初始化结果后结束。'],
+	base: ['ASK_USER', 'Ask the user for the base branch. Never assume the current branch.'],
+	context: [
+		'CONTINUE',
+		'Check acceptance criteria and prepare a plan. If the user only requested initialization, report the result and stop.',
+	],
 	decision: [
 		'ASK_USER',
-		'宿主先读取当前决策，再通过提问工具说明范围、风险和建议，等待用户明确答复。由宿主执行命令。',
+		'Read the pending decision, then ask about scope, risks and the recommendation using the host question tool. Wait for an explicit answer and run the command yourself.',
 	],
-	target: ['ASK_USER', '请确认唯一可写项目和只读参考项目。仅在用户明确确认后由宿主使用 --confirm-target。'],
-	revise: ['CONTINUE', '用户已要求调整，按修改意见修订计划并重新提交，不得批准旧方案。'],
-	clarify: ['ASK_USER', '列出尚未解决的具体问题及建议，向用户提问。收到答复后更新规格和计划，重新评审。'],
-	advance: ['CONTINUE', '本轮直接执行已授权的下一步。进度更新不结束本轮，不要等待用户说继续。'],
-	wait: ['WAIT_WORKER', '宿主等待当前执行者返回并接收结果。不要重复派发或让用户催办。'],
-	recover: ['RECOVER', '保留现有工作，先处理可恢复问题。确需用户输入时提出具体问题。'],
-	stopped: ['STOP', '任务已终止。未经明确授权不要重启。'],
-	delivery: ['DELIVER', '汇报交付结果、验收证据和遗留问题。发布需要明确授权。'],
+	target: [
+		'ASK_USER',
+		'Confirm the only writable project and the read-only reference. Use --confirm-target only after explicit confirmation.',
+	],
+	revise: ['CONTINUE', 'Revise and resubmit the plan as requested. Do not approve the old plan.'],
+	clarify: [
+		'ASK_USER',
+		'Ask about unresolved questions and give recommendations. Update the spec and plan after the reply, then repeat review.',
+	],
+	advance: [
+		'CONTINUE',
+		'Continue the authorized next action in this turn. Do not pause after a progress update or wait for a continue message.',
+	],
+	wait: [
+		'WAIT_WORKER',
+		'Wait for the assigned worker and accept its result. Avoid duplicate dispatches or asking the user to intervene.',
+	],
+	recover: [
+		'RECOVER',
+		'Preserve existing work and try safe recovery. Ask a specific question only if user input is required.',
+	],
+	stopped: ['STOP', 'The task was aborted. Restart only with explicit authorization.'],
+	delivery: [
+		'DELIVER',
+		'Report the delivery, acceptance evidence and outstanding issues. Publishing requires explicit authorization.',
+	],
 } as const;
 
 export function guideLead(stage: keyof typeof guidance, action?: string) {
-	const [state, instruction] = guidance[stage];
+	const [state, guidanceText] = guidance[stage];
+	const instruction = 'Always reply to the user in Simplified Chinese. ' + guidanceText;
 	if (output.json) {
 		output.lead = { state, instruction, action };
 		return;
@@ -98,5 +120,5 @@ export async function printAfterWrite(app: QueryContext, key: string, title: str
 	const next = await app.orchestrator.resumeTask(key).catch(() => undefined);
 	printValue(title, { ...value, nextAction: next?.nextAction ?? `vibe resume ${key}` });
 	if (next) guideResume(next);
-	else guideLead('recover', `写入已成功，仅重试 vibe resume ${key}。`);
+	else guideLead('recover', `The write succeeded. Retry only vibe resume ${key}.`);
 }

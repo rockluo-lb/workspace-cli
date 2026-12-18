@@ -1,11 +1,5 @@
 import { TEST_FILE_PATTERN, isCodeFile } from '../shared/file-kinds.js';
-import type {
-	CodeReview,
-	CodeReviewFinding,
-	CodeReviewInput,
-	CodeReviewer,
-	DiffStat,
-} from '../shared/types.js';
+import type { CodeReview, CodeReviewFinding, CodeReviewInput, CodeReviewer, DiffStat } from '../shared/types.js';
 
 const ABSTRACTION_SMELL_PATTERN =
 	/(abstract|factory|manager|wrapper|provider-base|base-[a-z]+|strategy|adapter|helper|utils?)\.(ts|tsx|js|jsx)$/i;
@@ -49,14 +43,14 @@ export class HeuristicCodeReviewer implements CodeReviewer {
 		for (const error of scopeResult.errors) {
 			addFinding({
 				category: 'scope',
-				message: `改动超出步骤范围：${error}`,
+				message: `Change outside step scope: ${error}`,
 				weight: 0.3,
 			});
 		}
 		for (const warning of scopeResult.warnings) {
 			addFinding({
 				category: 'scope',
-				message: `范围提示：${warning}`,
+				message: `Scope warning: ${warning}`,
 				weight: 0.05,
 			});
 		}
@@ -64,7 +58,7 @@ export class HeuristicCodeReviewer implements CodeReviewer {
 		if (insertions > config.codeReview.maxInsertions) {
 			addFinding({
 				category: 'complexity',
-				message: `本步骤新增 ${insertions} 行（阈值 ${config.codeReview.maxInsertions}）。请确认是否可以拆分步骤或删减非必要实现。`,
+				message: `This step adds ${insertions} lines (limit ${config.codeReview.maxInsertions}). Consider splitting it or removing unnecessary work.`,
 				weight: 0.2,
 			});
 		}
@@ -80,7 +74,7 @@ export class HeuristicCodeReviewer implements CodeReviewer {
 			}
 			addFinding({
 				category: 'complexity',
-				message: `单文件 ${stat.lines} 行，超过 ${maxFileLines} 行。如果存在明确的拆分边界（独立的子组件、hook、工具函数、类型或常量），必须拆分；没有明确边界时保留并说明原因。`,
+				message: `This file has ${stat.lines} lines (limit ${maxFileLines}). Split at clear component, hook, utility, type or constant boundaries. If none exist, explain why the file should remain intact.`,
 				file: normalize(stat.file),
 				weight: 0.1,
 			});
@@ -90,7 +84,7 @@ export class HeuristicCodeReviewer implements CodeReviewer {
 			if (ABSTRACTION_SMELL_PATTERN.test(file) && pureAdditions.some((stat) => normalize(stat.file) === file)) {
 				addFinding({
 					category: 'over-engineering',
-					message: '新增了疑似抽象层文件，请确认当前需求是否真的需要该抽象（YAGNI），能否直接内联实现。',
+					message: `Check whether this new abstraction is necessary or can be inlined.`,
 					file,
 					weight: 0.15,
 				});
@@ -101,7 +95,7 @@ export class HeuristicCodeReviewer implements CodeReviewer {
 		for (const file of manifestChanged) {
 			addFinding({
 				category: 'dependency',
-				message: `改动了依赖清单，请确认新增依赖是必要的，且没有可复用的现有依赖（现有依赖：${repoContext.conventions?.dependencies.slice(0, 8).join(', ') || '未采集'}）。`,
+				message: `Check whether the dependency change is necessary and whether existing dependencies can be reused (${repoContext.conventions?.dependencies.slice(0, 8).join(', ') || 'unknown'}).`,
 				file,
 				weight: 0.15,
 			});
@@ -118,7 +112,7 @@ export class HeuristicCodeReviewer implements CodeReviewer {
 				if (!covered) {
 					addFinding({
 						category: 'convention',
-						message: `项目配置了 ${conventions.lintTools.join('/')}，但步骤验证命令未覆盖 ${lintScripts.join(' / ')}，请按项目规范补充验证。`,
+						message: `The project uses ${conventions.lintTools.join('/')}. Include the missing checks (${lintScripts.join(' / ')}) according to project conventions.`,
 						weight: 0.1,
 					});
 				}
@@ -145,7 +139,7 @@ export class HeuristicCodeReviewer implements CodeReviewer {
 		) {
 			addFinding({
 				category: 'convention',
-				message: `新增 ${insertions} 行源码但未改动任何测试，项目已配置 ${repoContext.testTools.join('/')}，请补充或说明为何不需要测试。`,
+				message: `This change adds ${insertions} lines without test changes. The project uses ${repoContext.testTools.join('/')}. Cover the changes or explain why tests are unnecessary.`,
 				weight: 0.12,
 			});
 		}
@@ -156,7 +150,9 @@ export class HeuristicCodeReviewer implements CodeReviewer {
 		const passed = riskScore <= threshold;
 
 		if (reachedMaxIterations && riskScore > threshold) {
-			signals.push(`reached max code review iterations (${config.codeReview.maxIterations}); unresolved risk remains above threshold`);
+			signals.push(
+				`reached max code review iterations (${config.codeReview.maxIterations}); unresolved risk remains above threshold`
+			);
 		}
 
 		signals.push(

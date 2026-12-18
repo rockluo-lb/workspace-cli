@@ -17,9 +17,9 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 			pendingSteps,
 			actionKind: 'base',
 			nextAction:
-				'向用户确认 ' +
+				'Ask the user in Simplified Chinese for the base branch of ' +
 				progress.branch +
-				' 的基线分支。收到回复后宿主执行 vibe base ' +
+				'. After the reply, run vibe base ' +
 				jiraKey +
 				' --base <branch>',
 		};

@@ -44,7 +44,8 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 				options.todo !== undefined
 					? (await readTodos(app, jiraKey)).items.find((t) => t.token === options.todo && !t.completion)
 					: undefined;
-			if (options.todo !== undefined && !todo) throw Error('待办已完成或已变化，请重新读取清单。');
+			if (options.todo !== undefined && !todo)
+				throw Error('TODO changed or completed. Read the current list again.');
 			const result = await app.orchestrator.addFixStep(jiraKey, options.message, files, {
 				type: options.type,
 				dev: options.dev ?? todo?.dev,

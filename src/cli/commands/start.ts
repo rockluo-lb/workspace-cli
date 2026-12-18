@@ -83,7 +83,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 				if (existing && existing.status !== 'aborted' && !options.restart)
 					throw new AppError(
 						'CAPABILITY_UNAVAILABLE',
-						`${jiraKey} 已初始化。运行 vibe resume ${jiraKey} 继续。仅在用户明确要求重启时使用 --restart。`
+						`${jiraKey} is already initialized. Run vibe resume ${jiraKey}. Use --restart only when explicitly requested.`
 					);
 				const result = await app.orchestrator.startTask(jiraKey, {
 					profile: profileSchema.optional().parse(options.profile),
@@ -104,8 +104,11 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 				});
 				const initialized = await taskEntry(app, jiraKey);
 				if (!initialized || initialized.status !== 'initialized' || !initialized.runId)
-					throw new AppError('STATE_CORRUPTED', '未能核实初始化记录，请先核对本地任务状态。');
-				plain(`已初始化 · ${jiraKey} · run ${initialized.runId}\n`);
+					throw new AppError(
+						'STATE_CORRUPTED',
+						'Could not verify initialization. Check the local task state first.'
+					);
+				plain(`Initialized · ${jiraKey} · run ${initialized.runId}\n`);
 				printValue('Start Task', {
 					...result,
 					stateRoot: app.stateBase.baseDir,

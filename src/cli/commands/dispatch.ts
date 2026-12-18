@@ -45,7 +45,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 					printValue('Register Dispatch', await portable.activeBrief(key));
 					guideLead(
 						'wait',
-						'向已登记会话发送本次任务。上下文连续时优先发送 deltaPath，否则使用完整 jsonPath。'
+						'Message the registered worker. Use deltaPath with continuous context, otherwise use the full jsonPath.'
 					);
 					return;
 				}
@@ -68,7 +68,10 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 					throw error;
 				});
 				printValue('Register Dispatch', { ...brief, ...dispatch });
-				guideLead('wait', '向已登记会话发送本次任务。上下文连续时优先发送 deltaPath，否则使用完整 jsonPath。');
+				guideLead(
+					'wait',
+					'Message the registered worker. Use deltaPath with continuous context, otherwise use the full jsonPath.'
+				);
 			}
 		);
 	program

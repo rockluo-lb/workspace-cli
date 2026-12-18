@@ -55,14 +55,14 @@ export function registerDecisionCommand(
 					request,
 					reasons: pending.reasons,
 					plan,
-					action: '宿主在对话中提问，用户明确同意当前事项后由宿主记录原话',
+					action: 'Ask in Simplified Chinese. Record the exact reply only after explicit approval of this decision.',
 				});
 				if (output.json) return guideLead('decision', pending.nextAction);
 				plain(
-					`宿主收到明确同意后执行，--reply 后传入用户原话 · vibe decision ${key} --approve ${approvalId} --reply\n`
+					`After explicit approval, run the command with the exact user reply after --reply · vibe decision ${key} --approve ${approvalId} --reply\n`
 				);
 				plain(
-					'Lead · ASK_USER · 请用宿主提问工具补充本次范围、影响和建议并实际发问。没有提问工具时在对话中直接提问。等待回复，不要让用户运行命令。\n' +
+					'Lead · ASK_USER · Ask the user in Simplified Chinese through the host question tool or directly in chat. Explain scope, impact and recommendation. Wait for the answer and run the command yourself.\n' +
 						JSON.stringify(question) +
 						'\n'
 				);
@@ -86,7 +86,7 @@ export function registerDecisionCommand(
 				)
 					throw new AppError(
 						'PLAN_NOT_APPROVED',
-						'未收到针对当前事项的明确同意。按用户意见调整或暂停，答复不明时在对话中澄清。'
+						'No explicit approval for this decision. Apply the requested changes, pause or clarify with the user.'
 					);
 				await recordDecision(taskStore, key, {
 					...request,
@@ -107,7 +107,7 @@ export function registerDecisionCommand(
 				}
 			}
 			const result = await orchestrator.resumeTask(key).catch(() => undefined);
-			if (!result) return guideLead('recover', `已记录决定，不要重复提交。宿主执行 vibe resume ${key}。`);
+			if (!result) return guideLead('recover', `Decision recorded. Do not resubmit. Run vibe resume ${key}.`);
 			printValue('Resume', result);
 			guideResume(result);
 		});

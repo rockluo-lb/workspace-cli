@@ -22,12 +22,12 @@ export async function taskEntry(app: QueryContext, key: string) {
 	}
 	throw new AppError(
 		'STATE_CORRUPTED',
-		`${key} 的任务记录不完整或与当前项目不符。核对工作目录和 VIBE_STATE_ROOT，禁止覆盖现有记录。`
+		`${key} has incomplete records or belongs to another project. Check the working directory and VIBE_STATE_ROOT. Do not overwrite existing records.`
 	);
 }
 
 export function startInstruction(key: string) {
-	return `${key} 未初始化。宿主先取得真实需求快照，执行 vibe start ${key} --issue <issue.json>。宿主未提供会话环境变量时补充 --lead-session <session-id>。启动成功后才能推进。缺少必要输入时直接向用户提问。`;
+	return `${key} is not initialized. Obtain the real issue snapshot and run vibe start ${key} --issue <issue.json>. Supply --lead-session <session-id> when the host provides no session variable. Proceed only after successful initialization. Ask for missing inputs in Simplified Chinese.`;
 }
 
 export async function requireTaskEntry(app: QueryContext, key: string) {

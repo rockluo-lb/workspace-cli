@@ -49,7 +49,10 @@ export async function generatePlan(
 			!options?.draft?.spec?.reuse?.length ||
 			(previousPlan && progress.portable.infraSession !== infraSession))
 	)
-		throw new AppError('PLAN_INVALID', '首次规划时登记独立基建调研会话并提供 spec.reuse 清单。');
+		throw new AppError(
+			'PLAN_INVALID',
+			'Register an independent infrastructure session on the first plan with a spec.reuse checklist.'
+		);
 	const committed = (previousPlan?.steps ?? []).filter((step) => step.status === 'committed');
 	if (committed.length > 0) {
 		throw new AppError(

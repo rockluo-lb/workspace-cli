@@ -11,10 +11,10 @@ import { requireTaskEntry } from '../task-entry.js';
 export function registerTodoCommand(program: Command, getApp: () => Promise<AppContext>) {
 	program
 		.command('todo <key>')
-		.description('查看实现偏差和缺失设计，归档已核实的待办')
-		.option('--done <token>', '标记完成')
-		.option('--note <text>', '处理结果与验证依据')
-		.option('--reopen <token>', '恢复待确认')
+		.description('List deviations and design gaps or archive verified items')
+		.option('--done <token>', 'Mark complete')
+		.option('--note <text>', 'Resolution and verification evidence')
+		.option('--reopen <token>', 'Reopen an item')
 		.action(async (key: string, opts: { done?: string; note?: string; reopen?: string }) => {
 			const app = await getApp();
 			const { items, runId, dir } = await readTodos(app, key);
@@ -26,7 +26,7 @@ export function registerTodoCommand(program: Command, getApp: () => Promise<AppC
 			)
 				throw new AppError(
 					'PLAN_INVALID',
-					'使用 --done TOKEN --note "处理结果和验证依据"（最多 1000 字）或 --reopen TOKEN。'
+					'Use --done TOKEN --note "RESULT AND EVIDENCE" (up to 1000 characters) or --reopen TOKEN.'
 				);
 			if (token === undefined) return printValue('TODO List', { items });
 			printValue(
@@ -45,7 +45,7 @@ export function registerTodoCommand(program: Command, getApp: () => Promise<AppC
 export async function readTodos(app: AppContext, key: string) {
 	const p = await requireTaskEntry(app, key);
 	const runId = p.portable?.runId ?? p.runId;
-	if (!runId) throw new AppError('PLAN_INVALID', '任务缺少运行 ID。');
+	if (!runId) throw new AppError('PLAN_INVALID', 'The task has no run ID.');
 	const dir = await realpath(app.taskStore.taskDir(key));
 	const { files } = await inventory(dir);
 	const { deviations } = await attemptsFor(dir, files, key, p.portable?.runId ?? null, []);

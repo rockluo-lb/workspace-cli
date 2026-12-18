@@ -128,12 +128,15 @@ describe('HeuristicPlanReviewer', () => {
 			})
 		);
 		expect(review.approved).toBe(false);
-		expect(review.openQuestions.some((question) => question.prompt.includes('唯一改动目标'))).toBe(true);
-		expect(review.openQuestions.some((question) => question.prompt.includes('逐项对照'))).toBe(true);
+		expect(review.openQuestions.some((question) => question.prompt.includes('only writable target'))).toBe(true);
+		expect(review.openQuestions.some((question) => question.prompt.includes('itemized parity checklist'))).toBe(
+			true
+		);
 	});
 
 	it('skips questions the plan already records as decided', () => {
-		const figmaPrompt = 'Figma 链接没有节点。请先定位到具体画板再实现；整文件上下文只够做目录，不够还原界面。';
+		const figmaPrompt =
+			'The Figma link has no node. Locate the specific frame before implementation. A file link alone cannot establish visual details.';
 		const review = reviewer.review(
 			makeInput({
 				plan: {
@@ -183,6 +186,6 @@ describe('HeuristicPlanReviewer', () => {
 			})
 		);
 		expect(review.approved).toBe(false);
-		expect(review.openQuestions.some((question) => question.prompt.includes('没有节点'))).toBe(true);
+		expect(review.openQuestions.some((question) => question.prompt.includes('has no node'))).toBe(true);
 	});
 });

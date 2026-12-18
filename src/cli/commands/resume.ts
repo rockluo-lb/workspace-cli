@@ -42,7 +42,7 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 						: !(await git.raw(['diff', '--cached', '--name-only', pending.tree, '--'])).trim();
 					const nextAction = matches
 						? 'vibe commit ' + key + ' --step ' + pending.step
-						: '保留当前提交和暂存区，核对父提交、提交信息及文件差异。不要重置或删除分支。';
+						: 'Preserve commits and staged files. Check the parent commit, commit message and file changes. Do not reset or delete branches.';
 					printValue('Commit Recovery', {
 						...info,
 						step: pending.step,
@@ -53,7 +53,8 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 					return guideLead('recover', nextAction);
 				}
 				if (branchChanged || head !== expected) {
-					const nextAction = '保留未提交的修改。先核对任务分支和基线，涉及切换、覆盖或重置时向用户确认。';
+					const nextAction =
+						'Preserve uncommitted changes. Check the task branch and base. Ask before switching branches, overwriting files or resetting.';
 					printValue('Branch Recovery', { ...info, code: 'BASE_BRANCH_CHANGED', nextAction });
 					return guideLead('recover', nextAction);
 				}
@@ -90,10 +91,10 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 							plan ?? undefined
 						);
 						if (memory) printValue('Lead Memory', { notice: memoryNotice, ...memory });
-						else plain('当前目录未启用匹配的本地记忆库，沿用本次任务记录。\n');
+						else plain('No matching local memory is enabled. Continue with the current task records.\n');
 					}
 				} catch {
-					console.warn('本地记忆暂不可读，沿用本次任务记录。');
+					console.warn('Local memory is unavailable. Continue with the current task records.');
 				}
 			}
 			guideResume(result);
