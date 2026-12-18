@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Drawer, Input, message, Spin, Steps, Tabs, Tag, Timeline } from 'antd';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import Markdown from 'react-markdown';
 import { Link, useParams, useSearchParams } from 'react-router';
 import type { DecisionAction, Overview, Task } from '../../src/contracts/dashboard';
@@ -366,7 +366,7 @@ export default function Detail({ data }: { data: Overview }) {
 		<p>暂无待决策事项</p>
 	);
 	return (
-		<>
+		<Fragment key={`${workspace || data.workspace}/${key}/${task.runId}`}>
 			{holder}
 			<Link to="/">← 返回概览</Link>
 			<h1>
@@ -399,7 +399,7 @@ export default function Detail({ data }: { data: Overview }) {
 					</Link>
 				)}
 			</div>
-			<Disclosure key={`${workspace || data.workspace}/${key}/${task.runId}`} title="运行详情">
+			<Disclosure title="运行详情">
 				<p>
 					状态 {label(task.status)}
 					{task.profile && ' · ' + label(task.profile)} · 分支 {task.branch}
@@ -409,7 +409,7 @@ export default function Detail({ data }: { data: Overview }) {
 				</p>
 				下一步 <code>{task.nextAction}</code>
 			</Disclosure>
-			<HostTools key={task.runId ?? task.jiraKey} items={task.hostUsage} />
+			<HostTools items={task.hostUsage} />
 			{task.blocker && (
 				<Alert
 					type="error"
@@ -427,7 +427,7 @@ export default function Detail({ data }: { data: Overview }) {
 					}
 				/>
 			)}
-			<section key={`${workspace || data.workspace}/${key}/${task.runId}`}>
+			<section>
 				<Tabs
 					activeKey={params.get('view') ?? 'plan'}
 					onChange={(view) => setParams(workspace ? { view, workspace } : { view })}
@@ -512,6 +512,6 @@ export default function Detail({ data }: { data: Overview }) {
 					]}
 				/>
 			</section>
-		</>
+		</Fragment>
 	);
 }
