@@ -443,13 +443,6 @@ export default function Detail({ data }: { data: Overview }) {
 										<Disclosure title="查看需求说明">
 											<SafeText text={task.description || task.title} />
 										</Disclosure>
-										{task.original && (
-											<Disclosure title="查看需求原文">
-												<b>{task.originalTitle}</b>
-												<SafeText text={task.original.description} />
-												<Lines title="原始验收条件" items={task.original.criteria} />
-											</Disclosure>
-										)}
 										{!!task.criteria.length && (
 											<Disclosure title={`验收条件 · ${task.criteria.length} 项`}>
 												<Lines title="验收条件" items={task.criteria} />

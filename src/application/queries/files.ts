@@ -55,7 +55,7 @@ export function redact(text: string) {
 		.replace(/(?:gh[pousr]_|github_pat_|sk-)[\w-]{16,}/g, '[redacted]');
 }
 
-export async function readSnapshotFile(dir: string, name: string, identity: string) {
+export async function readArtifact(dir: string, name: string, identity: string) {
 	const file = path.join(dir, name);
 	if (!file.startsWith(dir + path.sep) || (await realpath(file)) !== file) throw Error('Invalid artifact');
 	const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -70,22 +70,19 @@ export async function readSnapshotFile(dir: string, name: string, identity: stri
 			throw Error('Artifact changed');
 		const bytes = await handle.readFile();
 		if (bytes.length > limit) throw Error('Artifact too large');
-		return bytes;
+		const type = types[path.extname(name).toLowerCase()];
+		if (type?.startsWith('text/'))
+			return { type: 'text/plain; charset=utf-8', bytes: Buffer.from(redact(bytes.toString())) };
+		if (
+			(type === 'image/png' && bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') ||
+			(type === 'image/jpeg' && bytes.subarray(0, 3).toString('hex') === 'ffd8ff') ||
+			(type === 'image/webp' &&
+				bytes.toString('ascii', 0, 4) === 'RIFF' &&
+				bytes.toString('ascii', 8, 12) === 'WEBP')
+		)
+			return { type, bytes };
+		throw Error('Unsupported evidence');
 	} finally {
 		await handle.close();
 	}
-}
-
-export async function readArtifact(dir: string, name: string, identity: string) {
-	const bytes = await readSnapshotFile(dir, name, identity);
-	const type = types[path.extname(name).toLowerCase()];
-	if (type?.startsWith('text/'))
-		return { type: 'text/plain; charset=utf-8', bytes: Buffer.from(redact(bytes.toString())) };
-	if (
-		(type === 'image/png' && bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') ||
-		(type === 'image/jpeg' && bytes.subarray(0, 3).toString('hex') === 'ffd8ff') ||
-		(type === 'image/webp' && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP')
-	)
-		return { type, bytes };
-	throw Error('Unsupported evidence');
 }

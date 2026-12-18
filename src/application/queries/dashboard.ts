@@ -19,7 +19,6 @@ import { readUsage } from '../../core/state/host-usage.js';
 import { humanReviewItems } from '../../core/templates/human-review.js';
 import { attemptsFor } from './attempts.js';
 import { directory, inventory, readArtifact, redact, types } from './files.js';
-import { localizeTask } from './task-language.js';
 import { taskWorkspaces } from './task-workspaces.js';
 
 class SnapshotChanged extends Error {}
@@ -151,7 +150,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		await directory(canonical);
 		return canonical;
 	}
-	async function snapshot(key: string, localized: boolean) {
+	async function snapshot(key: string) {
 		keySchema.parse(key);
 		const dir = path.join(await canonicalTasks(), key);
 		const { files, revision: inventoryRevision } = await inventory(dir);
@@ -194,7 +193,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			if (!result || result.role !== kind || !attempts.some((a) => a.current && a.role === kind)) {
 				warnings.push(
 					(kind === 'verify' ? '最终验证' : '分支评审') +
-						' 回执已过期或无法核实当前分支和快照，仅作历史记录。'
+						'回执已过期或无法核实当前分支和快照，仅作历史记录。'
 				);
 				return;
 			}
@@ -370,7 +369,6 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 					? humanReviewItems({ plan, progress: p, acceptance: verification?.acceptance }, 'zh-CN')
 					: [],
 		});
-		if (localized) await localizeTask(parsed, dir, files);
 		if ((await inventory(dir)).revision !== inventoryRevision) throw new SnapshotChanged();
 		const task: Task = JSON.parse(JSON.stringify(parsed, (_k, v) => (typeof v === 'string' ? redact(v) : v)));
 		return {
@@ -384,10 +382,10 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 	}
 	// Only share in-flight reads. Mutations always validate a fresh snapshot under the write lock.
 	const reading = new Map<string, ReturnType<typeof snapshot>>();
-	async function fresh(key: string, localized = false) {
+	async function fresh(key: string) {
 		for (let attempt = 0; ; attempt++) {
 			try {
-				return await snapshot(key, localized);
+				return await snapshot(key);
 			} catch (error) {
 				if (attempt >= 4 || (attempt > 0 && !(error instanceof SnapshotChanged))) throw error;
 				await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
@@ -397,7 +395,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 	function get(key: string) {
 		const current = reading.get(key);
 		if (current) return current;
-		const pending = fresh(key, true).finally(() => reading.delete(key));
+		const pending = fresh(key).finally(() => reading.delete(key));
 		reading.set(key, pending);
 		return pending;
 	}
