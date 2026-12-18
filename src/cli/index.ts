@@ -29,6 +29,7 @@ import { registerScopeCommand } from './commands/scope.js';
 import { registerShowCommand } from './commands/show.js';
 import { registerSkillCommand } from './commands/skill.js';
 import { registerStartCommand } from './commands/start.js';
+import { registerTodoCommand } from './commands/todo.js';
 import { registerUsageCommand } from './commands/usage.js';
 import { registerVerifyCommand } from './commands/verify.js';
 import { finish, output } from './output.js';
@@ -64,6 +65,7 @@ async function main(): Promise<void> {
 	registerBriefCommand(program, getApp);
 	registerDispatchCommands(program, getApp);
 	registerUsageCommand(program, getApp);
+	registerTodoCommand(program, getApp);
 	registerHandoffCommand(program, getApp);
 
 	program.commandsGroup('Recovery and compatibility:');

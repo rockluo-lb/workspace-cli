@@ -5,6 +5,7 @@ import type { Task } from '../../contracts/dashboard.js';
 import { briefSchema } from '../../core/contracts/brief-schema.js';
 import { roleResultSchema } from '../../core/contracts/role-result-schema.js';
 import { hash } from '../../core/portable/artifacts.js';
+import type { ReportedDeviation } from './todos.js';
 
 const receiptSchema = z.object({ acceptedAt: z.string(), result: roleResultSchema });
 export async function attemptsFor(
@@ -15,7 +16,8 @@ export async function attemptsFor(
 	timeline: Task['timeline']
 ) {
 	const attempts: Task['attempts'] = [];
-	if (!runId) return { attempts };
+	const deviations: ReportedDeviation[] = [];
+	if (!runId) return { attempts, deviations };
 	const read = async (name: string) => JSON.parse(await readFile(path.join(dir, name), 'utf8'));
 	const active = files.has('active-dispatch.json')
 		? z.string().parse((await read('active-dispatch.json')).attemptId)
@@ -60,6 +62,9 @@ export async function attemptsFor(
 			timeline.push({ at: receipt.acceptedAt, label: '收到结果 · ' + brief.role + ' · ' + result?.verdict });
 		if (active === id && !receipt && !stoppedAt) role = brief.role;
 		if (!dispatchedAt && !receipt) continue;
+		if (receipt)
+			for (const item of receipt.result.deviations ?? [])
+				deviations.push({ item, stage: brief.role, at: receipt.acceptedAt });
 		const notes = result ? [...result.openQuestions] : [];
 		if (result && 'findings' in result)
 			notes.push(...result.findings.map((f) => f.problem + ' → ' + f.suggestedChange));
@@ -74,5 +79,9 @@ export async function attemptsFor(
 		});
 	}
 	if (active && !role) throw Error('Dispatch changing');
-	return { attempts: attempts.sort((a, b) => (b.dispatchedAt ?? '').localeCompare(a.dispatchedAt ?? '')), role };
+	return {
+		attempts: attempts.sort((a, b) => (b.dispatchedAt ?? '').localeCompare(a.dispatchedAt ?? '')),
+		role,
+		deviations,
+	};
 }
