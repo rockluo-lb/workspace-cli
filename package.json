@@ -19,8 +19,8 @@
 		"node": ">=24"
 	},
 	"scripts": {
-		"build": "npm run build:cli && npm run build:dashboard",
-		"prepack": "npm run build",
+		"build": "pnpm run build:cli && pnpm run build:dashboard",
+		"prepack": "pnpm run build",
 		"dev": "node --import tsx ./src/cli/index.ts",
 		"format": "prettier --write .",
 		"lint": "pnpm lint:js && pnpm typecheck",
