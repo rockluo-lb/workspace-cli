@@ -1,0 +1,3 @@
+## Lead tool usage
+
+Record actual Lead invocations only. For tools used before registration (including intake skills) or hosts without automatic collection, batch names at stage boundaries with `vibe usage KEY --event UNIQUE_BATCH_ID --skill NAME --mcp SERVER.TOOL --tool NAME`. Omit unused flags, repeat a flag per call and reuse the event ID on retries. Never include arguments, file paths, responses, credentials, available-only skills or worker calls. Bound Claude Code sessions sync main-session calls since registration on workflow writes. Use `vibe usage KEY --claude` to sync again. Never manually duplicate synced calls.

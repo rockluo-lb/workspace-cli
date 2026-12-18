@@ -46,7 +46,7 @@ Register the waiting reviewer with `vibe dispatch KEY --role plan-review --sessi
 
 1. Give the Coding Agent the approved step, relevant rules, expected files, and check commands. Register a waiting worker with `vibe dispatch KEY --role coding --step N --session WORKER_ID`.
 2. Implement only that step. Run the step checks and fix failures until they pass. Run `vibe code KEY --step N --handoff "<change and remaining work>"` to save a note after checks pass.
-3. The Lead validates the result and commits only the checked step. In Vibe, run `vibe commit KEY --step N` after the step check passes and the coding result has been accepted. Repeat for the remaining steps.
+3. The Lead validates the result and commits only the checked step. In Vibe, run `vibe finish KEY --from FILE` to accept the coding result and commit a passing step. Repeat for the remaining steps.
 
 Step checks are lightweight and cover the current change. Use targeted lint, type checking, static checks, or simple existing checks. Independent code review takes place in the next phase. If the task needs a broader scope, return to planning and confirm the revised scope before implementing it.
 

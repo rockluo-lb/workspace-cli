@@ -6,8 +6,9 @@ export function registerSkillCommand(program: Command): void {
 	program
 		.command('skill')
 		.description('Print the full Vibe workflow guide for AI agents')
-		.action(async () => {
-			const skill = await loadSkillText();
+		.option('--stage <name>', 'Read one optional workflow reference')
+		.action(async ({ stage }: { stage?: string }) => {
+			const skill = await loadSkillText(stage);
 			process.stdout.write(skill.endsWith('\n') ? skill : `${skill}\n`);
 		});
 }

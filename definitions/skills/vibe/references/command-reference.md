@@ -13,12 +13,12 @@ Use `vibe COMMAND --help` for flags. Lead runs commands in the target project an
 
 ## Dispatch and delivery
 
-Create or resume a waiting worker before `vibe dispatch KEY --role ROLE --session ID`. For coding add `--step N`. Optionally preview `vibe brief KEY --role ROLE` and register it with `vibe dispatch KEY --attempt ATTEMPT_ID --session ID`. Send the registered brief, wait for the report and import each result with `vibe result KEY --from FILE`. The [role contract](../../../teams/delivery/roles.contract.md) defines the JSON and evidence.
+Create or resume a waiting worker before `vibe dispatch KEY --role ROLE --session ID`. For coding add `--step N`. Optionally preview `vibe brief KEY --role ROLE` and register it with `vibe dispatch KEY --attempt ATTEMPT_ID --session ID`. Send the registered brief, wait for the report and use `vibe finish KEY --from FILE` for coding and import other results with `vibe result KEY --from FILE`. The [role contract](../../../teams/delivery/roles.contract.md) defines the JSON and evidence.
 
 | Role | Action after dispatch |
 | --- | --- |
 | `plan-review` | Check scope, requirements and acceptance coverage. Return unresolved findings to Lead for revision. |
-| `coding` | Edit only the approved step. Run `vibe code KEY --step N --handoff "Summary"`. With `--manual-handoff` run `vibe handoff KEY --step N --text "Summary"` separately. Lead commits each accepted step via `vibe commit KEY --step N`. |
+| `coding` | Edit only the approved step. Run `vibe code KEY --step N --handoff "Summary"`. With `--manual-handoff` run `vibe handoff KEY --step N --text "Summary"` separately. Recover interrupted commits via `vibe commit KEY --step N`. |
 | `branch-review` | Reuse the plan reviewer. Check the committed diff range and report findings, coverage and unreviewed areas. |
 | `verify` | A separate worker runs `vibe verify KEY` and returns results and acceptance evidence. Lead prepares the local draft with `vibe pr KEY` after acceptance. |
 
