@@ -44,7 +44,7 @@ Report intermediate progress in a non-final update. Keep the same requested outc
 
 ## Delivery workflow
 
-Read the retained planning skills, then submit `vibe plan KEY --from /absolute/plan.json`. For every dispatched role, save its returned JSON outside the worktree and run `vibe result KEY --from /absolute/result.json`. Check the verdict and follow the returned action.
+Read the retained planning skills, then submit `vibe plan KEY --from /absolute/plan.json`. Use `--json` on workflow commands. Read `records` and `lead`, including partial writes on errors. `vibe resume KEY --json` recovers the current dispatch without re-dispatching. For every dispatched role, save its returned JSON outside the worktree and run `vibe result KEY --from /absolute/result.json`. Check the verdict and follow the returned action.
 
 Use the [Delivery team contract](../../teams/delivery/roles.contract.md) for dispatch and recovery. Read the retained requirement-analysis entry under Planning Skills at start. Open only the applicable scenario guidance and any explicitly enabled lead skills before drafting the plan.
 
@@ -64,7 +64,7 @@ Give a small change one Dev and one approved step. For larger work, split by del
 
 Create a waiting worker. Run `vibe dispatch KEY --role coding --step N --session WORKER_ID`. Only after registration succeeds, send the returned `jsonPath`, `briefHash` and `resultReportPath`. Use `--note` to include task-specific instructions. Workers can reuse unchanged sources by hash.
 
-Dev edits only the approved files and runs `vibe code KEY --step N --handoff "<change and remaining work>"`. On `VERIFY_FAILED`, fix the issue or return the blocker. Use changed-file lint, targeted type checking, or another lightweight check from the brief. Passing checks write a local handoff. Include the printed handoff path in the coding result. Lead imports the result with `vibe result KEY --from /absolute/result.json` and runs `vibe commit KEY --step N` before dispatching the next step.
+Dev edits only the approved files and runs `vibe code KEY --step N --handoff "<change and remaining work>"`. On `VERIFY_FAILED`, fix the issue or return the blocker. Use changed-file lint, targeted type checking, or another lightweight check from the brief. Passing checks write a local handoff. Dev returns JSON such as `{"attemptId":"<assigned ID>","verdict":"pass","summary":"Changed …"}`. Vibe retains the raw result and generates the report. Never edit a worker result. Request corrections from the worker. Lead imports the result with `vibe result KEY --from /absolute/result.json` and runs `vibe commit KEY --step N` before dispatching the next step.
 
 ### Branch review sub-agent and repair
 

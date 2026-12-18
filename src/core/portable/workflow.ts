@@ -440,14 +440,72 @@ export class PortableWorkflow {
 		await fs.writeJson(path.join(dir, 'latest-check.json'), { file });
 	}
 	async acceptFile(key: string, bytes: Buffer) {
-		return this.accept(key, JSON.parse(bytes.toString('utf8')));
+		let raw: unknown;
+		try {
+			raw = JSON.parse(bytes.toString('utf8'));
+		} catch {
+			throw new AppError('INVALID_RESULT', 'Expected a worker JSON object.');
+		}
+		if (!raw || typeof raw !== 'object' || !('summary' in raw)) return this.accept(key, raw);
+		const { summary, ...payload } = raw;
+		if (typeof summary !== 'string' || !summary.trim() || !('attemptId' in payload))
+			throw new AppError('INVALID_RESULT', 'Return the assigned attemptId and a nonempty summary.');
+		const active = await this.active(key);
+		if (!active || payload.attemptId !== active.attemptId)
+			throw new AppError(
+				'DISPATCH_MISMATCH',
+				'Use the result from the current attempt. Inspect vibe resume ' + key + ' --json.'
+			);
+		const { brief, briefHash } = await this.envelope(key, active.attemptId);
+		const dir = this.attemptDir(key, active.attemptId);
+		const metadata: Record<string, unknown> = {
+			contractVersion: brief.contractVersion,
+			runId: brief.runId,
+			role: brief.role,
+			jiraKey: key,
+			sessionId: active.sessionId,
+			briefHash,
+			reportPath: brief.reportPath,
+		};
+		if (brief.role === 'branch-review') metadata.baseSha = brief.reviewBaseSha;
+		if (brief.role === 'branch-review' || brief.role === 'verify') metadata.headSha = brief.repository.headSha;
+		if (brief.role === 'coding' || brief.role === 'verify') {
+			let checks: CommandResult[] = [];
+			const latest = path.join(dir, 'latest-check.json');
+			if (await fs.pathExists(latest)) {
+				const { file } = await fs.readJson(latest);
+				if (!/^checks-[a-f0-9-]{36}\.json$/.test(file))
+					throw new AppError('CHECKS_OUTDATED', 'Invalid check record');
+				checks = (await fs.readJson(path.join(dir, file))).results.map(({ command, code }: CommandResult) => ({
+					command,
+					code,
+				}));
+			} else if ('verdict' in payload && payload.verdict === 'pass')
+				throw new AppError('CHECKS_OUTDATED', 'Run the assigned CLI checks before returning pass.');
+			if (brief.role === 'coding')
+				Object.assign(metadata, {
+					step: brief.step.id,
+					handoffPath: path.join(this.taskDir(key), 'logs', 'handoff.md'),
+					checks,
+					changedFiles: await this.deps.gitService.getDiffFiles(),
+				});
+			else metadata.commands = checks;
+		}
+		if (Object.keys(metadata).some((k) => Object.hasOwn(payload, k)))
+			throw new AppError(
+				'INVALID_RESULT',
+				'Omit CLI-owned identity, paths, checks and Git fields from a compact result.'
+			);
+		return this.accept(key, { openQuestions: [], ...payload, ...metadata }, { bytes, summary });
 	}
-	async accept(key: string, raw: unknown) {
+	async accept(key: string, raw: unknown, compact?: { bytes: Buffer; summary: string }) {
 		assertValidJiraKey(key, this.deps.config.jira.allowedPrefixes);
-		const result = roleResultSchema.parse(raw);
+		const parsed = roleResultSchema.safeParse(raw);
+		if (!parsed.success) throw new AppError('INVALID_RESULT', parsed.error.message);
+		const result = parsed.data;
 		const active = await this.active(key);
 		if (!active || active.attemptId !== result.attemptId || active.sessionId !== result.sessionId)
-			throw new Error('Result does not match the active dispatch');
+			throw new AppError('DISPATCH_MISMATCH', 'Result does not match the active dispatch');
 		const { progress, plan, current } = await this.context(key);
 		const envelope = await this.envelope(key, result.attemptId);
 		const brief = envelope.brief;
@@ -458,12 +516,17 @@ export class PortableWorkflow {
 			result.briefHash !== envelope.briefHash ||
 			result.reportPath !== brief.reportPath
 		)
-			throw new Error('Result identity does not match its brief');
+			throw new AppError('DISPATCH_MISMATCH', 'Result identity does not match its brief');
 		if (current.headSha !== brief.repository.headSha || !sameInputs(current, envelope.snapshot))
 			throw new Error('Repository or plan changed during the attempt');
 		const dir = this.attemptDir(key, result.attemptId);
-		if (!(await fs.pathExists(result.reportPath))) throw new Error('Role report is missing');
-		if (!(await fs.lstat(result.reportPath)).isFile()) throw new Error('Role report must be a regular file');
+		if (!compact && !(await fs.pathExists(result.reportPath)))
+			throw new AppError(
+				'INVALID_RESULT',
+				'Role report is missing. Ask the worker for a compact result with summary.'
+			);
+		if (!compact && !(await fs.lstat(result.reportPath)).isFile())
+			throw new Error('Role report must be a regular file');
 		if (result.role !== 'plan-review') {
 			await this.requirePlanPass(key, progress, plan, current, {
 				codingBrief: result.role === 'coding' ? brief : undefined,
@@ -518,7 +581,7 @@ export class PortableWorkflow {
 			const outcome = (items: Array<{ command: string; code: number }>) =>
 				JSON.stringify(items.map(({ command, code }) => ({ command, code })));
 			if (!sameSnapshot(current, checked.snapshot) || outcome(checked.results) !== outcome(reported))
-				throw new Error('Result must match current CLI-executed checks');
+				throw new AppError('CHECKS_OUTDATED', 'Result must match current CLI-executed checks');
 			if (result.role === 'verify') {
 				await this.requirePass(key, 'branch-review');
 				const expected = await this.commands(key);
@@ -531,6 +594,13 @@ export class PortableWorkflow {
 					throw new Error('Changed files do not match Git');
 				if (!(await fs.pathExists(result.handoffPath))) throw new Error('Handoff artifact is missing');
 			}
+		}
+		if (compact) {
+			await retainBytes(compact.bytes, path.join(dir, 'worker-result.json'));
+			await retainBytes(
+				Buffer.from('# ' + result.role + ' · ' + result.verdict + '\n\n' + compact.summary + '\n'),
+				result.reportPath
+			);
 		}
 		await retainFile(result.reportPath, path.join(dir, 'accepted-report.md'));
 		if (result.role === 'coding' && (await fs.pathExists(result.handoffPath)))
