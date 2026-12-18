@@ -16,13 +16,13 @@ export function registerDecisionCommand(
 		.command('decision')
 		.argument('<jiraKey>')
 		.description('Show pending requirement or architecture decisions')
-		.option('--approve <digest>', 'Lead records explicit chat approval of the displayed decision')
+		.option('--approve <id>', 'Lead records explicit chat approval of the displayed decision')
 		.option('--reply <text>', 'Exact user approval reply for --approve')
 		.option('--confirm', 'Optional manual terminal confirmation')
 		.action(async (key: string, opts: { approve?: string; reply?: string; confirm?: boolean }) => {
 			const chat = opts.approve !== undefined || opts.reply !== undefined;
 			if (chat && (!opts.approve || !opts.reply?.trim() || opts.confirm))
-				throw new Error('Chat approval requires only --approve <digest> and --reply <explicit user approval>');
+				throw new Error('Chat approval requires only --approve <id> and --reply <explicit user approval>');
 			const writing = chat || opts.confirm;
 			const app = await (writing ? getApp() : query());
 			const { taskStore, orchestrator } = app;
@@ -31,11 +31,12 @@ export function registerDecisionCommand(
 			const plan = await taskStore.loadPlan(key);
 			const pending = pendingDecision(progress, plan);
 			if (!pending?.digest) {
-				if (writing) throw new Error('No approvable request');
+				if (writing) throw new AppError('DECISION_EXPIRED', 'No approvable request');
 				printValue('Decision', pending ?? { message: 'No outstanding decision' });
 				if (pending) return guideDecision(pending);
 				return guideLead('advance', `vibe resume ${key}`);
 			}
+			const approvalId = 'D-' + pending.digest.slice(0, 12);
 			const request = {
 				kind: 'vibe-human-approval-v1',
 				stage: pending.stage,
@@ -50,6 +51,7 @@ export function registerDecisionCommand(
 				};
 				printValue('Human decision', {
 					question,
+					approvalId,
 					request,
 					reasons: pending.reasons,
 					plan,
@@ -57,7 +59,7 @@ export function registerDecisionCommand(
 				});
 				if (output.json) return guideLead('decision', pending.nextAction);
 				plain(
-					`宿主收到明确同意后执行，--reply 后传入用户原话 · vibe decision ${key} --approve ${pending.digest} --reply\n`
+					`宿主收到明确同意后执行，--reply 后传入用户原话 · vibe decision ${key} --approve ${approvalId} --reply\n`
 				);
 				plain(
 					'Lead · ASK_USER · 请用宿主提问工具补充本次范围、影响和建议并实际发问。没有提问工具时在对话中直接提问。等待回复，不要让用户运行命令。\n' +
@@ -68,8 +70,11 @@ export function registerDecisionCommand(
 			}
 			await orchestrator.portable.ensureIdle(key);
 			if (chat) {
-				if (opts.approve !== pending.digest)
-					throw new Error('Decision changed. Inspect the current decision and ask the user again.');
+				if (opts.approve !== approvalId && opts.approve !== pending.digest)
+					throw new AppError(
+						'DECISION_EXPIRED',
+						'Decision changed. Inspect the current decision and ask the user again.'
+					);
 				// The host interprets free text. Never accept the non-approval choices or a bare request to continue.
 				const reply = opts.reply!.trim().replace(/[。.!！\s]+$/u, '');
 				if (

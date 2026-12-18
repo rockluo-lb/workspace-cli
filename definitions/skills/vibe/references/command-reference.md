@@ -9,7 +9,7 @@ Use `vibe COMMAND --help` for flags. Lead runs commands in the target project an
 3. At start, `--enable-skill ID` selects a packaged skill. `--skill PATH` and `--verify-skill PATH` accept absolute paths for shared and verification-only instructions. Each flag is repeatable.
 4. Context runs automatically unless deferred with `--no-context`. Retry `vibe context KEY` after a failure. Use `--add-material FILE` for retrieved material containing `reference` and `content`. Review any changed scope before continuing.
 5. Run `vibe plan KEY --from FILE` with a JSON draft. Include `steps` with titles, `expectedFiles` and `acceptanceIds` covering every criterion from context. Use `verifyCommands` for focused step checks. Use `vibe review KEY` if diagnostics were deferred.
-6. For pending decisions run `vibe decision KEY`, ask the user, then record explicit approval using `vibe decision KEY --approve DIGEST --reply "EXACT USER ANSWER"`. If the digest changed, inspect the new request and ask again. For changes, revise the draft. Respect a stop request.
+6. For pending decisions run `vibe decision KEY`, ask the user, then record explicit approval using `vibe decision KEY --approve APPROVAL_ID --reply "EXACT USER ANSWER"`. If the approval ID changed, inspect the new request and ask again. For changes, revise the draft. Respect a stop request.
 
 ## Dispatch and delivery
 
