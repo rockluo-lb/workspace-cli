@@ -13,6 +13,8 @@ description: Guide a Vibe CLI delivery task from Jira intake through local PR dr
 
 发现实现与需求、设计或参考系统不一致，或缺少页面、交互、状态设计稿时，逐项登记。负责人在计划 `spec.deviations` 中记录，开发、评审和验证角色在结果顶层 `deviations` 中记录。每项填写稳定的 `id`、`kind`（`implementation` 或 `design-gap`）、`expected`（预期）、`observed`（实际差异或缺失范围）、`disposition`（暂行做法及待确认点），可附 `source`、`evidence`。复核同一项沿用原 ID。阶段汇报突出列出偏差与缺失设计，影响范围或行为的选择仍须在对话中询问用户。不要仅留在代码注释或摘要里，不以登记代替修复、评审或审批。
 
+计划与评审登记偏差时可在事项的 `dev` 填负责人，编码回执自动关联当前 Dev。已提交步骤的偏差需要代码修复时，使用 `vibe fix KEY --todo TOKEN --message "..." --file PATH`，保留原验收映射。优先回派原负责人，跨模块或无明确归属时用 `--dev OWNER` 指定。未提交步骤在原步骤修复。派发不代表已完成。
+
 宿主在完成修复、收到相关确认或交付前执行 `vibe todo KEY --json` 查看清单。已实际处理并验证的事项，由宿主直接执行 `vibe todo KEY --done TOKEN --note "处理结果和验证依据"` 归档。设计缺失或行为取舍仍需明确答复或已确认的设计依据，临时方案、仅通过评审或尚未验证均不能自动勾选。误标用 `vibe todo KEY --reopen TOKEN`。使用清单最新 token，保留未解决项并向用户说明。
 
 Before investigating implementation, collecting design details or editing code, execute the entry check. Run `vibe skill` for the full AI workflow guide, then `vibe resume KEY` in the target project with the actual Jira key. This is an installed shell CLI. Check `command -v vibe` if needed. Searching repository scripts or tool catalogs does not initialize a task.

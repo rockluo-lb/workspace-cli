@@ -17,14 +17,7 @@ export function registerTodoCommand(program: Command, getApp: () => Promise<AppC
 		.option('--reopen <token>', '恢复待确认')
 		.action(async (key: string, opts: { done?: string; note?: string; reopen?: string }) => {
 			const app = await getApp();
-			const p = await requireTaskEntry(app, key);
-			const runId = p.portable?.runId ?? p.runId;
-			if (!runId) throw new AppError('PLAN_INVALID', '任务缺少运行 ID。');
-			const dir = await realpath(app.taskStore.taskDir(key));
-			const { files } = await inventory(dir);
-			const { deviations } = await attemptsFor(dir, files, key, p.portable?.runId ?? null, []);
-			const plan = await app.taskStore.loadPlan(key);
-			const items = await taskTodos(dir, runId, plan?.spec, deviations, files.has(todoFile));
+			const { items, runId, dir } = await readTodos(app, key);
 			const token = opts.done ?? opts.reopen;
 			if (
 				(opts.done !== undefined &&
@@ -47,4 +40,16 @@ export function registerTodoCommand(program: Command, getApp: () => Promise<AppC
 				)
 			);
 		});
+}
+
+export async function readTodos(app: AppContext, key: string) {
+	const p = await requireTaskEntry(app, key);
+	const runId = p.portable?.runId ?? p.runId;
+	if (!runId) throw new AppError('PLAN_INVALID', '任务缺少运行 ID。');
+	const dir = await realpath(app.taskStore.taskDir(key));
+	const { files } = await inventory(dir);
+	const { deviations } = await attemptsFor(dir, files, key, p.portable?.runId ?? null, []);
+	const plan = await app.taskStore.loadPlan(key);
+	const items = await taskTodos(dir, runId, plan?.spec, deviations, files.has(todoFile));
+	return { items, runId, dir };
 }

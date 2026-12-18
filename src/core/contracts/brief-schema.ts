@@ -28,6 +28,10 @@ export const contextSourceSchema = z.strictObject({
 
 const stepSchema = z.strictObject({
 	dev: devSchema.optional(),
+	todoToken: z
+		.string()
+		.regex(/^[a-f0-9]{64}$/)
+		.optional(),
 	id: z.number().int().positive(),
 	title: text,
 	description: text,

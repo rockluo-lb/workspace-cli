@@ -3,9 +3,12 @@ import type { StepType } from '../../core/shared/types.js';
 import { collect, readFileList, STEP_TYPES } from '../file-list.js';
 import type { AppContext } from '../runtime.js';
 import { printValue } from '../runtime.js';
+import { readTodos } from './todo.js';
 
 interface StepOptions {
 	message: string;
+	dev?: string;
+	todo?: string;
 	file: string[];
 	acceptance: string[];
 	filesFrom?: string;
@@ -26,18 +29,29 @@ function addStepOptions(command: Command, defaultType: StepType): Command {
 			[] as string[]
 		)
 		.addOption(new Option('--type <type>', 'Commit prefix of the step').choices(STEP_TYPES).default(defaultType))
+		.option('--dev <owner>', 'Assign infra, business or a named module')
 		.option('--description <text>', 'Step description for the brief and plan');
 }
 
 export function registerFixCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	addStepOptions(program.command('fix').argument('<jiraKey>'), 'fix')
+		.option('--todo <token>', 'Route an open TODO to its responsible developer')
 		.description('Append a follow-up step (fix, refactor or style) after all plan steps are committed')
 		.action(async (jiraKey: string, options: StepOptions) => {
 			const app = await getApp();
 			const files = [...options.file, ...(await readFileList(options.filesFrom))];
+			const todo =
+				options.todo !== undefined
+					? (await readTodos(app, jiraKey)).items.find((t) => t.token === options.todo && !t.completion)
+					: undefined;
+			if (options.todo !== undefined && !todo) throw Error('待办已完成或已变化，请重新读取清单。');
 			const result = await app.orchestrator.addFixStep(jiraKey, options.message, files, {
 				type: options.type,
-				description: options.description,
+				dev: options.dev ?? todo?.dev,
+				todoToken: todo?.token,
+				description:
+					options.description ??
+					(todo ? [todo.observed, todo.expected, todo.disposition].join(' · ') : undefined),
 				acceptanceIds: options.acceptance,
 			});
 			printValue('Add Step', result);
@@ -52,6 +66,7 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 				type: options.type,
 				description: options.description,
 				acceptanceIds: options.acceptance,
+				dev: options.dev,
 				replan: true,
 			});
 			printValue('Extend Plan', result);

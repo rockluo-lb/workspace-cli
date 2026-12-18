@@ -22,7 +22,7 @@ export async function taskTodos(
 	function add(item: Deviation, stage: string) {
 		const kind = item.kind ?? (missing.test(item.observed) ? 'design-gap' : 'implementation');
 		const token = hash(JSON.stringify([runId, kind, item.id, item.expected, item.observed, item.disposition]));
-		current.set(item.id, { ...item, kind, stage, token });
+		current.set(item.id, { ...item, dev: item.dev ?? current.get(item.id)?.dev, kind, stage, token });
 	}
 	for (const item of spec?.deviations ?? []) add(item, 'requirement');
 	for (const { item, stage } of reports.sort((a, b) => a.at.localeCompare(b.at))) add(item, stage);

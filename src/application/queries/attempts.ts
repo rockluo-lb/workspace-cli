@@ -3,6 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { Task } from '../../contracts/dashboard.js';
 import { briefSchema } from '../../core/contracts/brief-schema.js';
+import { devOwner } from '../../core/contracts/dev.js';
 import { roleResultSchema } from '../../core/contracts/role-result-schema.js';
 import { hash } from '../../core/portable/artifacts.js';
 import type { ReportedDeviation } from './todos.js';
@@ -64,7 +65,11 @@ export async function attemptsFor(
 		if (!dispatchedAt && !receipt) continue;
 		if (receipt)
 			for (const item of receipt.result.deviations ?? [])
-				deviations.push({ item, stage: brief.role, at: receipt.acceptedAt });
+				deviations.push({
+					stage: brief.role,
+					item: brief.role === 'coding' ? { ...item, dev: devOwner(brief.step) } : item,
+					at: receipt.acceptedAt,
+				});
 		const notes = result ? [...result.openQuestions] : [];
 		if (result && 'findings' in result)
 			notes.push(...result.findings.map((f) => f.problem + ' → ' + f.suggestedChange));

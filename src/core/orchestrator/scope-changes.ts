@@ -1,4 +1,5 @@
 import { requireDecisions } from '../approval/decision.js';
+import { devOwner, devSchema } from '../contracts/dev.js';
 import { resolveScopeFiles } from '../execution/scope-files.js';
 import { repairFiles, validateAcceptanceIds } from '../portable/acceptance.js';
 import { dispatchAction } from '../portable/workflow.js';
@@ -144,7 +145,13 @@ export async function addFixStep(
 			at: new Date().toISOString(),
 		};
 	}
+	const owners = new Set(
+		plan.steps.filter((s) => s.expectedFiles.some((f) => expectedFiles.includes(f))).map(devOwner)
+	);
+	const owner = options.dev ?? (!options.replan && owners.size === 1 ? [...owners][0] : undefined);
 	const step: PlanStep = {
+		...(owner && { dev: devSchema.parse(owner) }),
+		...(options.todoToken && { todoToken: options.todoToken }),
 		id: stepId,
 		title: `${label}: ${body}`,
 		description:

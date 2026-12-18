@@ -228,6 +228,7 @@ export interface AcceptanceOutcome {
 }
 
 export interface PlanStep {
+	todoToken?: string;
 	dev?: string;
 	id: number;
 	title: string;
@@ -606,6 +607,8 @@ export interface LearnResult {
 export type StepType = 'feat' | 'refactor' | 'fix' | 'style';
 
 export interface AddStepOptions {
+	dev?: string;
+	todoToken?: string;
 	feedback?: { id: string; request: DecisionRequest; author: string };
 	acceptanceIds?: string[];
 	/** Commit prefix and title label of the new step; defaults to `fix`. */

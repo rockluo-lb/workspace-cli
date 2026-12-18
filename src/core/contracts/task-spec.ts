@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppError } from '../shared/errors.js';
+import { devSchema } from './dev.js';
 
 const text = z.string().trim().min(1);
 export const evidenceKind = z.enum(['static', 'unit', 'integration', 'browser', 'api', 'network', 'visual', 'manual']);
@@ -8,6 +9,7 @@ export const deviationsSchema = z
 	.array(
 		z.strictObject({
 			id: text,
+			dev: devSchema.optional(),
 			kind: z.enum(['implementation', 'design-gap']).optional(),
 			expected: text,
 			observed: text,

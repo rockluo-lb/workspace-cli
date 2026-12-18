@@ -158,7 +158,7 @@ export async function assembleBrief(input: {
 		decisions,
 		notes: [
 			'回复和结果 JSON 中的摘要、交接、问题、评审建议、验证观察及阻塞原因直接用简体中文撰写。原始证据、标识符、命令、路径和枚举保持原样。',
-			'发现实现偏差或缺少设计稿时，在结果 deviations 数组逐项记录稳定 id、kind（implementation 或 design-gap）、expected、observed、disposition，可附 source、evidence。复核同一项沿用原 id，明确临时处理和待确认点。阻塞问题仍须上报。',
+			'发现实现偏差或缺少设计稿时，在结果 deviations 数组逐项记录稳定 id、kind（implementation 或 design-gap）、expected、observed、disposition，可附 source、evidence。评审和验收发现偏差时用 dev 标明对应计划步骤的负责人。复核同一项沿用原 id，明确临时处理和待确认点。阻塞问题仍须上报。',
 			...(options.role === 'coding'
 				? [
 						devOwner(selectedStep!).startsWith('infra')
