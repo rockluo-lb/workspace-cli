@@ -5,7 +5,6 @@
 	"document": "workflows/dual-loop/WORKFLOW.md",
 	"team": "delivery",
 	"skillReferences": {
- "vibe": ["references/planning.md","references/development.md","references/review.md","references/decisions.md","references/recovery.md","references/usage.md"],
 		"requirement-analysis": [
 			"references/bugfix.md",
 			"references/feature.md",

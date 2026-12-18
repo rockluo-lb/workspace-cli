@@ -122,7 +122,8 @@ export function guideResume(result: ResumeResult) {
 
 export async function guideReview(app: QueryContext, { jiraKey, review, nextAction }: ReviewResult) {
 	if (review.needsDecision) return guideLead('decision', nextAction);
-	if (!review.approved && review.openQuestions.length) return guideLead('clarify', review.openQuestions.join(' / '));
+	if (!review.approved && review.openQuestions.length)
+		return guideLead('clarify', review.openQuestions.map((q) => q.prompt).join(' / '));
 	await guideNext(app, jiraKey);
 }
 

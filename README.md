@@ -235,8 +235,7 @@ vibe dispatch PROJ-123 --role coding --step 1 --session "$WORKER_ID"
 # Send the registered brief to the worker. After editing, the worker runs
 vibe code PROJ-123 --step 1 --handoff "Describe the change and remaining work"
 # Lead accepts the worker's result and commits the checked step.
-vibe result PROJ-123 --from /absolute/result.json
-vibe commit PROJ-123 --step 1
+vibe finish PROJ-123 --from /absolute/result.json
 # After all steps, collect reports from the reviewer and a separate verifier.
 vibe dispatch PROJ-123 --role branch-review --session "$REVIEWER_ID"
 vibe result PROJ-123 --from /absolute/branch-review.json
@@ -246,7 +245,7 @@ vibe result PROJ-123 --from /absolute/verify.json
 vibe pr PROJ-123
 ```
 
-Vibe starts collect context and print acceptance IDs. Plans run local diagnostics unless a human decision is pending. Follow the next action printed after each result and commit. Use `vibe resume KEY` after interruptions. For an existing host script, the [command reference](definitions/skills/vibe/references/command-reference.md#intake-and-decisions) lists the separate commands and opt-outs.
+Vibe starts collect context and print acceptance IDs. Plans run local diagnostics unless a human decision is pending. Follow the returned `lead.state`, `lead.action` and `lead.worker` in JSON mode. `finish` accepts and commits a passing coding result. If the commit fails after acceptance, inspect `vibe recover KEY --json` and retry only the pending `vibe commit KEY --step N`. After a stopped Dev, inspect the preserved changes before using the suggested `--takeover` dispatch. Use `vibe skill --stage recovery` for details. Use `vibe resume KEY` after interruptions. For an existing host script, the [command reference](definitions/skills/vibe/references/command-reference.md#intake-and-decisions) lists the separate commands and opt-outs.
 
 The import format is validated by `src/core/portable/issue-import.ts`:
 

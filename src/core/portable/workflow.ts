@@ -914,7 +914,7 @@ export class PortableWorkflow {
 		if (active) {
 			return {
 				actionKind: 'wait',
-				nextAction: `Wait for ${active.sessionId}, then vibe result ${key} --from <result.json>; if unavailable, stop it and run vibe dispatch-cancel ${key} --stopped`,
+				nextAction: `Wait for ${active.sessionId}, then vibe ${(await this.envelope(key, active.attemptId)).brief.role === 'coding' ? 'finish' : 'result'} ${key} --from <result.json>; if unavailable, stop it and run vibe dispatch-cancel ${key} --stopped`,
 			};
 		}
 		const context = await this.context(key);
@@ -1004,7 +1004,7 @@ export class PortableWorkflow {
 						(prior.questions?.length
 							? 'Ask in Simplified Chinese: ' + prior.questions.join(' / ') + '. '
 							: '') +
-						'Inspect the diff and prior evidence in ' +
+						'Preserve unfinished changes. Inspect the diff and prior evidence in ' +
 						prior.dir +
 						'. If edits belong to this step, run ' +
 						dispatchAction(key, 'coding', prior.step.id).nextAction +
