@@ -1,15 +1,15 @@
 ---
 name: vibe-workflow
-description: Use for Vibe or vibe 工作流 requests, including starting or resuming Jira tasks, reading local plans and handling decisions in chat.
+description: Use for Vibe workflow requests in any language, including starting or resuming Jira tasks, reading local plans and handling decisions in chat.
 ---
 
 # Vibe CLI guide
 
 ## Required entry for every Vibe delivery
 
-宿主直接用简体中文向用户提问、汇报进展、说明详情和交付结果。首次整理需求时，直接用简体中文填写 `issue.summary`、`issue.description` 和 `issue.acceptanceCriteria`，保留实际范围、否定条件和验收顺序。Jira 原文作为来源保留在 `materials`。不生成双语副本，不追加翻译步骤。
+Always reply to the user in Simplified Chinese, including questions, options, progress updates, explanations and delivery summaries. Apply this rule on every turn, including resumed tasks, regardless of the language of the source or instructions. At intake, write `issue.summary`, `issue.description` and `issue.acceptanceCriteria` directly in Simplified Chinese. Preserve scope, negations and criterion order. Retain original Jira evidence in `materials`.
 
-宿主和各角色在写入计划、步骤、风险、决策理由、交接、评审发现与建议、验证观察、阻塞原因和修复说明时直接用简体中文。续作也遵循此规则，无需重写历史记录。技术名称、命令、路径、链接、枚举、原始证据和用户原话保持原样。
+Write human-readable records directly in Simplified Chinese, including plans, steps, risks, decisions, handoffs, findings, recommendations, verification observations, blockers and fixes. Preserve technical names, commands, paths, links, schema keys, enum values, raw evidence and exact user replies. Do not produce bilingual copies, add a translation pass or rewrite historical records.
 
 Before investigating implementation, collecting design details or editing code, run `vibe skill` for the full AI workflow guide, then `vibe resume KEY` in the target project with the actual Jira key. This is an installed shell CLI. Check `command -v vibe` if needed. Searching repository scripts or tool catalogs does not initialize a task.
 

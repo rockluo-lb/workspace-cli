@@ -157,13 +157,13 @@ export async function assembleBrief(input: {
 		...(memory.selection && { memory: memory.selection.summary }),
 		decisions,
 		notes: [
-			'回复和结果 JSON 中的摘要、交接、问题、评审建议、验证观察及阻塞原因直接用简体中文撰写。原始证据、标识符、命令、路径和枚举保持原样。',
-			'发现实现偏差或缺少设计稿时，在结果 deviations 数组逐项记录稳定 id、kind（implementation 或 design-gap）、expected、observed、disposition，可附 source、evidence。评审和验收发现偏差时用 dev 标明对应计划步骤的负责人。复核同一项沿用原 id，明确临时处理和待确认点。阻塞问题仍须上报。',
+			'Write human-readable replies, handoffs, questions, review feedback, observations and blockers directly in Simplified Chinese. Preserve raw evidence, identifiers, commands, paths and enum values.',
+			'Report implementation deviations and missing designs in deviations with stable id, kind (implementation or design-gap), expected, observed and disposition. Include source and evidence when available. Reviewers and verifiers should name the responsible dev. Reuse IDs on follow-up and flag unresolved blockers.',
 			...(options.role === 'coding'
 				? [
 						devOwner(selectedStep!).startsWith('infra')
-							? '基建 Dev：先核对现有组件和调用方。优先复用、组合和现有配置，仅在有明确共享需求时开发通用能力并交接兼容约束。'
-							: '业务 Dev：复用已确定的公共能力，负责页面、业务逻辑、接口接入、权限和异常交互。涉及共享契约修改先反馈负责人。',
+							? 'Infrastructure Dev: inspect existing components and callers. Prefer reuse, composition and configuration. Build shared capabilities only for demonstrated needs and hand off compatibility constraints.'
+							: 'Business Dev: use agreed shared capabilities for pages, logic, APIs, permissions and failure states. Consult Lead before changing a shared contract.',
 					]
 				: []),
 			...(options.notes ?? []),
