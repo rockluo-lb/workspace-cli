@@ -20,6 +20,16 @@ export const deviationsSchema = z
 export type Deviation = NonNullable<z.infer<typeof deviationsSchema>>[number];
 export const taskSpecSchema = z.strictObject({
 	objective: text,
+	reuse: z
+		.array(
+			z.strictObject({
+				need: text,
+				component: text,
+				strategy: z.enum(['reuse', 'compose', 'extend', 'create']),
+				reason: text,
+			})
+		)
+		.optional(),
 	deviations: deviationsSchema,
 	verificationMethods: z.record(text, z.array(evidenceKind).min(1)).optional(),
 	currentBehavior: z.array(text).default([]),
@@ -58,6 +68,17 @@ export function renderSpec(spec?: TaskSpec, locale: 'en' | 'zh-CN' = 'en') {
 		[
 			zh ? '## 需求规格' : '## Task specification',
 			spec.objective,
+			...(spec.reuse ?? []).map(
+				(r) =>
+					'- 组件复用 · ' +
+					r.need +
+					' · ' +
+					r.component +
+					' · ' +
+					{ reuse: '直接复用', compose: '组合复用', extend: '扩展', create: '新增' }[r.strategy] +
+					' · ' +
+					r.reason
+			),
 			...(spec.deviations ?? []).map(
 				(d) =>
 					'- ' +

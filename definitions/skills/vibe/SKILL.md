@@ -62,6 +62,8 @@ Use the **plan → review → plan** loop until the independent plan review pass
 
 Resolve blocking questions in an updated spec first. For pending decisions follow **Decisions in chat** above. If the local check was deferred, run `vibe review KEY` before independent review. Independent review still applies.
 
+涉及公共能力或复杂界面时，在编写计划前按需创建基建 Dev 进行只读调研。核对项目组件、现有调用、Props、Hooks 和兼容约束，不写代码、不创建提交。将结果一次写入计划 `spec.reuse` 数组，每项如 `{"need":"抽屉关闭保护","component":"useDrawerCloseGuard","strategy":"reuse","reason":"已有未保存拦截"}`。策略依次考虑 `reuse`、`compose`、`extend`、`create`，说明新增理由。首次计划顶层 `infraSession` 填该子会话真实 ID，保留它等待后续 infra 步骤。无需共享改造时直接交给业务 Dev，不强加基建步骤。简单任务可省略调研。
+
 1. Gather the relevant requirements, project rules, and design and code evidence. Resolve material scope or design questions with the user and record the decisions in the plan.
 2. Write the smallest dependency-ordered plan. Give every step specific files, an owner boundary, lightweight checks, and a commit message. Copy acceptance IDs from the context printed by `vibe start` into the owning steps' `acceptanceIds` and cover every criterion. For UI changes, record design coverage by interaction and state, including confirmed gaps.
 3. Plans run local diagnostics unless a decision is pending. With an independent reviewer waiting, run `vibe dispatch KEY --role plan-review --session REVIEWER_ID`. Send the registered brief and accept the plan review. Resolve blocking findings in the plan and return to the same reviewer.

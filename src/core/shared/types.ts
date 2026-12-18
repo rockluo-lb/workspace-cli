@@ -265,6 +265,7 @@ export interface ExecutionPlan extends PlanTraceMetadata {
 }
 
 export interface ExecutionPlanDraft extends PlanTraceMetadata {
+	infraSession?: string;
 	spec?: TaskSpec;
 	summary?: string;
 	assumptions?: string[];
@@ -423,6 +424,7 @@ export interface ProgressState {
 		runId: string;
 		baseSha: string;
 		leadSessionId: string;
+		infraSession?: string;
 		definitions?: PortableDefinitions;
 	};
 	/** Every task status change with its time, for phase-level elapsed time. */

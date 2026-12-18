@@ -41,6 +41,15 @@ export async function generatePlan(
 	let repoContext = await services.deps.taskStore.loadRepoContext(jiraKey);
 	const progress = await requireProgress(services, jiraKey);
 	const previousPlan = await services.deps.taskStore.loadPlan(jiraKey);
+	const infraSession = options?.draft?.infraSession;
+	if (
+		infraSession &&
+		(!progress.portable ||
+			infraSession === progress.portable.leadSessionId ||
+			!options?.draft?.spec?.reuse?.length ||
+			(previousPlan && progress.portable.infraSession !== infraSession))
+	)
+		throw new AppError('PLAN_INVALID', '首次规划时登记独立基建调研会话并提供 spec.reuse 清单。');
 	const committed = (previousPlan?.steps ?? []).filter((step) => step.status === 'committed');
 	if (committed.length > 0) {
 		throw new AppError(
@@ -114,6 +123,7 @@ export async function generatePlan(
 	const rebased =
 		progress.status === 'initialized' ? { ...progress, status: 'context_ready' as TaskStatus } : progress;
 	const nextProgress = updateTaskStatus(rebased, 'planned');
+	if (infraSession && nextProgress.portable) nextProgress.portable = { ...nextProgress.portable, infraSession };
 	if (change && !change.revisedAt) {
 		nextProgress.human = {
 			...progress.human,

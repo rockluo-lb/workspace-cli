@@ -27,6 +27,7 @@ const planStepDraftSchema = z.object({
 });
 
 const planDraftSchema = z.object({
+	infraSession: z.string().trim().min(1).optional(),
 	...planTraceFields,
 	spec: taskSpecSchema.optional(),
 	summary: z.string().optional(),

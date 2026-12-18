@@ -391,6 +391,11 @@ export class PortableWorkflow {
 		return entries.sort((a, b) => b.dispatchedAt.localeCompare(a.dispatchedAt));
 	}
 	private async ensureSessionAvailable(key: string, progress: ProgressState, sessionId: string, next?: RoleBrief) {
+		if (
+			progress.portable?.infraSession === sessionId &&
+			(next?.role !== 'coding' || devOwner(next.step) !== 'infra')
+		)
+			throw Error('Infrastructure research session is reserved for infra');
 		for (const entry of await this.assignments(key, progress)) {
 			if (entry.sessionId !== sessionId) continue;
 			const { brief } = entry;
@@ -826,6 +831,7 @@ export class PortableWorkflow {
 			if (!canStartCoding(progress, plan, step.id))
 				return { actionKind: 'review', nextAction: `Inspect the current plan and run vibe review ${key}` };
 			const owner = devOwner(step);
+			const research = owner === 'infra' ? progress.portable?.infraSession : undefined;
 			const last = (await this.assignments(key, progress)).find(
 				(a) => a.brief.role === 'coding' && devOwner(a.brief.step) === owner
 			);
@@ -833,7 +839,9 @@ export class PortableWorkflow {
 				...dispatchAction(key, 'coding', step.id),
 				devSession: last
 					? { owner, action: last.cancelled ? 'REPLACE' : 'RESUME', sessionId: last.sessionId }
-					: { owner, action: 'CREATE' },
+					: research
+						? { owner, action: 'RESUME', sessionId: research }
+						: { owner, action: 'CREATE' },
 			};
 		}
 		try {
