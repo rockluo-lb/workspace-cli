@@ -7,6 +7,11 @@ export default defineConfig({
 		outDir: path.resolve(import.meta.dirname, '../dist/dashboard'),
 		emptyOutDir: true,
 		rolldownOptions: {
+			output: {
+				codeSplitting: {
+					groups: [{ name: 'react', test: /\/node_modules\/(?:react|react-dom|scheduler)\// }],
+				},
+			},
 			onwarn(warning, warn) {
 				if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && warning.message.includes('use client')) return;
 				warn(warning);
