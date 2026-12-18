@@ -96,6 +96,7 @@ async function main(): Promise<void> {
 		'brief',
 		'dispatch',
 		'result',
+		'finish',
 		'handoff',
 		'fix',
 		'extend',

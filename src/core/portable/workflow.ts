@@ -256,6 +256,7 @@ export class PortableWorkflow {
 		return {
 			...active,
 			role: brief.role,
+			step: brief.role === 'coding' ? brief.step.id : undefined,
 			briefHash,
 			jsonPath: path.join(dir, 'brief.json'),
 			reportPath: path.join(dir, 'brief.md'),

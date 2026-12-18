@@ -83,6 +83,32 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 			}
 		);
 	program
+		.command('finish <key>')
+		.requiredOption('--from <path>', 'Coding result JSON returned by the assigned Dev')
+		.description('Accept a coding result and commit only a passing checked step')
+		.action(async (key: string, options: { from: string }) => {
+			const app = await getApp();
+			const { portable } = app.orchestrator;
+			const active = await portable.activeBrief(key);
+			if (!active?.step)
+				throw Error('Finish needs an active coding dispatch. Check vibe resume ' + key + ' before retrying.');
+			const receipt = await portable.acceptFile(key, await fs.readFile(options.from));
+			if (receipt.verdict !== 'pass') return printAfterWrite(app, key, 'Accept Result', receipt);
+			printValue('Accept Result', receipt);
+			try {
+				const commit = await app.orchestrator.commitStep(key, active.step);
+				await printAfterWrite(app, key, 'Commit Step ' + active.step, commit);
+			} catch (error) {
+				guideLead(
+					'recover',
+					'Result accepted. Do not resubmit it. Inspect vibe recover ' +
+						key +
+						' --json and retry only the pending commit when safe.'
+				);
+				throw error;
+			}
+		});
+	program
 		.command('result')
 		.argument('<jiraKey>')
 		.requiredOption('--from <path>', 'Role-result JSON returned by the worker')
