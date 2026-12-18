@@ -291,3 +291,61 @@
 .todo .disclosure {
 	margin-bottom: 0;
 }
+
+.todoTrigger {
+	position: fixed;
+	left: 0;
+	top: 50%;
+	transform: translateY(-50%);
+	z-index: 100;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	min-width: 40px;
+	padding: 14px 6px 10px;
+	border: 0;
+	border-radius: 0 12px 12px 0;
+	color: white;
+	background: #405bd6;
+	box-shadow: 0 4px 16px #1c327b30;
+	cursor: pointer;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+}
+.todoTrigger > span {
+	writing-mode: vertical-rl;
+	letter-spacing: 0.5px;
+}
+.todoTrigger b {
+	min-width: 24px;
+	padding: 2px 5px;
+	border-radius: 12px;
+	background: white;
+	color: #3447a2;
+}
+.todoTrigger b[data-pending='true'] {
+	background: #ffdd99;
+	color: #633300;
+}
+.todoTrigger:hover {
+	background: #314aba;
+}
+.todoTrigger:focus-visible {
+	outline: 3px solid #162a84;
+	outline-offset: 2px;
+}
+@media (max-width: 1050px) {
+	.todoTrigger {
+		top: auto;
+		bottom: calc(12px + env(safe-area-inset-bottom));
+		transform: none;
+		flex-direction: row;
+		min-height: 44px;
+		padding: 8px 12px;
+	}
+	.todoTrigger > span {
+		writing-mode: horizontal-tb;
+	}
+}

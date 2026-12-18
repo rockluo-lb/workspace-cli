@@ -307,6 +307,7 @@ export default function Detail({ data }: { data: Overview }) {
 	const [notice, holder] = message.useMessage();
 	const [params, setParams] = useSearchParams();
 	const workspace = params.get('workspace');
+	const [todoRun, setTodoRun] = useState<string>();
 	const summary = data.tasks.find((t) => t.jiraKey === key && t.workspace === (workspace || data.workspace));
 	const q = useQuery({
 		queryKey: [workspace || data.workspace, key, summary?.runId, summary?.revision],
@@ -321,6 +322,7 @@ export default function Detail({ data }: { data: Overview }) {
 				{q.isPending ? <Spin /> : <Alert type="warning" title={q.error?.message ?? '正在同步'} />}
 			</>
 		);
+	const runKey = `${workspace || data.workspace}/${key}/${task.runId}`;
 	const { plan, pendingDecision: d } = task;
 	const reasons = d?.reasons ?? [];
 	const highlights = [...new Set(reasons.filter((reason) => label(reason) !== reason).map(label))];
@@ -367,7 +369,7 @@ export default function Detail({ data }: { data: Overview }) {
 		<p>暂无待决策事项</p>
 	);
 	return (
-		<Fragment key={`${workspace || data.workspace}/${key}/${task.runId}`}>
+		<Fragment key={runKey}>
 			{holder}
 			<Link to="/">← 返回概览</Link>
 			<h1>
@@ -401,6 +403,8 @@ export default function Detail({ data }: { data: Overview }) {
 				)}
 			</div>
 			<TodoList
+				open={todoRun === runKey}
+				onOpenChange={(open) => setTodoRun(open ? runKey : undefined)}
 				task={task}
 				workspace={workspace || data.workspace}
 				notify={(text, ok) => void notice.open({ type: ok ? 'success' : 'error', content: text })}

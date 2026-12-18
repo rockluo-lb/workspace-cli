@@ -1,4 +1,4 @@
-import { Checkbox, Tag } from 'antd';
+import { Checkbox, Drawer, Tag } from 'antd';
 import { useState } from 'react';
 import type { Task } from '../../src/contracts/dashboard';
 import { client, submitTodo } from './api';
@@ -8,10 +8,14 @@ import { label } from './taskLabels';
 
 type Item = Task['todos'][number];
 export function TodoList({
+	open,
+	onOpenChange,
 	task,
 	workspace,
 	notify,
 }: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 	task: Task;
 	workspace: string;
 	notify: (text: string, ok: boolean) => void;
@@ -72,16 +76,36 @@ export function TodoList({
 		);
 	}
 	return (
-		<section aria-label="TODO List">
-			<h2>
-				TODO List <Tag color={pending.length ? 'orange' : 'green'}>待确认 {pending.length}</Tag>
-			</h2>
-			{pending.length > 0 && <small>确认并处理后勾选完成。归档不会替代任务审批或验收。</small>}
-			{pending.filter((t) => t.kind === 'design-gap').map(row)}
-			{pending.filter((t) => t.kind === 'implementation').map(row)}
-			{!!completed.length && (
-				<Disclosure title={'已完成 · ' + completed.length + ' 项'}>{completed.map(row)}</Disclosure>
-			)}
-		</section>
+		<>
+			<button
+				type="button"
+				className={s.todoTrigger}
+				aria-expanded={open}
+				aria-haspopup="dialog"
+				aria-label={`展开 TODO List，待确认 ${pending.length} 项`}
+				onClick={() => onOpenChange(true)}
+			>
+				<span>TODO List</span>
+				<b data-pending={pending.length > 0}>{pending.length}</b>
+			</button>
+			<Drawer
+				placement="left"
+				size="min(420px, 100vw)"
+				open={open}
+				onClose={() => onOpenChange(false)}
+				title={
+					<span>
+						TODO List <Tag color={pending.length ? 'orange' : 'green'}>待确认 {pending.length}</Tag>
+					</span>
+				}
+			>
+				{pending.length > 0 && <small>确认并处理后勾选完成。归档不会替代任务审批或验收。</small>}
+				{pending.filter((t) => t.kind === 'design-gap').map(row)}
+				{pending.filter((t) => t.kind === 'implementation').map(row)}
+				{!!completed.length && (
+					<Disclosure title={'已完成 · ' + completed.length + ' 项'}>{completed.map(row)}</Disclosure>
+				)}
+			</Drawer>
+		</>
 	);
 }
