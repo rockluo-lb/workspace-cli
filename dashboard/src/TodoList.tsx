@@ -8,6 +8,7 @@ import { label } from './taskLabels';
 
 type Item = Task['todos'][number];
 export function TodoList({
+	syncing,
 	open,
 	compact,
 	onCompactChange,
@@ -16,6 +17,7 @@ export function TodoList({
 	workspace,
 	notify,
 }: {
+	syncing: boolean;
 	open: boolean;
 	compact: boolean;
 	onCompactChange: (compact: boolean) => void;
@@ -53,7 +55,7 @@ export function TodoList({
 			<article key={item.token} className={s.todo}>
 				<Checkbox
 					checked={!!done}
-					disabled={busy || item.historical}
+					disabled={busy || syncing || item.historical}
 					onChange={() => void toggle(item)}
 					aria-label={(done ? '恢复待确认' : '确认并完成') + ' ' + item.observed}
 				/>

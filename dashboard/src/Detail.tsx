@@ -309,10 +309,19 @@ export default function Detail({ data }: { data: Overview }) {
 	const workspace = params.get('workspace');
 	const [compactTodos, setCompactTodos] = useState(false);
 	const [todoRun, setTodoRun] = useState<string>();
-	const summary = data.tasks.find((t) => t.jiraKey === key && t.workspace === (workspace || data.workspace));
+	const workspaceId = workspace || data.workspace;
+	const summary = data.tasks.find((t) => t.jiraKey === key && t.workspace === workspaceId);
 	const q = useQuery({
-		queryKey: [workspace || data.workspace, key, summary?.runId, summary?.revision],
+		queryKey: [workspaceId, key, summary?.runId, summary?.revision],
 		queryFn: () => detail(key, workspace),
+		// Keep the drawer mounted across revisions, never across workspaces, tasks or runs.
+		placeholderData: (previous, query) =>
+			summary &&
+			query?.queryKey[0] === workspaceId &&
+			previous?.jiraKey === key &&
+			previous.runId === summary.runId
+				? previous
+				: undefined,
 	});
 	const task = q.data;
 	if (!task || q.isError)
@@ -323,7 +332,7 @@ export default function Detail({ data }: { data: Overview }) {
 				{q.isPending ? <Spin /> : <Alert type="warning" title={q.error?.message ?? '正在同步'} />}
 			</>
 		);
-	const runKey = `${workspace || data.workspace}/${key}/${task.runId}`;
+	const runKey = `${workspaceId}/${key}/${task.runId}`;
 	const { plan, pendingDecision: d } = task;
 	const reasons = d?.reasons ?? [];
 	const highlights = [...new Set(reasons.filter((reason) => label(reason) !== reason).map(label))];
@@ -404,12 +413,13 @@ export default function Detail({ data }: { data: Overview }) {
 				)}
 			</div>
 			<TodoList
+				syncing={q.isPlaceholderData}
 				compact={compactTodos}
 				onCompactChange={setCompactTodos}
 				open={todoRun === runKey}
 				onOpenChange={(open) => setTodoRun(open ? runKey : undefined)}
 				task={task}
-				workspace={workspace || data.workspace}
+				workspace={workspaceId}
 				notify={(text, ok) => void notice.open({ type: ok ? 'success' : 'error', content: text })}
 			/>
 			<Disclosure title="运行详情">
