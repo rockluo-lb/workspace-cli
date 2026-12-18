@@ -43,6 +43,35 @@ import { verificationCommands } from './verification.js';
 
 const isReview = (role: RoleBrief['role']) => role === 'plan-review' || role === 'branch-review';
 
+// Only the delivery payload is reduced. Receipts always bind to the full brief.
+function codingDelta(previous: RoleBrief, current: RoleBrief, briefHash: string) {
+	const old = new Map(Object.entries(previous));
+	const changed = Object.fromEntries(
+		Object.entries(current).filter(
+			([key, value]) =>
+				!['handoff', 'contextSources'].includes(key) && JSON.stringify(value) !== JSON.stringify(old.get(key))
+		)
+	);
+	const sources = new Set(previous.contextSources.map((s) => JSON.stringify(s)));
+	const handoff = new Set(previous.handoff.map((h) => JSON.stringify(h)));
+	return {
+		previousAttemptId: previous.attemptId,
+		briefHash,
+		attemptId: current.attemptId,
+		role: current.role,
+		step: current.step,
+		removed: Object.keys(previous).filter((k) => !Object.hasOwn(current, k)),
+		...changed,
+		changedSources: current.contextSources.filter((s) => !sources.has(JSON.stringify(s))),
+		removedSourceIds: previous.contextSources
+			.filter((s) => !current.contextSources.some((c) => c.id === s.id))
+			.map((s) => s.id),
+		updatedHandoffs: current.handoff.filter((h) => !handoff.has(JSON.stringify(h))),
+		removedHandoffIds: previous.handoff
+			.filter((h) => !current.handoff.some((c) => c.sourceId === h.sourceId))
+			.map((h) => h.sourceId),
+	};
+}
 export function dispatchAction(
 	key: string,
 	...[actionKind, stepId]: ['coding', number] | ['plan-review' | 'branch-review' | 'verify']
@@ -74,6 +103,8 @@ interface Envelope {
 	snapshot: Snapshot;
 }
 interface Dispatch {
+	devAction?: 'CREATE' | 'RESUME' | 'REPLACE';
+	deltaPath?: string;
 	attemptId: string;
 	sessionId: string;
 	leadSessionId: string;
@@ -340,6 +371,24 @@ export class PortableWorkflow {
 			dispatchedAt: new Date().toISOString(),
 		};
 		const activePath = path.join(this.taskDir(key), 'active-dispatch.json');
+		if (envelope.brief.role === 'coding') {
+			if (await this.active(key)) throw Error('Wait for the active worker result before another dispatch');
+			const previous = await this.ensureSessionAvailable(key, progress, sessionId, envelope.brief);
+			const research = devOwner(envelope.brief.step) === 'infra' ? progress.portable?.infraSession : undefined;
+			const prior = previous?.sessionId ?? research;
+			dispatch.devAction = prior === sessionId ? 'RESUME' : prior ? 'REPLACE' : 'CREATE';
+			if (
+				previous?.sessionId === sessionId &&
+				!previous.cancelled &&
+				(await fs.pathExists(path.join(this.attemptDir(key, previous.brief.attemptId), 'receipt.json')))
+			) {
+				dispatch.deltaPath = path.join(this.attemptDir(key, attemptId), 'delta.json');
+				await writeJsonAtomic(
+					dispatch.deltaPath,
+					codingDelta(previous.brief, envelope.brief, envelope.briefHash)
+				);
+			}
+		}
 		await writeOnce(activePath, dispatch);
 		try {
 			if (role === 'plan-review' || role === 'branch-review') {
@@ -354,7 +403,8 @@ export class PortableWorkflow {
 						? `Use the task reviewer session ${reviewer.sessionId}`
 						: 'Reviewer cannot serve as another worker role'
 				);
-			await this.ensureSessionAvailable(key, progress, sessionId, envelope.brief);
+
+			if (role !== 'coding') await this.ensureSessionAvailable(key, progress, sessionId, envelope.brief);
 			if (isReview(role) && !reviewer) {
 				await writeOnce(path.join(this.history(key, progress), 'reviewer.json'), {
 					sessionId,
@@ -396,7 +446,8 @@ export class PortableWorkflow {
 			(next?.role !== 'coding' || devOwner(next.step) !== 'infra')
 		)
 			throw Error('Infrastructure research session is reserved for infra');
-		for (const entry of await this.assignments(key, progress)) {
+		const assignments = await this.assignments(key, progress);
+		for (const entry of assignments) {
 			if (entry.sessionId !== sessionId) continue;
 			const { brief } = entry;
 			if (next?.role === 'coding' && brief.role === 'coding' && devOwner(next.step) === devOwner(brief.step))
@@ -404,6 +455,10 @@ export class PortableWorkflow {
 			if (next && isReview(next.role) && isReview(brief.role)) continue;
 			throw Error('Use a fresh worker session; cannot share a session across roles');
 		}
+		if (next?.role === 'coding')
+			return assignments.find(
+				(entry) => entry.brief.role === 'coding' && devOwner(entry.brief.step) === devOwner(next.step)
+			);
 	}
 	async replaceReviewer(key: string, sessionId: string, reason: string, stopped: boolean) {
 		if (!stopped || !sessionId.trim() || !reason.trim())

@@ -43,7 +43,10 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 				if (options.attempt) {
 					await portable.dispatch(key, options.attempt, options.session);
 					printValue('Register Dispatch', await portable.activeBrief(key));
-					guideLead('wait', '先将已登记的简报交给执行者。');
+					guideLead(
+						'wait',
+						'向已登记会话发送本次任务。上下文连续时优先发送 deltaPath，否则使用完整 jsonPath。'
+					);
 					return;
 				}
 				if (!options.role) throw new InvalidArgumentError('Supply --attempt or --role');
@@ -65,7 +68,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 					throw error;
 				});
 				printValue('Register Dispatch', { ...brief, ...dispatch });
-				guideLead('wait', '先将已登记的简报交给执行者。');
+				guideLead('wait', '向已登记会话发送本次任务。上下文连续时优先发送 deltaPath，否则使用完整 jsonPath。');
 			}
 		);
 	program
