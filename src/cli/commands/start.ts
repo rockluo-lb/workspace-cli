@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { profileSchema, signalSchema } from '../../core/routing/profile.js';
 import { AppError } from '../../core/shared/errors.js';
 import { collect } from '../file-list.js';
+import { plain } from '../output.js';
 import type { AppContext } from '../runtime.js';
 import { guideLead, guideResume, printValue } from '../runtime.js';
 import { taskEntry } from '../task-entry.js';
@@ -104,7 +105,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 				const initialized = await taskEntry(app, jiraKey);
 				if (!initialized || initialized.status !== 'initialized' || !initialized.runId)
 					throw new AppError('STATE_CORRUPTED', '未能核实初始化记录，请先核对本地任务状态。');
-				process.stdout.write(`已初始化 · ${jiraKey} · run ${initialized.runId}\n`);
+				plain(`已初始化 · ${jiraKey} · run ${initialized.runId}\n`);
 				printValue('Start Task', {
 					...result,
 					stateRoot: app.stateBase.baseDir,

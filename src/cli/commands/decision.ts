@@ -3,6 +3,7 @@ import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { pendingDecision, recordDecision } from '../../core/approval/decision.js';
 import { AppError } from '../../core/shared/errors.js';
+import { output, plain } from '../output.js';
 import { guideDecision, guideLead, guideResume, printTaskFiles, printValue, type QueryContext } from '../runtime.js';
 import { requireTaskEntry } from '../task-entry.js';
 
@@ -54,10 +55,11 @@ export function registerDecisionCommand(
 					plan,
 					action: '宿主在对话中提问，用户明确同意当前事项后由宿主记录原话',
 				});
-				process.stdout.write(
+				if (output.json) return guideLead('decision', pending.nextAction);
+				plain(
 					`宿主收到明确同意后执行，--reply 后传入用户原话 · vibe decision ${key} --approve ${pending.digest} --reply\n`
 				);
-				process.stdout.write(
+				plain(
 					'Lead · ASK_USER · 请用宿主提问工具补充本次范围、影响和建议并实际发问。没有提问工具时在对话中直接提问。等待回复，不要让用户运行命令。\n' +
 						JSON.stringify(question) +
 						'\n'

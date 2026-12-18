@@ -41,7 +41,8 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 				if (!options.session.trim()) throw new InvalidArgumentError('A waiting session is required');
 				const { portable } = (await getApp()).orchestrator;
 				if (options.attempt) {
-					printValue('Register Dispatch', await portable.dispatch(key, options.attempt, options.session));
+					await portable.dispatch(key, options.attempt, options.session);
+					printValue('Register Dispatch', await portable.activeBrief(key));
 					guideLead('wait', '先将已登记的简报交给执行者。');
 					return;
 				}

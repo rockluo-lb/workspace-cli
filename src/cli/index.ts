@@ -29,6 +29,7 @@ import { registerShowCommand } from './commands/show.js';
 import { registerSkillCommand } from './commands/skill.js';
 import { registerStartCommand } from './commands/start.js';
 import { registerVerifyCommand } from './commands/verify.js';
+import { finish, output } from './output.js';
 import { renderErrorScreen } from './render.js';
 import { createAppLoader, guideLead } from './runtime.js';
 import { requireTaskEntry } from './task-entry.js';
@@ -38,6 +39,11 @@ async function main(): Promise<void> {
 	const getApp = createAppLoader(process.cwd());
 	const query = () => createQueryApp(process.cwd());
 
+	program.option('--json', 'Return one structured workflow result');
+	if (process.argv.includes('--json')) {
+		output.json = true;
+		program.exitOverride().configureOutput({ writeErr: () => {} });
+	}
 	program.name('vibe').description('Jira-driven step-based vibe coding workflow CLI').version('0.1.0');
 
 	program.commandsGroup('Main workflow:');
@@ -94,6 +100,12 @@ async function main(): Promise<void> {
 	]);
 	let release: (() => Promise<void>) | undefined;
 	program.hook('preAction', async (_program, command) => {
+		output.json =
+			!!program.opts().json &&
+			!['dashboard', 'memory', 'skill'].includes(command.name()) &&
+			command.parent === program;
+		if (output.json && command.name() === 'decision' && command.opts().confirm)
+			throw new AppError('PLAN_INVALID', 'Use --approve and --reply for JSON mode.');
 		if (['dashboard', 'skill', 'clean', 'show', 'resume'].includes(command.name())) return;
 		if (command.parent !== program) return;
 		const workspaceReport = command.name() === 'report' && command.opts().all;
@@ -114,18 +126,29 @@ async function main(): Promise<void> {
 	}
 }
 
-main().catch((error) => {
-	const appError = toAppError(error);
-	const details =
-		error instanceof AppError && error.cause instanceof Error
-			? (error.cause.stack ?? error.cause.message)
-			: undefined;
-	process.stderr.write(renderErrorScreen(appError.code, appError.message, details));
-	if (error instanceof AppError && error.cause instanceof Error) {
-		process.stderr.write('\n');
-	}
-	if (appError.code === 'TARGET_NOT_CONFIRMED') guideLead('target');
-	if (appError.code === 'PLAN_INVALID' && appError.message.startsWith('Resolve blocking questions'))
-		guideLead('clarify');
-	process.exit(appError.exitCode);
-});
+main()
+	.then(() => finish())
+	.catch((error) => {
+		if (error.exitCode === 0) return;
+		if (output.json) {
+			const failure = error.code?.startsWith?.('commander.')
+				? new AppError('PLAN_INVALID', error.message)
+				: toAppError(error);
+			finish(failure);
+			process.exitCode = failure.exitCode;
+			return;
+		}
+		const appError = toAppError(error);
+		const details =
+			error instanceof AppError && error.cause instanceof Error
+				? (error.cause.stack ?? error.cause.message)
+				: undefined;
+		process.stderr.write(renderErrorScreen(appError.code, appError.message, details));
+		if (error instanceof AppError && error.cause instanceof Error) {
+			process.stderr.write('\n');
+		}
+		if (appError.code === 'TARGET_NOT_CONFIRMED') guideLead('target');
+		if (appError.code === 'PLAN_INVALID' && appError.message.startsWith('Resolve blocking questions'))
+			guideLead('clarify');
+		process.exit(appError.exitCode);
+	});

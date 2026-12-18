@@ -203,6 +203,20 @@ export class PortableWorkflow {
 		}
 		return { ...envelope, brief };
 	}
+	async activeBrief(key: string) {
+		const active = await this.active(key);
+		if (!active) return;
+		const { brief, briefHash } = await this.envelope(key, active.attemptId);
+		const dir = this.attemptDir(key, active.attemptId);
+		return {
+			...active,
+			role: brief.role,
+			briefHash,
+			jsonPath: path.join(dir, 'brief.json'),
+			reportPath: path.join(dir, 'brief.md'),
+			resultReportPath: brief.reportPath,
+		};
+	}
 	private async active(key: string): Promise<Dispatch | null> {
 		const file = path.join(this.taskDir(key), 'active-dispatch.json');
 		if (!(await fs.pathExists(file))) return null;

@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { assertValidJiraKey } from '../../core/shared/validation.js';
+import { output } from '../output.js';
 import type { QueryContext } from '../runtime.js';
 import { printValue, taskFiles } from '../runtime.js';
 
@@ -16,6 +17,7 @@ export function registerShowCommand(program: Command, getApp: () => Promise<Quer
 				const files = await taskFiles(app, jiraKey);
 				if (!Object.keys(files).length)
 					throw new Error('Task files missing. Check the project directory and VIBE_STATE_ROOT.');
+				if (output.json) return printValue('Task Files', files);
 				process.stdout.write(JSON.stringify(files, null, 2) + '\n');
 				return;
 			}

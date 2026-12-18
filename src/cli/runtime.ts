@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createApp } from '../core/create-app.js';
 import type { StateBaseInit } from '../core/shared/state-paths.js';
 import type { ResumeResult, ReviewResult } from '../core/shared/types.js';
+import { output } from './output.js';
 import { renderValueScreen } from './render.js';
 
 export type QueryContext = Omit<AppContext, 'stateBase'>;
@@ -17,7 +18,8 @@ export function createAppLoader(rootDir: string) {
 }
 
 export function printValue(title: string, value: unknown): void {
-	process.stdout.write(renderValueScreen(title, value));
+	if (output.json) output.records.push({ title, value });
+	else process.stdout.write(renderValueScreen(title, value));
 }
 export async function taskFiles(app: QueryContext, key: string) {
 	const dir = app.taskStore.taskDir(key);
@@ -34,6 +36,7 @@ export async function taskFiles(app: QueryContext, key: string) {
 
 export async function printTaskFiles(app: QueryContext, key: string) {
 	const files = await taskFiles(app, key);
+	if (output.json) return printValue('Task Files', files);
 	process.stdout.write(
 		'任务资料 · 直接只读文件，禁止通过浏览器、截图或网页接口查询流程状态。\n' +
 			JSON.stringify(files, null, 2) +
@@ -60,6 +63,10 @@ const guidance = {
 
 export function guideLead(stage: keyof typeof guidance, action?: string) {
 	const [state, instruction] = guidance[stage];
+	if (output.json) {
+		output.lead = { state, instruction, action };
+		return;
+	}
 	process.stdout.write(`Lead · ${state} · ${instruction}${action ? ' ' + action : ''}\n`);
 }
 
