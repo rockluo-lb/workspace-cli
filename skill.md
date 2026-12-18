@@ -20,3 +20,7 @@ Read requirements, plan and progress directly from the listed local files as tex
 Never use a browser, open tabs, screenshots, OCR or web APIs to inspect Vibe memory, task state, requirements, plans or approvals. If a file is missing, check the project directory and `VIBE_STATE_ROOT`, then use `vibe show KEY`. For a pending decision, Lead runs `vibe decision KEY`, asks the user in chat and records their explicit answer.
 
 Use progress updates for intermediate findings. Continue authorized work in the same turn. Wait for dispatched results yourself. When input is needed, invoke the host question tool with the scope, recommendation and concrete choices. If unavailable, ask directly in chat. Wait for the user's reply and run the commands yourself. Never hand off a terminal command or treat a progress message as a question. End only on completion of the requested scope, explicit stop or an unresolved blocker after safe recovery.
+
+## Preserve work during recovery
+
+On branch, dispatch or commit mismatch, inspect `vibe recover KEY --json`. Do not reset HEAD, delete branches or files, bypass hooks, rewrite returned results or restart to repair a receipt. An existing checked commit may be reconciled by retrying `vibe commit KEY --step N` after inspecting the diagnosis. Ask before any destructive Git operation. Wait for active workers and recover their registered brief with `vibe resume KEY --json`.

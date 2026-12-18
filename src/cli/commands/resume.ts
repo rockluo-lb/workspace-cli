@@ -1,11 +1,68 @@
 import type { Command } from 'commander';
+import { simpleGit } from 'simple-git';
 import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
+import { readCommitIntent } from '../../core/portable/checked-commit.js';
 import { plain } from '../output.js';
 import type { QueryContext } from '../runtime.js';
-import { guideResume, printTaskFiles, printValue } from '../runtime.js';
+import { guideLead, guideResume, printTaskFiles, printValue } from '../runtime.js';
 import { requireTaskEntry } from '../task-entry.js';
 
 export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
+	program
+		.command('recover <jiraKey>')
+		.description('Diagnose a stalled run without changing the task or Git')
+		.action(async (key: string) => {
+			const app = await getApp();
+			const p = await requireTaskEntry(app, key);
+			const { portable } = app.orchestrator;
+			if (p.portable && !p.awaitingBase && p.status !== 'aborted') {
+				const git = simpleGit(process.cwd());
+				const status = await git.status();
+				const head = await git.revparse(['HEAD']);
+				const expected = p.commits.at(-1)?.sha ?? p.portable.baseSha;
+				const pending = await readCommitIntent(portable.commitIntentPath(key, p));
+				const active = await portable.activeBrief(key);
+				const branchChanged = status.current !== p.branch;
+				const info = {
+					jiraKey: key,
+					runId: p.runId,
+					branch: status.current,
+					expectedBranch: p.branch,
+					base: p.baseRef,
+					head,
+					expected,
+					dirty: !status.isClean(),
+					active,
+				};
+				if (pending && !branchChanged) {
+					const committed = head !== pending.parent;
+					const matches = committed
+						? (await git.raw(['show', '-s', '--format=%P', head])).trim() === pending.parent &&
+							(await git.raw(['show', '-s', '--format=%B', head])).trimEnd() === pending.message.trimEnd()
+						: !(await git.raw(['diff', '--cached', '--name-only', pending.tree, '--'])).trim();
+					const nextAction = matches
+						? 'vibe commit ' + key + ' --step ' + pending.step
+						: '保留当前提交和暂存区，核对父提交、提交信息及文件差异。不要重置或删除分支。';
+					printValue('Commit Recovery', {
+						...info,
+						step: pending.step,
+						committed,
+						code: matches ? 'COMMIT_PENDING' : 'COMMIT_TREE_CHANGED',
+						nextAction,
+					});
+					return guideLead('recover', nextAction);
+				}
+				if (branchChanged || head !== expected) {
+					const nextAction = '保留未提交的修改。先核对任务分支和基线，涉及切换、覆盖或重置时向用户确认。';
+					printValue('Branch Recovery', { ...info, code: 'BASE_BRANCH_CHANGED', nextAction });
+					return guideLead('recover', nextAction);
+				}
+				if (active) printValue('Active Dispatch', active);
+			}
+			const result = await app.orchestrator.resumeTask(key);
+			printValue('Recovery', result);
+			guideResume(result);
+		});
 	program
 		.command('resume')
 		.argument('<jiraKey>')

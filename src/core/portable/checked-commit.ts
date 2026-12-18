@@ -27,7 +27,8 @@ export async function recordCommitIntent(
 ) {
 	const git = simpleGit(root);
 	const parent = await git.revparse(['HEAD']);
-	if (parent !== expectedParent) throw new Error('HEAD changed after the checked coding result');
+	if (parent !== expectedParent)
+		throw new AppError('BASE_BRANCH_CHANGED', 'HEAD changed after the checked coding result');
 	const tree = await git.raw(['write-tree']);
 	const intent = { planHash, files, step, parent, tree: tree.trim(), message };
 	await writeOnce(file, intent);
@@ -42,11 +43,13 @@ export async function completeCheckedCommit(
 	recheck: (head: string, files: string[]) => Promise<void>
 ) {
 	const git = simpleGit(root);
-	if ((await git.branchLocal()).current !== branch) throw new Error(`Resume the checked commit on branch ${branch}`);
+	if ((await git.branchLocal()).current !== branch)
+		throw new AppError('BASE_BRANCH_CHANGED', `Resume the checked commit on branch ${branch}`);
 	let head = await git.revparse(['HEAD']);
 	if (head === intent.parent) {
 		if ((await git.raw(['write-tree'])).trim() !== intent.tree)
-			throw new Error(
+			throw new AppError(
+				'COMMIT_TREE_CHANGED',
 				'The staged tree no longer matches the checked commit intent; the host must restore the checked index'
 			);
 		await commit();
@@ -56,7 +59,8 @@ export async function completeCheckedCommit(
 	const tree = await git.revparse(['HEAD^{tree}']);
 	const message = (await git.raw(['show', '-s', '--format=%B', 'HEAD'])).trimEnd();
 	if (parents.length !== 2 || parents[1] !== intent.parent || message !== intent.message.trimEnd())
-		throw new Error(
+		throw new AppError(
+			'COMMIT_TREE_CHANGED',
 			'HEAD does not match the checked commit intent; the host must inspect and restore the intended commit state'
 		);
 	if (tree !== intent.tree) {

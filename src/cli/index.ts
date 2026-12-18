@@ -106,7 +106,7 @@ async function main(): Promise<void> {
 			command.parent === program;
 		if (output.json && command.name() === 'decision' && command.opts().confirm)
 			throw new AppError('PLAN_INVALID', 'Use --approve and --reply for JSON mode.');
-		if (['dashboard', 'skill', 'clean', 'show', 'resume'].includes(command.name())) return;
+		if (['dashboard', 'skill', 'clean', 'show', 'resume', 'recover'].includes(command.name())) return;
 		if (command.parent !== program) return;
 		const workspaceReport = command.name() === 'report' && command.opts().all;
 		if (!workspaceReport && !command.args[0]) return;

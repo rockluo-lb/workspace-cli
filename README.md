@@ -22,6 +22,12 @@ pnpm dev -- skill
 
 In the target repository, the host runs `vibe skill` and `vibe resume PROJ-123`. On `TASK_NOT_INITIALIZED` it runs `vibe start PROJ-123 --issue /absolute/issue.json`. See [Vibe workflow](#vibe-workflow) for the full sequence.
 
+### Base selection and recovery
+
+Without `--base`, `start` registers a task and asks the host to confirm a base before any checkout. Use `vibe base KEY --base BRANCH` after the reply. A known base may be supplied at start. Use `--json` on core task commands for structured records, guidance and errors. Inspect `vibe recover KEY --json` before retrying a failed commit. Recovery is read-only.
+
+The optional workspace configuration `verify.formatCommands` runs before step checks. For example, `["pnpm exec prettier --write {files}"]` formats changed JavaScript and TypeScript files. Git hooks remain enabled. When a hook changes the checked tree, Vibe validates the scope and reruns the step checks on the clean commit before recording it. A failed recheck preserves the commit.
+
 ## Local dashboard
 
 This panel is for human engineers only. The host and workers use workflow CLI commands for task state and decisions.
