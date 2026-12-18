@@ -367,20 +367,35 @@ export class PortableWorkflow {
 		}
 		return dispatch;
 	}
-	private async ensureSessionAvailable(key: string, progress: ProgressState, sessionId: string, next?: RoleBrief) {
+	private async assignments(key: string, progress: ProgressState) {
 		const attempts = path.join(this.taskDir(key), 'attempts');
+		const entries: { sessionId: string; dispatchedAt: string; brief: RoleBrief; cancelled: boolean }[] = [];
 		for (const id of await fs.readdir(attempts)) {
-			const file = path.join(attempts, id, 'dispatch.json');
-			if (!(await fs.pathExists(file)) || ((await fs.readJson(file)) as Dispatch).sessionId !== sessionId)
-				continue;
-			const { brief } = await this.envelope(key, id);
+			const dir = path.join(attempts, id);
+			const file = path.join(dir, 'dispatch.json');
+			if (!(await fs.pathExists(file))) continue;
+			const { sessionId, dispatchedAt } = (await fs.readJson(file)) as Dispatch;
+			const raw = await fs.readFile(path.join(dir, 'brief.json'), 'utf8');
+			if (hash(raw) !== (await fs.readJson(path.join(dir, 'envelope.json'))).briefHash)
+				throw Error('Brief content changed after assembly');
+			const brief = briefSchema.parse(JSON.parse(raw));
 			if (brief.runId !== progress.portable!.runId) continue;
-			const codingRetry = next?.role === 'coding' && brief.role === 'coding' && next.step.id === brief.step.id;
-			const sameReviewer = next && isReview(next.role) && isReview(brief.role);
-			if (!codingRetry && !sameReviewer)
-				throw new Error(
-					'Use a fresh worker session; only reviews or coding retries of the same step may reuse one'
-				);
+			entries.push({
+				sessionId,
+				dispatchedAt,
+				brief,
+				cancelled: await fs.pathExists(path.join(dir, 'cancelled.json')),
+			});
+		}
+		return entries.sort((a, b) => b.dispatchedAt.localeCompare(a.dispatchedAt));
+	}
+	private async ensureSessionAvailable(key: string, progress: ProgressState, sessionId: string, next?: RoleBrief) {
+		for (const entry of await this.assignments(key, progress)) {
+			if (entry.sessionId !== sessionId) continue;
+			const { brief } = entry;
+			if (next?.role === 'coding' && brief.role === 'coding') continue;
+			if (next && isReview(next.role) && isReview(brief.role)) continue;
+			throw Error('Use a fresh worker session; cannot share a session across roles');
 		}
 	}
 	async replaceReviewer(key: string, sessionId: string, reason: string, stopped: boolean) {
@@ -765,7 +780,7 @@ export class PortableWorkflow {
 		await fs.remove(path.join(this.taskDir(key), 'active-dispatch.json'));
 		return { cancelled: active.attemptId };
 	}
-	async nextAction(key: string): Promise<Pick<ResumeResult, 'nextAction' | 'actionKind'>> {
+	async nextAction(key: string): Promise<Pick<ResumeResult, 'nextAction' | 'actionKind' | 'devSession'>> {
 		const saved = await this.deps.taskStore.loadProgress(key);
 		if (saved?.portable) {
 			const intent = await readCommitIntent(this.commitIntentPath(key, saved));
@@ -808,7 +823,14 @@ export class PortableWorkflow {
 		if (step) {
 			if (!canStartCoding(progress, plan, step.id))
 				return { actionKind: 'review', nextAction: `Inspect the current plan and run vibe review ${key}` };
-			return dispatchAction(key, 'coding', step.id);
+			const owner = 'business';
+			const last = (await this.assignments(key, progress)).find((a) => a.brief.role === 'coding');
+			return {
+				...dispatchAction(key, 'coding', step.id),
+				devSession: last
+					? { owner, action: last.cancelled ? 'REPLACE' : 'RESUME', sessionId: last.sessionId }
+					: { owner, action: 'CREATE' },
+			};
 		}
 		try {
 			await this.checkedReceipt(key, 'branch-review', undefined, true, context, await receipts());

@@ -68,9 +68,9 @@ Resolve blocking questions in an updated spec first. For pending decisions follo
 
 ### Coding and checked commit
 
-Give a small change one Dev and one approved step. For larger work, split by deliverable, scope, and dependency. A shared contract can go to one Dev and its page integration to another after the contract commit. Assign one Dev per step and keep one worker active in the shared worktree. Reuse a coding session for retries of its own step.
+Give a small change one Dev and one approved step. For larger work, split by deliverable, scope, and dependency. A shared contract can go to one Dev and its page integration to another after the contract commit. Assign one Dev per step and keep one worker active in the shared worktree. Reuse a coding session across steps of the same responsibility, including fixes.
 
-Create a waiting worker. Run `vibe dispatch KEY --role coding --step N --session WORKER_ID`. Only after registration succeeds, send the returned `jsonPath`, `briefHash` and `resultReportPath`. Use `--note` to include task-specific instructions. Workers can reuse unchanged sources by hash.
+Read Dev Session on resume. For RESUME, retain the existing native session and send a follow-up only after registration. For CREATE or REPLACE, prepare a waiting worker. Run `vibe dispatch KEY --role coding --step N --session WORKER_ID`. Only after registration succeeds, send the returned `jsonPath`, `briefHash` and `resultReportPath`. Use `--note` to include task-specific instructions. Workers can reuse unchanged sources by hash.
 
 Dev edits only the approved files and runs `vibe code KEY --step N --handoff "<change and remaining work>"`. On `VERIFY_FAILED`, fix the issue or return the blocker. Use changed-file lint, targeted type checking, or another lightweight check from the brief. Passing checks write a local handoff. Dev returns JSON such as `{"attemptId":"<assigned ID>","verdict":"pass","summary":"Changed …"}`. Vibe retains the raw result and generates the report. Never edit a worker result. Request corrections from the worker. Lead imports the result with `vibe result KEY --from /absolute/result.json` and runs `vibe commit KEY --step N` before dispatching the next step.
 

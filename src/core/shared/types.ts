@@ -769,7 +769,13 @@ export interface PRResult {
 	content: string;
 }
 
+export interface DevSession {
+	action: 'CREATE' | 'RESUME' | 'REPLACE';
+	owner: string;
+	sessionId?: string;
+}
 export interface ResumeResult {
+	devSession?: DevSession;
 	actionKind?:
 		| 'base'
 		| 'commit'

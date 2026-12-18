@@ -389,14 +389,12 @@ describe('workflow integration', () => {
 		await app.orchestrator.addFixStep('PJ-1', 'Correct wording', ['README.md']);
 		await approvePlan();
 		await expect(app.orchestrator.portable.requirePass('PJ-1', 'branch-review')).rejects.toThrow(/current passing/);
-		// A coding worker from another step is not reused; a retry of the same step may keep its worker.
-		const otherStep = await app.orchestrator.buildBrief('PJ-1', { role: 'coding', stepId: 2 });
-		await expect(app.orchestrator.portable.dispatch('PJ-1', otherStep.attemptId!, 'coding-1')).rejects.toThrow(
-			/same step/
-		);
-		await app.orchestrator.portable.dispatch('PJ-1', otherStep.attemptId!, 'coding-2');
-		await app.orchestrator.portable.cancel('PJ-1', true);
-		const fix = await makeBrief('coding', 'coding-2', 2);
+		// A later step reuses its developer with a new attempt and current brief.
+		expect((await app.orchestrator.resumeTask('PJ-1')).devSession).toMatchObject({
+			action: 'RESUME',
+			sessionId: 'coding-1',
+		});
+		const fix = await makeBrief('coding', 'coding-1', 2);
 		await fs.appendFile(path.join(root, 'README.md'), 'Fix\n');
 		const fixCheck = await app.orchestrator.executeStep('PJ-1', 2);
 		const fixHandoff = await app.orchestrator.recordHandoff('PJ-1', 2, 'Corrected wording');

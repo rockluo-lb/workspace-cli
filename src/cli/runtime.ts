@@ -77,6 +77,7 @@ export function guideDecision(decision: NonNullable<ResumeResult['decision']>) {
 }
 
 export function guideResume(result: ResumeResult) {
+	if (result.devSession) printValue('Dev Session', result.devSession);
 	if (result.actionKind === 'base') return guideLead('base', result.nextAction);
 	if (result.status === 'aborted') return guideLead('stopped');
 	if (result.decision) return guideDecision(result.decision);

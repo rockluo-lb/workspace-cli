@@ -104,7 +104,7 @@ Apply the card for the role in your brief. The reviewer card covers both the `pl
 - The root, base SHA and head SHA describe the repository snapshot. `diffRange` must resolve to the declared endpoints; M1 validates this against Git rather than trusting agent text.
 - Branch review is incremental. `reviewBaseSha` is the head of the last passing review when that commit is still in the branch history, otherwise the task base. The review covers `reviewBaseSha..HEAD`, and its result must report that range.
 - Lead is the exception to conversation isolation: it receives user messages and records decisions. The dispatched roles receive only the assembled inputs and their own current attempt's observations.
-- Each attempt normally uses a fresh worker. A coding worker may be reused for a later attempt of the **same step**, so a retry keeps what it learned about that step. Branch review and verify always use fresh workers, and no session ever serves two different roles or steps.
+- A new attempt needs a fresh brief. Reuse the same coding session across its assigned steps. Keep one independent reviewer across both review phases and use a separate fresh verifier.
 - Host system instructions and automatically loaded policies cannot be erased by this SOP. Vibe task inputs can be identical without claiming identical entire model contexts.
 
 ## Host requirements
@@ -154,7 +154,7 @@ When a task is interrupted, `vibe resume KEY` names the active worker or the nex
 
 A small change can use one approved step and one coding worker. For larger work, split the plan at deliverable, file scope, or dependency boundaries. For example, a migration can assign one worker to shared infrastructure, another to business behavior, and another to integration when it has its own deliverable. Record each step's expected files, lightweight checks, and handoff. Place prerequisite steps before the work that uses them.
 
-Give each approved step one primary coding worker. Dispatch steps sequentially in the shared worktree, and accept and commit the checked change before dispatching the next step. Use a separate coding session for each step. A worker can resume its own step for a retry. Keep the same independent reviewer across both review loops regardless of how many coding workers are assigned.
+Give each approved step one primary coding worker. Dispatch steps sequentially in the shared worktree, and accept and commit the checked change before dispatching the next step. Keep each coding session available for follow-up steps and retries. Keep the same independent reviewer across both review loops regardless of how many coding workers are assigned.
 
 When the task enables `software-architecture`, lead and reviewers can use the pinned `references/frontend-dispatch-example.md` attachment listed in their brief. At startup, lead can also open it relative to the skill path shown in Planning Skills.
 
