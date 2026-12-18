@@ -46,6 +46,14 @@ The dashboard listens on `127.0.0.1:8787` by default. It prints a private, singl
 
 The dashboard reads workspaces under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes in the selected workspace trigger immediate refreshes. Other projects update on manual or periodic refresh. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. Approvals and feedback are disabled by default. The authenticated local session can manage Vibe user skills.
 
+### Host tool usage
+
+Open **任务详情 → 宿主工具调用** to inspect invocation counts grouped by Skill, MCP and other tools. Counts include failed calls. They are separate from configured or pinned skills. Vibe stores local identifiers, counts, source, hashed event IDs and a read cursor in the run’s `host-usage.json`. It does not retain tool arguments, results or conversation text in this file.
+
+When `CLAUDE_CODE_SESSION_ID` matches the run's Lead, successful workflow writes incrementally read the local Claude Code main session for that project since registration. Set `VIBE_CLAUDE_USAGE=0` to disable this. `vibe usage KEY --claude` syncs on demand. A session shared between tasks may contain unrelated calls. Use a dedicated session per task or disable collection and report scoped batches.
+
+For intake calls before registration or hosts without a matching log, use `vibe usage KEY --event intake-1 --skill staff-migration --mcp jira.getIssue --tool Read` using only actual invocations. Repeat each flag per call. Reuse the event ID only on retries. Avoid duplicating automatically collected calls.
+
 ### Delete a local task record
 
 In **工作台概览 → 全部任务**, select **删除** and check the project, workspace ID and ticket before choosing **删除记录**. This permanently removes the current local task directory, including its plan, logs, dispatch history and evidence. Code, Git branches, Jira, archived runs, shared memory and other projects stay intact. Deletion is unavailable during an active dispatch. If the record changes while the dialog is open, refresh and review it again.
@@ -206,10 +214,10 @@ Keep a project skill in one entry with all its applicable roles. If a file is se
 
 Lead reads the full AI workflow guide with `vibe skill`, independent of the local project or personal skill library. Run `vibe resume KEY` in the target project first. On `TASK_NOT_INITIALIZED`, verify the project and state root and initialize with the retrieved issue. A duplicate CLI start leaves the active run intact. Use `--restart` only when the user explicitly requests a new run. Never restart on a read or context error.
 
-Start with the retrieved Jira snapshot. The CLI reads `CODEX_THREAD_ID` or `CODEX_SESSION_ID`. If neither is available, pass `--lead-session ID` with the actual host session.
+Start with the retrieved Jira snapshot. The CLI reads `CODEX_THREAD_ID`, `CODEX_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`. If none is available, pass `--lead-session ID` with the actual host session.
 
 ```bash
-vibe start PROJ-123 --issue /absolute/issue.json
+vibe start PROJ-123 --issue /absolute/issue.json --base main
 vibe plan PROJ-123 --from /absolute/plan.json
 # Resolve pending decisions in chat. Register the waiting independent reviewer.
 vibe dispatch PROJ-123 --role plan-review --session "$REVIEWER_ID"

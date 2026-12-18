@@ -5,9 +5,9 @@ Use `vibe COMMAND --help` for flags. Lead runs commands in the target project an
 ## Intake and decisions
 
 1. Read `vibe skill` and run `vibe resume KEY`. Use `vibe show KEY --files` to locate task records.
-2. On `TASK_NOT_INITIALIZED` run `vibe start KEY --issue /absolute/issue.json`. The CLI takes Lead's ID from `CODEX_THREAD_ID` or `CODEX_SESSION_ID`. Supply `--lead-session ID` when needed. Use `--base REF` for a specified base, `--group ID` for shared decisions, and `--confirm-target` for a confirmed migration target. Use `--source PATH` for its read-only reference.
+2. On `TASK_NOT_INITIALIZED` run `vibe start KEY --issue /absolute/issue.json`. The CLI takes Lead's ID from `CODEX_THREAD_ID`, `CODEX_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`. Supply `--lead-session ID` when needed. Use `--base REF` for a specified base, `--group ID` for shared decisions, and `--confirm-target` for a confirmed migration target. Use `--source PATH` for its read-only reference.
 3. At start, `--enable-skill ID` selects a packaged skill. `--skill PATH` and `--verify-skill PATH` accept absolute paths for shared and verification-only instructions. Each flag is repeatable.
-4. Context runs automatically unless deferred with `--no-context`. Retry `vibe context KEY` after a failure. Use `--add-material FILE` for retrieved material containing `reference` and `content`. Review any changed scope before continuing.
+4. Without an explicit base, ask which branch to use after registration and run `vibe base KEY --base BRANCH`. Context runs automatically unless deferred with `--no-context`. Retry `vibe context KEY` after a failure. Use `--add-material FILE` for retrieved material containing `reference` and `content`. Review any changed scope before continuing.
 5. Run `vibe plan KEY --from FILE` with a JSON draft. Include `steps` with titles, `expectedFiles` and `acceptanceIds` covering every criterion from context. Use `verifyCommands` for focused step checks. Use `vibe review KEY` if diagnostics were deferred.
 6. For pending decisions run `vibe decision KEY`, ask the user, then record explicit approval using `vibe decision KEY --approve APPROVAL_ID --reply "EXACT USER ANSWER"`. If the approval ID changed, inspect the new request and ask again. For changes, revise the draft. Respect a stop request.
 

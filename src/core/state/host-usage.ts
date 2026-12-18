@@ -3,22 +3,22 @@ import { open, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { hostToolSchema } from '../../contracts/dashboard.js';
 import { hash } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
 import { writeJsonAtomic } from '../shared/fs-utils.js';
 import type { ProgressState } from '../shared/types.js';
 
-const name = z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,159}$/);
-const kind = z.enum(['skill', 'mcp', 'tool']);
-const entry = z.strictObject({ kind, name, source: z.enum(['claude', 'host']), count: z.number().int().positive() });
+const name = hostToolSchema.shape.name;
+
 const schema = z.strictObject({
 	runId: z.string(),
 	cursor: z.object({ ino: z.number(), offset: z.number().int().nonnegative() }).optional(),
 	seen: z.array(z.string()),
-	items: z.array(entry),
+	items: z.array(hostToolSchema),
 });
 type Usage = z.infer<typeof schema>;
-type Tool = { kind: z.infer<typeof kind>; name: string };
+type Tool = { kind: z.infer<typeof hostToolSchema>['kind']; name: string };
 
 export async function readUsage(dir: string, runId: string) {
 	const raw = await readFile(path.join(dir, 'host-usage.json'), 'utf8').catch((error: NodeJS.ErrnoException) => {

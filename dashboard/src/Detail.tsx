@@ -11,6 +11,36 @@ import s from './style.module.css';
 import { decisionTitle, eventLabel, label, statusLabels } from './taskLabels';
 import { WorkspaceMatches } from './WorkspaceMatches';
 
+function HostTools({ items }: { items: Task['hostUsage'] }) {
+	const total = items.reduce((sum, item) => sum + item.count, 0);
+	const labels = { skill: 'Skill', mcp: 'MCP', tool: '其他工具' } as const;
+	return (
+		<Disclosure title={'宿主工具调用 · ' + (total ? total + ' 次' : '暂无记录')}>
+			{!total && <p>尚未收到宿主调用记录。已配置的工具不计入调用次数。</p>}
+			{(['skill', 'mcp', 'tool'] as const).map((kind) => {
+				const entries = items
+					.filter((item) => item.kind === kind)
+					.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+				if (!entries.length) return null;
+				return (
+					<div key={kind}>
+						<strong>
+							{labels[kind]} · {entries.reduce((sum, i) => sum + i.count, 0)} 次
+						</strong>
+						{entries.map((item) => (
+							<p key={item.source + ':' + item.name} style={{ overflowWrap: 'anywhere' }}>
+								<Tag>{item.source === 'claude' ? 'Claude 会话' : '宿主上报'}</Tag>
+								{item.name} × {item.count}
+							</p>
+						))}
+					</div>
+				);
+			})}
+			<small>仅统计已记录的主会话调用，不代表执行成功。</small>
+		</Disclosure>
+	);
+}
+
 function SafeText({ text }: { text: string }) {
 	return (
 		<Markdown skipHtml disallowedElements={['img', 'a']} unwrapDisallowed>
@@ -378,6 +408,7 @@ export default function Detail({ data }: { data: Overview }) {
 				</p>
 				下一步 <code>{task.nextAction}</code>
 			</Disclosure>
+			<HostTools key={task.runId ?? task.jiraKey} items={task.hostUsage} />
 			{task.blocker && (
 				<Alert
 					type="error"

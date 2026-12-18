@@ -15,6 +15,7 @@ import { acceptanceMapping, repairFiles } from '../../core/portable/acceptance.j
 import { hash } from '../../core/portable/artifacts.js';
 import { workspaceId } from '../../core/shared/state-paths.js';
 import type { AcceptanceFeedback, ExecutionPlan, ProgressState, TaskStatus } from '../../core/shared/types.js';
+import { readUsage } from '../../core/state/host-usage.js';
 import { humanReviewItems } from '../../core/templates/human-review.js';
 import { attemptsFor } from './attempts.js';
 import { directory, inventory, readArtifact, redact, types } from './files.js';
@@ -324,7 +325,15 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		if (p.lastRiskScore !== undefined) scores.push('代码评审 · 风险评分 ' + p.lastRiskScore);
 
 		const decision = decisionDetails(p, pending, approvalsEnabled, dispatched, committed);
+		const usage =
+			runId && files.has('host-usage.json')
+				? await readUsage(dir, runId).catch(() => {
+						warnings.push('工具使用记录暂不可读。');
+						return undefined;
+					})
+				: undefined;
 		const parsed = detailSchema.parse({
+			hostUsage: usage?.items,
 			scores,
 			jiraKey: key,
 			title: issue.summary,
