@@ -4,8 +4,23 @@ import { AppError } from '../shared/errors.js';
 const text = z.string().trim().min(1);
 export const evidenceKind = z.enum(['static', 'unit', 'integration', 'browser', 'api', 'network', 'visual', 'manual']);
 export type EvidenceKind = z.infer<typeof evidenceKind>;
+export const deviationsSchema = z
+	.array(
+		z.strictObject({
+			id: text,
+			kind: z.enum(['implementation', 'design-gap']).optional(),
+			expected: text,
+			observed: text,
+			disposition: text,
+			source: text.optional(),
+			evidence: text.optional(),
+		})
+	)
+	.optional();
+export type Deviation = NonNullable<z.infer<typeof deviationsSchema>>[number];
 export const taskSpecSchema = z.strictObject({
 	objective: text,
+	deviations: deviationsSchema,
 	verificationMethods: z.record(text, z.array(evidenceKind).min(1)).optional(),
 	currentBehavior: z.array(text).default([]),
 	expectedBehavior: z.array(text).default([]),
@@ -43,6 +58,19 @@ export function renderSpec(spec?: TaskSpec, locale: 'en' | 'zh-CN' = 'en') {
 		[
 			zh ? '## 需求规格' : '## Task specification',
 			spec.objective,
+			...(spec.deviations ?? []).map(
+				(d) =>
+					'- ' +
+					d.id +
+					' · ' +
+					(d.kind === 'design-gap' ? '设计稿缺失' : '实现偏差') +
+					' · 预期：' +
+					d.expected +
+					' · 实际：' +
+					d.observed +
+					' · 处理建议：' +
+					d.disposition
+			),
 			...spec.currentBehavior.map((x) => (zh ? '- 现状：' : '- Current: ') + x),
 			...spec.expectedBehavior.map((x) => (zh ? '- 预期：' : '- Expected: ') + x),
 			...spec.inScope.map((x) => (zh ? '- 范围内：' : '- In scope: ') + x),

@@ -10,6 +10,8 @@ The contract binds to no agent product and needs no runtime configuration. Any h
 
 所有角色用简体中文填写面向人的任务记录，包括计划与步骤、风险、问题、决策理由、交接、评审建议、验收证据说明和交付摘要。保留标识符、枚举、命令、路径、链接、用户原话及原始证据。
 
+发现实现与需求、设计或参考系统不一致，或缺少页面、交互、状态设计稿时，逐项登记。负责人在计划 `spec.deviations` 中记录，开发、评审和验证角色在结果顶层 `deviations` 中记录。每项填写稳定的 `id`、`kind`（`implementation` 或 `design-gap`）、`expected`（预期）、`observed`（实际差异或缺失范围）、`disposition`（暂行做法及待确认点），可附 `source`、`evidence`。复核同一项沿用原 ID。阶段汇报突出列出偏差与缺失设计，影响范围或行为的选择仍须在对话中询问用户。不要仅留在代码注释或摘要里，不以登记代替修复、评审或审批。
+
 - The host's main session is lead. Only lead asks the user questions and commits. Coding never performs the independent branch review.
 - The CLI owns state transitions, scope checks, verification execution, brief assembly and persisted artifacts. Agents supply judgments and code changes; the host only creates, messages, waits for and stops workers.
 - A dispatched role starts without the lead's conversation or another role's history. It receives one versioned brief and may read the code, diff and source snapshots referenced by that brief. Additional context must be captured as a sourced supplement (`vibe context KEY --add-material`) before it becomes a handoff input.

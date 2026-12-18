@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { runIdentitySchema } from './brief-schema.js';
-import { evidenceKind } from './task-spec.js';
+import { deviationsSchema, evidenceKind } from './task-spec.js';
 
 const text = z.string().trim().min(1);
 /** Workers return command and exit code; output is optional because the CLI retains it in checks-*.json. */
@@ -12,6 +12,7 @@ const commandSchema = z.strictObject({
 });
 const resultBase = runIdentitySchema.extend({
 	sessionId: text,
+	deviations: deviationsSchema,
 	briefHash: text,
 	reportPath: text,
 	openQuestions: z.array(text),
@@ -40,18 +41,6 @@ const reviewFields = {
 	acceptance: reviewAcceptance,
 	verdict: z.enum(['pass', 'fail', 'blocked']),
 	resolvedFindingIds: z.array(text).optional(),
-	deviations: z
-		.array(
-			z.strictObject({
-				id: text,
-				expected: text,
-				observed: text,
-				disposition: text,
-				source: text.optional(),
-				evidence: text.optional(),
-			})
-		)
-		.optional(),
 };
 
 /** The portable workflow additionally checks recorded identity, artifacts and repository state. */

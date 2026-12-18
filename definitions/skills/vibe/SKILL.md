@@ -11,6 +11,8 @@ description: Guide a Vibe CLI delivery task from Jira intake through local PR dr
 
 宿主和各角色在写入计划、步骤、风险、决策理由、交接、评审发现与建议、验证观察、阻塞原因和修复说明时直接用简体中文。续作也遵循此规则，无需重写历史记录。技术名称、命令、路径、链接、枚举、原始证据和用户原话保持原样。
 
+发现实现与需求、设计或参考系统不一致，或缺少页面、交互、状态设计稿时，逐项登记。负责人在计划 `spec.deviations` 中记录，开发、评审和验证角色在结果顶层 `deviations` 中记录。每项填写稳定的 `id`、`kind`（`implementation` 或 `design-gap`）、`expected`（预期）、`observed`（实际差异或缺失范围）、`disposition`（暂行做法及待确认点），可附 `source`、`evidence`。复核同一项沿用原 ID。阶段汇报突出列出偏差与缺失设计，影响范围或行为的选择仍须在对话中询问用户。不要仅留在代码注释或摘要里，不以登记代替修复、评审或审批。
+
 Before investigating implementation, collecting design details or editing code, execute the entry check. Run `vibe skill` for the full AI workflow guide, then `vibe resume KEY` in the target project with the actual Jira key. This is an installed shell CLI. Check `command -v vibe` if needed. Searching repository scripts or tool catalogs does not initialize a task.
 
 - Only on `TASK_NOT_INITIALIZED`: verify the target project and state root, obtain the minimum real issue snapshot and run `vibe start KEY --issue /absolute/issue.json` immediately. If the user already named a base, include `--base BRANCH`. Otherwise register immediately, then ask which branch to use and run `vibe base KEY --base BRANCH` yourself. Never assume the current branch. Vibe reads `CODEX_THREAD_ID`, `CODEX_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`. If neither is available, supply the real host session with `--lead-session ID`. Include confirmed migration flags and any requested skills on this first start. Never invent issue data, acceptance criteria or consent. If an essential input is missing, ask for that specific input in chat. Do not wait for complete implementation details.
