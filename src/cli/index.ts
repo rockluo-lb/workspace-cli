@@ -4,6 +4,7 @@ import process from 'node:process';
 import { createQueryApp } from '../core/create-app.js';
 import { AppError, toAppError } from '../core/shared/errors.js';
 import { ensureStateBaseDir, resolveWorkspaceStateDir } from '../core/shared/state-paths.js';
+import { syncClaude } from '../core/state/host-usage.js';
 import { acquireWriteLock } from '../core/state/write-lock.js';
 import { registerAbortCommand } from './commands/abort.js';
 import { registerBriefCommand } from './commands/brief.js';
@@ -28,11 +29,12 @@ import { registerScopeCommand } from './commands/scope.js';
 import { registerShowCommand } from './commands/show.js';
 import { registerSkillCommand } from './commands/skill.js';
 import { registerStartCommand } from './commands/start.js';
+import { registerUsageCommand } from './commands/usage.js';
 import { registerVerifyCommand } from './commands/verify.js';
 import { finish, output } from './output.js';
 import { renderErrorScreen } from './render.js';
 import { createAppLoader, guideLead } from './runtime.js';
-import { requireTaskEntry } from './task-entry.js';
+import { requireTaskEntry, taskEntry } from './task-entry.js';
 
 async function main(): Promise<void> {
 	const program = new Command();
@@ -61,6 +63,7 @@ async function main(): Promise<void> {
 	program.commandsGroup('Host protocol:');
 	registerBriefCommand(program, getApp);
 	registerDispatchCommands(program, getApp);
+	registerUsageCommand(program, getApp);
 	registerHandoffCommand(program, getApp);
 
 	program.commandsGroup('Recovery and compatibility:');
@@ -98,6 +101,23 @@ async function main(): Promise<void> {
 		'dispatch-cancel',
 		'reviewer-replace',
 	]);
+	program.hook('postAction', async (_, command) => {
+		if (
+			!process.env.CLAUDE_CODE_SESSION_ID ||
+			command.parent !== program ||
+			!release ||
+			(!taskCommands.has(command.name()) && !['start', 'decision'].includes(command.name()))
+		)
+			return;
+		const key = command.args[0]!;
+		try {
+			const app = await getApp();
+			const p = await taskEntry(app, key);
+			if (p) await syncClaude(app.taskStore.taskDir(key), p);
+		} catch {
+			// Tool telemetry must never turn a successful workflow action into a retry.
+		}
+	});
 	let release: (() => Promise<void>) | undefined;
 	program.hook('preAction', async (_program, command) => {
 		output.json =

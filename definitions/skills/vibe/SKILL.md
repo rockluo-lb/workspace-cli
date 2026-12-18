@@ -115,3 +115,7 @@ Use the delivery profile in context. For quick work prefer one focused change wi
 ## Preserve work during recovery
 
 On branch, dispatch or commit mismatch, inspect `vibe recover KEY --json`. Do not reset HEAD, delete branches or files, bypass hooks, rewrite returned results or restart to repair a receipt. An existing checked commit may be reconciled by retrying `vibe commit KEY --step N` after inspecting the diagnosis. Ask before any destructive Git operation. Wait for active workers and recover their registered brief with `vibe resume KEY --json`.
+
+## Lead tool usage
+
+Record actual Lead invocations only. For tools used before registration (including intake skills) or hosts without automatic collection, batch names at stage boundaries with `vibe usage KEY --event UNIQUE_BATCH_ID --skill NAME --mcp SERVER.TOOL --tool NAME`. Omit unused flags, repeat a flag per call and reuse the event ID on retries. Never include arguments, file paths, responses, credentials, available-only skills or worker calls. Bound Claude Code sessions sync main-session calls since registration on workflow writes. Use `vibe usage KEY --claude` to sync again. Never manually duplicate synced calls.
