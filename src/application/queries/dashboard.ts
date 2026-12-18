@@ -19,6 +19,7 @@ import { readUsage } from '../../core/state/host-usage.js';
 import { humanReviewItems } from '../../core/templates/human-review.js';
 import { attemptsFor } from './attempts.js';
 import { directory, inventory, readArtifact, redact, types } from './files.js';
+import { localizeTask } from './task-language.js';
 import { taskWorkspaces } from './task-workspaces.js';
 
 class SnapshotChanged extends Error {}
@@ -91,7 +92,7 @@ function decisionDetails(
 	const change = p.human?.changes?.at(-1);
 	let instruction = '请在宿主对话中回复本次决策，由宿主记录并继续。';
 	if (canApprove) instruction = '在此提交理由，然后在启动工作台的终端确认。';
-	else if (change && !change.revisedAt) instruction = '已要求调整，等待 Lead 修订计划后重新评审。';
+	else if (change && !change.revisedAt) instruction = '已要求调整，等待负责人修订计划后重新评审。';
 	else if (!pending?.digest) instruction = '请先澄清问题，再更新规格和计划。';
 	else if (dispatched) instruction = '请等待当前派发结束后再确认。';
 
@@ -108,7 +109,7 @@ function planDetails(plan: ExecutionPlan) {
 	const steps = plan.steps ?? [];
 	return {
 		summary: plan.summary,
-		spec: renderSpec(plan.spec),
+		spec: renderSpec(plan.spec, 'zh-CN'),
 		risks: plan.risks ?? [],
 		steps,
 		choices: [
@@ -150,7 +151,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		await directory(canonical);
 		return canonical;
 	}
-	async function snapshot(key: string) {
+	async function snapshot(key: string, localized: boolean) {
 		keySchema.parse(key);
 		const dir = path.join(await canonicalTasks(), key);
 		const { files, revision: inventoryRevision } = await inventory(dir);
@@ -176,7 +177,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		const steps = plan?.steps ?? [];
 		const committed = steps.filter((s) => s.status === 'committed').length;
 		const warnings: string[] = [];
-		if (!runId) warnings.push('Legacy 任务没有运行 ID，仅显示已记录的信息。');
+		if (!runId) warnings.push('历史任务没有运行 ID，仅显示已记录的信息。');
 		// Open steps invalidate delivery receipts even before a worker changes Git.
 		const outcomes =
 			p.portable &&
@@ -191,7 +192,10 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			for (const item of attempts)
 				if (item.role === kind && item.acceptedAt) item.current = item.id === result?.attemptId;
 			if (!result || result.role !== kind || !attempts.some((a) => a.current && a.role === kind)) {
-				warnings.push(kind + ' 回执已过期或无法核实当前分支和快照，仅作历史记录。');
+				warnings.push(
+					(kind === 'verify' ? '最终验证' : '分支评审') +
+						' 回执已过期或无法核实当前分支和快照，仅作历史记录。'
+				);
 				return;
 			}
 			return result;
@@ -301,7 +305,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 					last.acceptedAt >= (p.statusHistory?.at(-1)?.at ?? '')
 				) {
 					displayStatus = 'Blocked';
-					blocker = last.notes[0] ?? last.role + ' · ' + last.verdict;
+					blocker = last.notes[0] ?? (last.verdict === 'blocked' ? '当前阶段受阻' : '当前阶段未通过');
 				}
 			}
 		}
@@ -312,7 +316,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		let nextAction = guidance?.nextAction;
 		if (!nextAction || (p.status === 'failed' && !p.portable)) nextAction = 'vibe resume ' + key;
 		if (role && p.status !== 'aborted' && !pending)
-			nextAction = '等待 ' + role + ' 回执，使用 vibe resume ' + key + ' 查看派发详情。';
+			nextAction = '等待当前角色提交回执，使用 vibe resume ' + key + ' 查看派发详情。';
 		if (displayStatus === 'Developing' && p.portable && !role && committed === steps.length) {
 			if (guidance?.actionKind === 'branch-review') displayStatus = 'Reviewing';
 			else if (guidance?.actionKind === 'verify') displayStatus = 'Verifying';
@@ -363,9 +367,10 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			warnings,
 			guidance:
 				displayStatus === 'Ready' && plan
-					? humanReviewItems({ plan, progress: p, acceptance: verification?.acceptance })
+					? humanReviewItems({ plan, progress: p, acceptance: verification?.acceptance }, 'zh-CN')
 					: [],
 		});
+		if (localized) await localizeTask(parsed, dir, files);
 		if ((await inventory(dir)).revision !== inventoryRevision) throw new SnapshotChanged();
 		const task: Task = JSON.parse(JSON.stringify(parsed, (_k, v) => (typeof v === 'string' ? redact(v) : v)));
 		return {
@@ -379,10 +384,10 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 	}
 	// Only share in-flight reads. Mutations always validate a fresh snapshot under the write lock.
 	const reading = new Map<string, ReturnType<typeof snapshot>>();
-	async function fresh(key: string) {
+	async function fresh(key: string, localized = false) {
 		for (let attempt = 0; ; attempt++) {
 			try {
-				return await snapshot(key);
+				return await snapshot(key, localized);
 			} catch (error) {
 				if (attempt >= 4 || (attempt > 0 && !(error instanceof SnapshotChanged))) throw error;
 				await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
@@ -392,7 +397,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 	function get(key: string) {
 		const current = reading.get(key);
 		if (current) return current;
-		const pending = fresh(key).finally(() => reading.delete(key));
+		const pending = fresh(key, true).finally(() => reading.delete(key));
 		reading.set(key, pending);
 		return pending;
 	}

@@ -13,7 +13,7 @@ import { WorkspaceMatches } from './WorkspaceMatches';
 
 function HostTools({ items }: { items: Task['hostUsage'] }) {
 	const total = items.reduce((sum, item) => sum + item.count, 0);
-	const labels = { skill: 'Skill', mcp: 'MCP', tool: '其他工具' } as const;
+	const labels = { skill: '技能', mcp: 'MCP', tool: '其他工具' } as const;
 	return (
 		<Disclosure title={'宿主工具调用 · ' + (total ? total + ' 次' : '暂无记录')}>
 			{!total && <p>尚未收到宿主调用记录。已配置的工具不计入调用次数。</p>}
@@ -157,7 +157,7 @@ function Acceptance({ task, notify }: { task: Task; notify: (text: string, ok: b
 				}
 			>
 				<p>
-					实现步骤 {item.stepIds.join('、') || '未关联'} {item.verificationMethods?.join(' / ')}
+					实现步骤 {item.stepIds.join('、') || '未关联'} {item.verificationMethods?.map(label).join(' / ')}
 				</p>
 				{(['review', 'verification'] as const).map((stage) => {
 					const value = item[stage];
@@ -168,7 +168,7 @@ function Acceptance({ task, notify }: { task: Task; notify: (text: string, ok: b
 							<ul>
 								{value?.evidence?.map((e, i) => (
 									<li key={i}>
-										{e.kind && <Tag>{e.kind}</Tag>}
+										{e.kind && <Tag>{label(e.kind)}</Tag>}
 										{e.observation} · {e.reference}
 									</li>
 								))}
@@ -401,7 +401,8 @@ export default function Detail({ data }: { data: Overview }) {
 			</div>
 			<Disclosure key={`${workspace || data.workspace}/${key}/${task.runId}`} title="运行详情">
 				<p>
-					状态 {task.status} · {task.profile} · 分支 {task.branch}
+					状态 {label(task.status)}
+					{task.profile && ' · ' + label(task.profile)} · 分支 {task.branch}
 				</p>
 				<p>
 					运行 ID {task.runId ?? '不可用'} · 工作区 {workspace || data.workspace}
@@ -439,9 +440,16 @@ export default function Detail({ data }: { data: Overview }) {
 									<div>
 										<h2>需求与范围</h2>
 										{plan && <PlanSummary text={plan.summary} />}
-										<Disclosure title="查看需求原文">
+										<Disclosure title="查看需求说明">
 											<SafeText text={task.description || task.title} />
 										</Disclosure>
+										{task.original && (
+											<Disclosure title="查看需求原文">
+												<b>{task.originalTitle}</b>
+												<SafeText text={task.original.description} />
+												<Lines title="原始验收条件" items={task.original.criteria} />
+											</Disclosure>
+										)}
 										{!!task.criteria.length && (
 											<Disclosure title={`验收条件 · ${task.criteria.length} 项`}>
 												<Lines title="验收条件" items={task.criteria} />

@@ -9,6 +9,7 @@ import s from './Palace.module.css';
 import Preferences from './Preferences';
 import RecallPanel from './RecallPanel';
 import common from './style.module.css';
+import { label } from './taskLabels';
 import UserSkills from './UserSkills';
 
 const labels = {
@@ -211,7 +212,7 @@ function ProjectMemory() {
 											{statuses[row.status]}
 										</Tag>
 										<small>
-											{row.kind} · {row.sources} 条证据
+											{label(row.kind)} · {row.sources} 条证据
 										</small>
 										<div>{row.text}</div>
 									</div>

@@ -55,6 +55,7 @@ export const summarySchema = z.object({
 	jiraKey: keySchema,
 	runId: str.nullable(),
 	title: str,
+	originalTitle: str.optional(),
 	profile: z.enum(['quick', 'standard', 'complex']).optional(),
 	status: str,
 	displayStatus: z.enum(statuses),
@@ -96,6 +97,7 @@ export const detailSchema = summarySchema.extend({
 	currentStep: count.optional(),
 	description: str,
 	criteria: list,
+	original: z.object({ description: str, criteria: list }).optional(),
 	plan: z
 		.object({
 			summary: str,

@@ -36,19 +36,23 @@ export function resolveSpec(input: z.input<typeof taskSpecSchema>) {
 	return spec;
 }
 
-export function renderSpec(spec?: TaskSpec) {
+export function renderSpec(spec?: TaskSpec, locale: 'en' | 'zh-CN' = 'en') {
+	const zh = locale === 'zh-CN';
 	if (!spec) return '';
 	return (
 		[
-			'## Task specification',
+			zh ? '## 需求规格' : '## Task specification',
 			spec.objective,
-			...spec.currentBehavior.map((x) => '- Current: ' + x),
-			...spec.expectedBehavior.map((x) => '- Expected: ' + x),
-			...spec.inScope.map((x) => '- In scope: ' + x),
-			...spec.outOfScope.map((x) => '- Excluded: ' + x),
-			...spec.constraints.map((x) => '- Constraint: ' + x),
+			...spec.currentBehavior.map((x) => (zh ? '- 现状：' : '- Current: ') + x),
+			...spec.expectedBehavior.map((x) => (zh ? '- 预期：' : '- Expected: ') + x),
+			...spec.inScope.map((x) => (zh ? '- 范围内：' : '- In scope: ') + x),
+			...spec.outOfScope.map((x) => (zh ? '- 范围外：' : '- Excluded: ') + x),
+			...spec.constraints.map((x) => (zh ? '- 约束：' : '- Constraint: ') + x),
 			...spec.openQuestions.map(
-				(q) => '- Advisory: ' + q.question + (q.recommendation ? ' — ' + q.recommendation : '')
+				(q) =>
+					(zh ? '- 待确认建议：' : '- Advisory: ') +
+					q.question +
+					(q.recommendation ? ' — ' + q.recommendation : '')
 			),
 		].join('\n') + '\n'
 	);

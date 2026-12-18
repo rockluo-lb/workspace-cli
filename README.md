@@ -56,6 +56,10 @@ For intake calls before registration or hosts without a matching log, use `vibe 
 
 ### Delete a local task record
 
+工作台默认使用简体中文。外语需求在导入 JSON 顶层提供 `zhCN`，包含 `summary`、`description` 和与原文顺序一致的 `acceptanceCriteria`。需求详情可展开原文，任务列表支持中英文标题搜索。计划、评审、验证等说明由各角色直接用中文撰写。命令、标识符和原始证据保留原样。
+
+已有任务可在本机任务目录添加 `zh-CN.json`，结构为 `{"runId":"当前运行 ID","translations":{"原始展示文本的 SHA-256 十六进制摘要":"中文译文"}}`。摘要以完整 UTF-8 文本计算，包含换行。仅在运行 ID 和文本摘要均匹配时使用译文。缺少译文时显示原文，不调用在线翻译服务。译文仅用于展示，不修改需求、计划、回执或审批依据。
+
 In **工作台概览 → 全部任务**, select **删除** and check the project, workspace ID and ticket before choosing **删除记录**. This permanently removes the current local task directory, including its plan, logs, dispatch history and evidence. Code, Git branches, Jira, archived runs, shared memory and other projects stay intact. Deletion is unavailable during an active dispatch. If the record changes while the dialog is open, refresh and review it again.
 
 ### Memory Palace (M1)

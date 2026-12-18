@@ -102,7 +102,9 @@ function Home({ data }: { data: Overview }) {
 				t.displayStatus === filter ||
 				(filter === 'running' &&
 					['Planning', 'Developing', 'Reviewing', 'Verifying'].includes(t.displayStatus))) &&
-			(t.jiraKey + ' ' + t.title + ' ' + t.project).toLowerCase().includes(search.trim().toLowerCase())
+			(t.jiraKey + ' ' + t.title + ' ' + (t.originalTitle ?? '') + ' ' + t.project)
+				.toLowerCase()
+				.includes(search.trim().toLowerCase())
 	);
 	return (
 		<>
