@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { changeTodo, TodoConflict } from '../application/commands/change-todo.js';
 import {
 	dashboardCommands,
 	DecisionError,
@@ -21,6 +22,7 @@ import {
 	feedbackInput,
 	fixInput,
 	keySchema,
+	todoInput,
 } from '../contracts/dashboard.js';
 import { recallRequest, recallResult } from '../contracts/recall.js';
 import { linkParams, skillChange, skillName } from '../contracts/user-skills.js';
@@ -95,6 +97,21 @@ export async function startDashboard(
 	});
 	const csrf = secret();
 	app.get(api + '/csrf', async () => ({ csrf }));
+	app.post<{ Params: { key: string } }>(api + '/tasks/:key/todos', async (req, reply) => {
+		if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
+			return reply.code(403).send();
+		const input = todoInput.safeParse(req.body);
+		if (!input.success || !keySchema.safeParse(req.params.key).success || Object.keys(req.query as object).length)
+			return reply.code(400).send({ error: '待办参数不完整，请刷新。' });
+		try {
+			await changeTodo(req.params.key, input.data);
+			return reply.code(204).send();
+		} catch (error) {
+			if (error instanceof TodoConflict || error instanceof WorkspaceBusy)
+				return reply.code(409).send({ error: '任务已变化或正在更新，请刷新后重试。' });
+			return reply.code(503).send({ error: '待办未能保存，请检查本地记录。' });
+		}
+	});
 	app.delete<{ Params: { key: string } }>(api + '/tasks/:key', async (req, reply) => {
 		if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
 			return reply.code(403).send();

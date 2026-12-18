@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { todoSchema, todoToken } from './todos.js';
 
 const str = z.string();
 const list = z.array(str);
@@ -29,6 +30,12 @@ export const decisionInput = z.strictObject({
 });
 export const deleteTaskInput = decisionInput.pick({ runId: true, revision: true }).extend({
 	workspace: str.regex(/^[a-f0-9]{12}$/),
+});
+export const todoInput = deleteTaskInput.extend({
+	requestId: z.uuid(),
+	runId: str.min(1),
+	token: todoToken,
+	done: z.boolean(),
 });
 export type DeleteTaskInput = z.infer<typeof deleteTaskInput>;
 export const feedbackInput = decisionInput.omit({ digest: true }).extend({
@@ -64,6 +71,7 @@ export const summarySchema = z.object({
 	pendingDecision: decision.optional(),
 	availableActions: z.array(decisionAction),
 	canDelete: z.boolean(),
+	pendingTodos: count.default(0),
 	role: str.optional(),
 	blocker: str.optional(),
 	nextAction: str,
@@ -91,6 +99,7 @@ export const hostToolSchema = z.strictObject({
 	count: z.number().int().positive(),
 });
 export const detailSchema = summarySchema.extend({
+	todos: z.array(todoSchema).default([]),
 	hostUsage: z.array(hostToolSchema).default([]),
 	branch: str,
 	currentStep: count.optional(),

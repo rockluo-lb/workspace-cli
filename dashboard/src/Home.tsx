@@ -190,6 +190,7 @@ export default function Home({ data }: { data: Overview }) {
 									<b>{t.jiraKey}</b>
 									<small title={t.workspace}>{projectName(t)}</small>
 									{t.title}
+									{t.pendingTodos > 0 && <Tag color="orange">待确认 {t.pendingTodos}</Tag>}
 								</Link>
 							),
 						},

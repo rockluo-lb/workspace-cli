@@ -20,6 +20,7 @@ import { humanReviewItems } from '../../core/templates/human-review.js';
 import { attemptsFor } from './attempts.js';
 import { directory, inventory, readArtifact, redact, types } from './files.js';
 import { taskWorkspaces } from './task-workspaces.js';
+import { taskTodos, todoFile } from './todos.js';
 
 class SnapshotChanged extends Error {}
 
@@ -108,7 +109,7 @@ function planDetails(plan: ExecutionPlan) {
 	const steps = plan.steps ?? [];
 	return {
 		summary: plan.summary,
-		spec: renderSpec(plan.spec, 'zh-CN'),
+		spec: renderSpec(plan.spec && { ...plan.spec, deviations: undefined }, 'zh-CN'),
 		risks: plan.risks ?? [],
 		steps,
 		choices: [
@@ -171,7 +172,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		if ((p.portable || runId !== null) && (typeof runId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(runId)))
 			throw Error('Invalid run');
 		const timeline = taskTimeline(p);
-		const { attempts, role } = await attemptsFor(dir, files, key, p.portable?.runId ?? null, timeline);
+		const { attempts, role, deviations } = await attemptsFor(dir, files, key, p.portable?.runId ?? null, timeline);
 		const pending = pendingDecision(p, plan);
 		const steps = plan?.steps ?? [];
 		const committed = steps.filter((s) => s.status === 'committed').length;
@@ -192,8 +193,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 				if (item.role === kind && item.acceptedAt) item.current = item.id === result?.attemptId;
 			if (!result || result.role !== kind || !attempts.some((a) => a.current && a.role === kind)) {
 				warnings.push(
-					(kind === 'verify' ? '最终验证' : '分支评审') +
-						'回执已过期或无法核实当前分支和快照，仅作历史记录。'
+					(kind === 'verify' ? '最终验证' : '分支评审') + '回执已过期或无法核实当前分支和快照，仅作历史记录。'
 				);
 				return;
 			}
@@ -335,7 +335,13 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 						return undefined;
 					})
 				: undefined;
+		const todos = await taskTodos(dir, runId, plan?.spec, deviations, files.has(todoFile)).catch(() => {
+			warnings.push('待办记录暂不可读，已暂停清单操作，请检查本机归档文件。');
+			return [];
+		});
 		const parsed = detailSchema.parse({
+			todos,
+			pendingTodos: todos.filter((item) => !item.completion).length,
 			hostUsage: usage?.items,
 			scores,
 			jiraKey: key,

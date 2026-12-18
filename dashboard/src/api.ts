@@ -69,6 +69,9 @@ export async function deleteTask({ jiraKey, workspace, runId, revision }: Summar
 	}
 }
 
+export function submitTodo(task: Task, workspace: string, token: string, done: boolean) {
+	return submit(task, 'todos', { workspace, token, done });
+}
 export function submitDecision(task: Task, action: DecisionAction, reason: string) {
 	return submit(task, 'decisions/' + action, { digest: task.pendingDecision?.digest, reason });
 }

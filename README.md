@@ -58,6 +58,10 @@ For intake calls before registration or hosts without a matching log, use `vibe 
 
 工作台直接展示本机任务记录。宿主和各角色在回复和写入任务详情时直接用简体中文。原始材料、技术标识、命令、日志和历史记录保持原样。工作台不生成或保存译文。
 
+任务概览用「待确认」标记待办数。详情中的 **TODO List** 汇总计划和角色回执的实现偏差、缺失设计。确认处理后勾选归档，展开「已完成」可查看来源、时间与说明，取消勾选可恢复当前版本。跨工作区也可整理本机清单。该操作不代替审批、评审或验收。
+
+宿主通过 `vibe todo KEY --json` 读取本地记录，验证处理结果后执行 `vibe todo KEY --done TOKEN --note "处理结果和验证依据"`，误标时用 `vibe todo KEY --reopen TOKEN`。同一次运行中复核沿用事项 ID，预期、实际或处理方案改变时重新待确认，旧版本保留在归档。完成记录只保存在本机任务目录的 `todo-archive.json`。
+
 In **工作台概览 → 全部任务**, select **删除** and check the project, workspace ID and ticket before choosing **删除记录**. This permanently removes the current local task directory, including its plan, logs, dispatch history and evidence. Code, Git branches, Jira, archived runs, shared memory and other projects stay intact. Deletion is unavailable during an active dispatch. If the record changes while the dialog is open, refresh and review it again.
 
 ### Memory Palace (M1)

@@ -274,3 +274,20 @@
 .milestones > a {
 	font-weight: 500;
 }
+
+.todo {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: start;
+	gap: 12px;
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: 1px solid #e4e9f2;
+	overflow-wrap: anywhere;
+}
+.todo > label {
+	padding-top: 3px;
+}
+.todo .disclosure {
+	margin-bottom: 0;
+}

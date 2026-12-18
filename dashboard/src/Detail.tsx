@@ -9,6 +9,7 @@ import { Disclosure } from './Disclosure';
 import { Feedback } from './Feedback';
 import s from './style.module.css';
 import { decisionTitle, eventLabel, label, statusLabels } from './taskLabels';
+import { TodoList } from './TodoList';
 import { WorkspaceMatches } from './WorkspaceMatches';
 
 function HostTools({ items }: { items: Task['hostUsage'] }) {
@@ -379,7 +380,7 @@ export default function Detail({ data }: { data: Overview }) {
 				{summary && (
 					<span>
 						{summary.project}
-						{workspace && ' · 只读'}
+						{workspace && ' · 跨工作区'}
 					</span>
 				)}
 				<span>
@@ -399,6 +400,11 @@ export default function Detail({ data }: { data: Overview }) {
 					</Link>
 				)}
 			</div>
+			<TodoList
+				task={task}
+				workspace={workspace || data.workspace}
+				notify={(text, ok) => void notice.open({ type: ok ? 'success' : 'error', content: text })}
+			/>
 			<Disclosure title="运行详情">
 				<p>
 					状态 {label(task.status)}
