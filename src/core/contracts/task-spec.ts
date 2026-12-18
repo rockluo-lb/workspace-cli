@@ -10,6 +10,7 @@ export const deviationsSchema = z
 		z.strictObject({
 			id: text,
 			dev: devSchema.optional(),
+			priority: z.enum(['blocking', 'important', 'advisory']).optional(),
 			kind: z.enum(['implementation', 'design-gap']).optional(),
 			expected: text,
 			observed: text,

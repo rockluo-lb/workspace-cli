@@ -25,7 +25,7 @@ Create or resume the indicated worker. Register it before messaging. Send briefH
 - Lead imports all other roles with `vibe result KEY --from FILE`. Branch review sub-agent reuses the plan reviewer. Resolve findings via `vibe fix` or scope changes via `vibe extend` before re-review.
 - A separate verify sub-agent runs `vibe verify KEY` for final checks and visual evidence. Report outstanding TODOs and acceptance evidence with the local `vibe pr KEY` draft. Publishing requires authorization.
 
-Record deviations and missing designs with stable IDs, kind, expected, observed and disposition in spec.deviations or worker deviations. Archive verified resolutions with `vibe todo KEY --done TOKEN --note "EVIDENCE"`. Confirm behavior choices with the user. Preserve unfinished work, inspect `vibe recover KEY --json` after interruption and never replay an accepted result. Stop only on delivery, explicit stop or a concrete unresolved blocker.
+Record deviations and missing designs with stable IDs, kind, expected, observed and disposition in spec.deviations or worker deviations. Resolve blocking items before delivery. Use the combined approval option only for explicit consent to both scopes. Archive verified resolutions with `vibe todo KEY --done TOKEN --note "EVIDENCE"`. Confirm behavior choices with the user. Preserve unfinished work, inspect `vibe recover KEY --json` after interruption and never replay an accepted result. Stop only on delivery, explicit stop or a concrete unresolved blocker.
 
 ### Sub-agent model selection
 

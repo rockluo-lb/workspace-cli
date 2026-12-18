@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { pendingDecision, recordDecision } from '../../core/approval/decision.js';
+import { hash } from '../../core/portable/artifacts.js';
 import { AppError } from '../../core/shared/errors.js';
 import { output, plain } from '../output.js';
 import { guideDecision, guideLead, guideResume, printTaskFiles, printValue, type QueryContext } from '../runtime.js';
@@ -36,7 +37,9 @@ export function registerDecisionCommand(
 				if (pending) return guideDecision(pending);
 				return guideLead('advance', `vibe resume ${key}`);
 			}
-			const approvalId = 'D-' + pending.digest.slice(0, 12);
+			const combined = pending.second;
+			const subject = combined ? '需求范围及架构方案' : pending.stage === 'requirement' ? '需求范围' : '架构方案';
+			const approvalId = 'D-' + (combined ? hash(pending.digest + combined.digest) : pending.digest).slice(0, 12);
 			const request = {
 				kind: 'vibe-human-approval-v1',
 				stage: pending.stage,
@@ -44,7 +47,6 @@ export function registerDecisionCommand(
 				digest: pending.digest,
 			};
 			if (!writing) {
-				const subject = pending.stage === 'requirement' ? '需求范围' : '架构方案';
 				const question = {
 					title: `${key} · 是否同意本次${subject}？`,
 					options: [`同意本次${subject}`, '需要调整', '暂停本次任务'],
@@ -54,6 +56,7 @@ export function registerDecisionCommand(
 					approvalId,
 					request,
 					reasons: pending.reasons,
+					architecture: combined,
 					plan,
 					action: 'Ask in Simplified Chinese. Record the exact reply only after explicit approval of this decision.',
 				});
@@ -70,7 +73,7 @@ export function registerDecisionCommand(
 			}
 			await orchestrator.portable.ensureIdle(key);
 			if (chat) {
-				if (opts.approve !== approvalId && opts.approve !== pending.digest)
+				if (opts.approve !== approvalId && (combined || opts.approve !== pending.digest))
 					throw new AppError(
 						'DECISION_EXPIRED',
 						'Decision changed. Inspect the current decision and ask the user again.'
@@ -79,6 +82,11 @@ export function registerDecisionCommand(
 				const reply = opts.reply!.trim().replace(/[。.!！\s]+$/u, '');
 				if (
 					!reply ||
+					(combined &&
+						reply !== '同意本次' + subject &&
+						!/^(?:两项|两者|需求(?:范围)?和架构(?:方案)?)(?:我)?(?:都|均|全部|一起)?(?:同意|确认|批准|通过)$/u.test(
+							reply
+						)) ||
 					/^(继续|继续执行|继续推进|下一步|continue|proceed|next|需要调整|调整范围|暂停本次任务|暂停|拒绝|不同意|不批准|no|stop|cancel)$/iu.test(
 						reply
 					) ||
@@ -88,20 +96,35 @@ export function registerDecisionCommand(
 						'PLAN_NOT_APPROVED',
 						'No explicit approval for this decision. Apply the requested changes, pause or clarify with the user.'
 					);
-				await recordDecision(taskStore, key, {
-					...request,
-					approvedBy: 'host-chat:' + userInfo().username,
-					reason: opts.reply,
-				});
+				await recordDecision(
+					taskStore,
+					key,
+					{
+						...request,
+						approvedBy: 'host-chat:' + userInfo().username,
+						reason: opts.reply,
+					},
+					undefined,
+					combined?.digest
+				);
 			} else {
 				if (!opts.confirm || !process.stdin.isTTY || !process.stdout.isTTY)
 					throw new Error('Confirm in a human terminal with --confirm');
 				const terminal = createInterface({ input: process.stdin, output: process.stdout });
 				try {
 					const reason = (await terminal.question('Decision and rationale (empty to cancel): ')).trim();
-					if (!reason || (await terminal.question(`Type APPROVE ${key} to confirm: `)) !== `APPROVE ${key}`)
+					if (
+						!reason ||
+						(await terminal.question(`Type APPROVE ${key} to confirm ${subject}: `)) !== `APPROVE ${key}`
+					)
 						throw new Error('Decision cancelled');
-					await recordDecision(taskStore, key, { ...request, approvedBy: userInfo().username, reason });
+					await recordDecision(
+						taskStore,
+						key,
+						{ ...request, approvedBy: userInfo().username, reason },
+						undefined,
+						combined?.digest
+					);
 				} finally {
 					terminal.close();
 				}

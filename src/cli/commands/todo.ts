@@ -5,7 +5,7 @@ import { attemptsFor } from '../../application/queries/attempts.js';
 import { inventory } from '../../application/queries/files.js';
 import { taskTodos, todoFile } from '../../application/queries/todos.js';
 import { AppError } from '../../core/shared/errors.js';
-import { printValue, type AppContext } from '../runtime.js';
+import { guideNext, printValue, type AppContext, type QueryContext } from '../runtime.js';
 import { requireTaskEntry } from '../task-entry.js';
 
 export function registerTodoCommand(program: Command, getApp: () => Promise<AppContext>) {
@@ -39,10 +39,11 @@ export function registerTodoCommand(program: Command, getApp: () => Promise<AppC
 					opts.done ? { by: 'host', at: new Date().toISOString(), note: opts.note! } : undefined
 				)
 			);
+			await guideNext(app, key);
 		});
 }
 
-export async function readTodos(app: AppContext, key: string) {
+export async function readTodos(app: QueryContext, key: string) {
 	const p = await requireTaskEntry(app, key);
 	const runId = p.portable?.runId ?? p.runId;
 	if (!runId) throw new AppError('PLAN_INVALID', 'The task has no run ID.');
@@ -52,4 +53,20 @@ export async function readTodos(app: AppContext, key: string) {
 	const plan = await app.taskStore.loadPlan(key);
 	const items = await taskTodos(dir, runId, plan?.spec, deviations, files.has(todoFile));
 	return { items, runId, dir };
+}
+
+export async function printTodoSummary(app: QueryContext, key: string) {
+	const { items } = await readTodos(app, key);
+	const open = items.filter((t) => !t.completion);
+	const blocking = open.filter((t) => t.priority === 'blocking');
+	const gaps = open.filter((t) => t.kind === 'design-gap').length;
+	if (items.length)
+		printValue('TODO Summary', {
+			blocking: blocking.length,
+			designGaps: gaps,
+			deviations: open.length - gaps,
+			completed: items.length - open.length,
+			pending: open.map(({ id, token, priority, dev, observed }) => ({ id, token, priority, dev, observed })),
+		});
+	return blocking;
 }

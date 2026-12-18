@@ -29,7 +29,7 @@ import { registerScopeCommand } from './commands/scope.js';
 import { registerShowCommand } from './commands/show.js';
 import { registerSkillCommand } from './commands/skill.js';
 import { registerStartCommand } from './commands/start.js';
-import { registerTodoCommand } from './commands/todo.js';
+import { printTodoSummary, registerTodoCommand } from './commands/todo.js';
 import { registerUsageCommand } from './commands/usage.js';
 import { registerVerifyCommand } from './commands/verify.js';
 import { finish, output } from './output.js';
@@ -105,6 +105,25 @@ async function main(): Promise<void> {
 		'reviewer-replace',
 	]);
 	program.hook('postAction', async (_, command) => {
+		if (
+			command.parent === program &&
+			(['plan', 'result', 'finish', 'decision', 'todo'].includes(command.name()) ||
+				output.lead?.action?.startsWith('vibe pr ')) &&
+			(command.name() !== 'todo' || command.opts().done || command.opts().reopen)
+		) {
+			try {
+				const blockers = await printTodoSummary(release ? await getApp() : await query(), command.args[0]!);
+				if (blockers.length && output.lead?.action?.startsWith('vibe pr '))
+					guideLead(
+						'recover',
+						'Resolve blocking TODOs before delivery. Ask about unresolved choices and archive verified fixes with evidence.'
+					);
+			} catch {
+				console.warn(
+					'TODO summary unavailable. Check vibe todo before delivery. Do not replay the previous action.'
+				);
+			}
+		}
 		if (
 			!process.env.CLAUDE_CODE_SESSION_ID ||
 			command.parent !== program ||

@@ -21,8 +21,19 @@ export async function taskTodos(
 	const current = new Map<string, Todo>();
 	function add(item: Deviation, stage: string) {
 		const kind = item.kind ?? (missing.test(item.observed) ? 'design-gap' : 'implementation');
-		const token = hash(JSON.stringify([runId, kind, item.id, item.expected, item.observed, item.disposition]));
-		current.set(item.id, { ...item, dev: item.dev ?? current.get(item.id)?.dev, kind, stage, token });
+		const priority = item.priority ?? current.get(item.id)?.priority ?? 'important';
+		const token = hash(
+			JSON.stringify([
+				runId,
+				kind,
+				item.id,
+				item.expected,
+				item.observed,
+				item.disposition,
+				...(priority === 'important' ? [] : [priority]),
+			])
+		);
+		current.set(item.id, { ...item, priority, dev: item.dev ?? current.get(item.id)?.dev, kind, stage, token });
 	}
 	for (const item of spec?.deviations ?? []) add(item, 'requirement');
 	for (const { item, stage } of reports.sort((a, b) => a.at.localeCompare(b.at))) add(item, stage);

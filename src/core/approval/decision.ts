@@ -65,6 +65,8 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 	if (state?.blocked?.length)
 		return {
 			action: 'clarify' as const,
+			digest: undefined,
+			second: undefined,
 			stage: 'requirement' as const,
 			reasons: state.blocked,
 			nextAction: `Resolve blockers in the spec and run vibe plan ${key} --from <plan.json>`,
@@ -73,6 +75,8 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 	if (change && !change.revisedAt)
 		return {
 			action: 'revise' as const,
+			digest: undefined,
+			second: undefined,
 			stage: change.stage,
 			reasons: [change.reason],
 			nextAction: 'Revise the plan and run vibe plan ' + key + ' --from <plan.json>',
@@ -81,10 +85,12 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 	const signals = progress.classification?.signals ?? [];
 	const requirements = [
 		...(change?.stage === 'requirement' ? [change.reason] : []),
-		...(state?.resolved ?? []),
+		...(state?.resolved ?? []).filter(
+			(q) =>
+				!plan.decisions?.some((d) => d.source === 'user' && d.question.trim() === q.trim() && d.answer.trim())
+		),
 		...(progress.sensitiveRequirements ?? []),
 		...(plan.requirementRevisions ?? []).map((r) => r.decision),
-		...(plan.decisions ?? []).filter((d) => d.source === 'user').map((d) => d.question + ' ' + d.answer),
 	];
 	const architecture = [
 		...(change?.stage === 'architecture' ? [change.reason] : []),
@@ -106,10 +112,12 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 		plan.decisions,
 		plan.requirementRevisions,
 	];
-	for (const [stage, reasons] of [
+	const requests: { stage: Approval['stage']; reasons: string[]; digest: string; nextAction: string }[] = [];
+	for (const [stage, rawReasons] of [
 		['requirement', requirements],
 		['architecture', architecture],
 	] as const) {
+		const reasons = [...new Set(rawReasons)];
 		if (!reasons.length) continue;
 		const digest = hash(
 			JSON.stringify([stage, inputs, reasons, stage === 'architecture' ? architectureVersion(plan) : undefined])
@@ -122,8 +130,10 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 			receipt.parse(existing.value);
 			continue;
 		}
-		return { stage, reasons, digest, nextAction: `vibe decision ${key}` };
+		requests.push({ stage, reasons, digest, nextAction: `vibe decision ${key}` });
 	}
+	const [first, second] = requests;
+	if (first) return { ...first, second };
 }
 
 export function requireDecisions(progress: ProgressState, plan: ExecutionPlan | null) {
@@ -135,16 +145,26 @@ export function requireDecisions(progress: ProgressState, plan: ExecutionPlan | 
 		);
 }
 
-export async function recordDecision(store: TaskStore, key: string, input: unknown, request?: DecisionRequest) {
+export async function recordDecision(
+	store: TaskStore,
+	key: string,
+	input: unknown,
+	request?: DecisionRequest,
+	secondDigest?: string
+) {
 	const value = receipt.parse(input);
 	const progress = await store.loadProgress(key);
 	if (!progress) throw new Error('Task not found');
 	const pending = pendingDecision(progress, await store.loadPlan(key));
 	if (!pending?.digest || value.jiraKey !== key || value.stage !== pending.stage || value.digest !== pending.digest)
 		throw new Error('Missing or stale human decision request');
+	if (secondDigest !== undefined && pending.second?.digest !== secondDigest)
+		throw Error('Architecture decision changed');
+	const at = new Date().toISOString();
 	const approvals = [
 		...(progress.human?.approvals ?? []),
-		{ value, at: new Date().toISOString(), ...(request && { request }) },
+		{ value, at, ...(request && { request }) },
+		...(secondDigest ? [{ value: { ...value, stage: 'architecture' as const, digest: secondDigest }, at }] : []),
 	];
 	await store.saveProgress(key, { ...progress, human: { ...progress.human, approvals } });
 }

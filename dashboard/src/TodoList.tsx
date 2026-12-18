@@ -62,6 +62,8 @@ export function TodoList({
 				/>
 				<div>
 					<Tag color={done ? 'default' : gap ? 'orange' : 'volcano'}>{gap ? '设计稿缺失' : '实现偏差'}</Tag>
+					{!done && item.priority === 'blocking' && <Tag color="red">阻塞交付</Tag>}
+					{!done && item.priority === 'advisory' && <Tag>建议</Tag>}
 					{item.observed}
 					{item.dev && (
 						<div>

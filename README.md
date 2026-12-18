@@ -62,7 +62,7 @@ For intake calls before registration or hosts without a matching log, use `vibe 
 
 任务概览用「待确认」标记待办数。点击任务详情右侧悬浮的「待确认」打开 **TODO List** 抽屉。宽屏卡片分列设计稿缺失和实现偏差数量，可用箭头收起。空间不足时入口自动缩为胶囊，窄屏显示在右下角。点击关闭按钮、遮罩或按 Esc 收起，悬浮入口保留待确认数量。确认处理后勾选归档，展开「已完成」可查看来源、时间与说明，取消勾选可恢复当前版本。跨工作区也可整理本机清单。该操作不代替审批、评审或验收。
 
-宿主通过 `vibe todo KEY --json` 读取本地记录，验证处理结果后执行 `vibe todo KEY --done TOKEN --note "处理结果和验证依据"`，误标时用 `vibe todo KEY --reopen TOKEN`。同一次运行中复核沿用事项 ID，预期、实际或处理方案改变时重新待确认，旧版本保留在归档。完成记录只保存在本机任务目录的 `todo-archive.json`。
+计划、角色回执和交付会附带待办摘要。`priority` 默认为 `important`，`advisory` 表示建议，只有明确标注 `blocking` 的未完成项会阻止 CLI 生成交付草稿。宿主按需通过 `vibe todo KEY --json` 读取本地记录，验证处理结果后执行 `vibe todo KEY --done TOKEN --note "处理结果和验证依据"`，误标时用 `vibe todo KEY --reopen TOKEN`。同一次运行中复核沿用事项 ID，预期、实际或处理方案改变时重新待确认，旧版本保留在归档。完成记录只保存在本机任务目录的 `todo-archive.json`。
 
 In **工作台概览 → 全部任务**, select **删除** and check the project, workspace ID and ticket before choosing **删除记录**. This permanently removes the current local task directory, including its plan, logs, dispatch history and evidence. Code, Git branches, Jira, archived runs, shared memory and other projects stay intact. Deletion is unavailable during an active dispatch. If the record changes while the dialog is open, refresh and review it again.
 
