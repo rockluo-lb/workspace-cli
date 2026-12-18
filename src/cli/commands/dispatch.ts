@@ -82,12 +82,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 		.action(async (key: string, options: { from: string }) => {
 			const app = await getApp();
 			const receipt = await app.orchestrator.portable.acceptFile(key, await fs.readFile(options.from));
-			if (receipt.verdict === 'pass') return printAfterWrite(app, key, 'Accept Result', receipt);
-			printValue('Accept Result', {
-				...receipt,
-				nextAction: `Inspect the ${receipt.verdict} result and resolve its findings before retrying. Run vibe resume ${key} for recovery.`,
-			});
-			guideLead('recover');
+			await printAfterWrite(app, key, 'Accept Result', receipt);
 		});
 	program
 		.command('dispatch-cancel')

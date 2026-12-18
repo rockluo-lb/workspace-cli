@@ -99,6 +99,10 @@ export function guideDecision(decision: NonNullable<ResumeResult['decision']>) {
 }
 
 export function guideResume(result: ResumeResult) {
+	if (result.actionKind === 'ask') return guideLead('clarify', result.nextAction);
+	if (result.actionKind === 'revise') return guideLead('revise', result.nextAction);
+	if (result.actionKind === 'fix') return guideLead('advance', result.nextAction);
+	if (result.actionKind === 'retry') return guideLead('recover', result.nextAction);
 	if (result.devSession) printValue('Dev Session', result.devSession);
 	if (result.actionKind === 'base') return guideLead('base', result.nextAction);
 	if (result.status === 'aborted') return guideLead('stopped');

@@ -859,12 +859,68 @@ export class PortableWorkflow {
 		const { progress, plan, current } = context;
 		let history: Receipt[] | undefined;
 		const receipts = async () => (history ??= await this.receipts(key));
+		const failure = async (role: RoleBrief['role'], stepId?: number) => {
+			const last = (await receipts()).find(
+				({ result }) =>
+					result.runId === progress.portable!.runId &&
+					result.role === role &&
+					(result.role !== 'coding' || result.step === stepId)
+			);
+			if (!last || !sameSnapshot(current, last.snapshot) || last.result.verdict === 'pass') return;
+			const { result } = last;
+			const { brief } = await this.envelope(key, result.attemptId);
+			if (brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan))) return;
+			const evidence = path.join(this.attemptDir(key, result.attemptId), 'receipt.json');
+			if (result.openQuestions.length)
+				return {
+					actionKind: 'ask' as const,
+					nextAction:
+						'Ask the user in Simplified Chinese, then resolve the blocker in ' +
+						evidence +
+						' — ' +
+						result.openQuestions.join(' / '),
+				};
+			if (result.verdict === 'blocked')
+				return {
+					actionKind: 'retry' as const,
+					nextAction:
+						'Inspect ' +
+						evidence +
+						'. Resolve the blocker before retrying ' +
+						role +
+						'. Ask for missing input if needed.',
+				};
+			if (role === 'plan-review')
+				return {
+					actionKind: 'revise' as const,
+					nextAction:
+						'Resolve the findings in ' +
+						evidence +
+						' and resubmit vibe plan ' +
+						key +
+						' --from <plan.json>',
+				};
+			if (role === 'coding')
+				return {
+					actionKind: 'recover' as const,
+					nextAction: 'Inspect ' + evidence + ' and correct the failed step before retrying.',
+				};
+			return {
+				actionKind: 'fix' as const,
+				nextAction:
+					'Inspect ' +
+					evidence +
+					' and queue vibe fix ' +
+					key +
+					' for defects. Retry only after resolving the failure.',
+			};
+		};
 		if (current.clean) {
 			try {
 				await this.requirePlanPass(key, progress, plan, current, { receipts: await receipts() });
 			} catch (error) {
 				if (!(error instanceof AppError) || error.code !== 'PLAN_NOT_APPROVED') throw error;
-				return dispatchAction(key, 'plan-review');
+				return (await failure('plan-review')) ?? dispatchAction(key, 'plan-review');
 			}
 		}
 		const open = plan.steps.filter((step) => step.status !== 'committed');
@@ -885,6 +941,8 @@ export class PortableWorkflow {
 		if (step) {
 			if (!canStartCoding(progress, plan, step.id))
 				return { actionKind: 'review', nextAction: `Inspect the current plan and run vibe review ${key}` };
+			const failed = await failure('coding', step.id);
+			if (failed) return failed;
 			const owner = devOwner(step);
 			const research = owner === 'infra' ? progress.portable?.infraSession : undefined;
 			const last = (await this.assignments(key, progress)).find(
@@ -901,13 +959,15 @@ export class PortableWorkflow {
 		}
 		try {
 			await this.checkedReceipt(key, 'branch-review', undefined, true, context, await receipts());
-		} catch {
-			return dispatchAction(key, 'branch-review');
+		} catch (error) {
+			if (!(error instanceof AppError) || error.code !== 'CODE_REVIEW_NOT_PASSED') throw error;
+			return (await failure('branch-review')) ?? dispatchAction(key, 'branch-review');
 		}
 		try {
 			await this.checkedReceipt(key, 'verify', undefined, true, context, await receipts());
-		} catch {
-			return dispatchAction(key, 'verify');
+		} catch (error) {
+			if (!(error instanceof AppError) || error.code !== 'TASK_NOT_VERIFIED') throw error;
+			return (await failure('verify')) ?? dispatchAction(key, 'verify');
 		}
 		return progress.status === 'pr_ready'
 			? { actionKind: 'pr', nextAction: `vibe pr ${key}` }

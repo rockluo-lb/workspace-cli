@@ -784,6 +784,10 @@ export interface ResumeResult {
 	devSession?: DevSession;
 	actionKind?:
 		| 'base'
+		| 'fix'
+		| 'revise'
+		| 'ask'
+		| 'retry'
 		| 'commit'
 		| 'wait'
 		| 'plan-review'
