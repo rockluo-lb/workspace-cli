@@ -1,6 +1,7 @@
 import { Checkbox, Drawer, Tag } from 'antd';
 import { useState } from 'react';
 import type { Task } from '../../src/contracts/dashboard';
+import { devLabel } from '../../src/core/contracts/dev';
 import { client, submitTodo } from './api';
 import { Disclosure } from './Disclosure';
 import s from './style.module.css';
@@ -62,6 +63,11 @@ export function TodoList({
 				<div>
 					<Tag color={done ? 'default' : gap ? 'orange' : 'volcano'}>{gap ? '设计稿缺失' : '实现偏差'}</Tag>
 					{item.observed}
+					{item.dev && (
+						<div>
+							<small>负责人 · {devLabel(item.dev)}</small>
+						</div>
+					)}
 					{done && (
 						<div>
 							<small>

@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react';
 import Markdown from 'react-markdown';
 import { Link, useParams, useSearchParams } from 'react-router';
 import type { DecisionAction, Overview, Task } from '../../src/contracts/dashboard';
+import { devLabel, devOwner } from '../../src/core/contracts/dev';
 import { artifactUrl, client, detail, report, submitDecision } from './api';
 import { Disclosure } from './Disclosure';
 import { Feedback } from './Feedback';
@@ -208,12 +209,22 @@ function Acceptance({ task, notify }: { task: Task; notify: (text: string, ok: b
 	);
 }
 function Activity({ task }: { task: Task }) {
+	const devActions = { CREATE: '新建', RESUME: '复用', REPLACE: '替换' };
+	const coding = task.attempts.filter((a) => a.devAction);
 	const attempts = task.attempts.map((a) => (
 		<article key={a.id}>
-			<b>{label(a.role)}</b>{' '}
+			<b>{a.dev ? devLabel(a.dev) + ' · 步骤 ' + a.step : label(a.role)}</b>
+			{a.devAction && (
+				<Tag color={a.devAction === 'RESUME' ? 'green' : 'blue'}>{devActions[a.devAction]}</Tag>
+			)}{' '}
 			<Tag>{a.verdict ? '收到结果 · ' + label(a.verdict) : a.stoppedAt ? '已停止' : '已派发'}</Tag>
 			{a.current === false && <Tag>历史回执</Tag>}
 			<Disclosure title={a.notes.length ? `查看详情 · ${a.notes.length} 条建议` : '查看派发详情'}>
+				{a.sessionRef && (
+					<p>
+						会话标识 · {a.sessionRef} · {a.incremental ? '提供增量简报' : '完整简报'}
+					</p>
+				)}
 				<small>派发 ID · {a.id}</small>
 				<Lines title="问题和建议" items={a.notes} />
 			</Disclosure>
@@ -232,6 +243,12 @@ function Activity({ task }: { task: Task }) {
 		<div className={s.grid}>
 			<div>
 				<h2>派发与评审记录</h2>
+				{!!coding.length && (
+					<p>
+						编码派发 {coding.length} 次 · 复用 {coding.filter((a) => a.devAction === 'RESUME').length} 次 ·
+						替换 {coding.filter((a) => a.devAction === 'REPLACE').length} 次
+					</p>
+				)}
 				<Lines title="最近评分" items={task.scores} />
 				{!attempts.length && <p>暂无派发记录</p>}
 				{attempts.slice(0, 3)}
@@ -403,7 +420,14 @@ export default function Detail({ data }: { data: Overview }) {
 						验收通过 {task.acceptance.passed}/{task.acceptance.total} 项
 					</span>
 				)}
-				{task.role && <span>已派发 · {label(task.role)}</span>}
+				{task.role && (
+					<span>
+						已派发 ·{' '}
+						{task.role === 'coding' && task.attempts[0]?.dev
+							? devLabel(task.attempts[0].dev)
+							: label(task.role)}
+					</span>
+				)}
 				{d && params.get('view') !== 'decision' && (
 					<Link
 						to={{ search: '?' + new URLSearchParams({ ...Object.fromEntries(params), view: 'decision' }) }}
@@ -493,7 +517,8 @@ export default function Detail({ data }: { data: Overview }) {
 											<Steps
 												orientation="vertical"
 												items={plan.steps.map((step) => ({
-													title: step.id + ' · ' + step.title,
+													title:
+														step.id + ' · ' + step.title + ' · ' + devLabel(devOwner(step)),
 													status:
 														step.status === 'committed'
 															? 'finish'

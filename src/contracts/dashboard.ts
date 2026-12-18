@@ -83,6 +83,11 @@ const outcome = z.object({
 	evidence: z.array(z.object({ kind: str.optional(), reference: str, observation: str })).optional(),
 });
 const attempt = z.object({
+	dev: str.optional(),
+	step: count.optional(),
+	devAction: z.enum(['CREATE', 'RESUME', 'REPLACE']).optional(),
+	sessionRef: str.optional(),
+	incremental: z.boolean().optional(),
 	id: str,
 	role: str,
 	dispatchedAt: str.optional(),
@@ -112,7 +117,16 @@ export const detailSchema = summarySchema.extend({
 			risks: list,
 			choices: list,
 			scope: list,
-			steps: z.array(z.object({ id: count, title: str, description: str, status: str, expectedFiles: list })),
+			steps: z.array(
+				z.object({
+					id: count,
+					title: str,
+					description: str,
+					status: str,
+					expectedFiles: list,
+					dev: str.optional(),
+				})
+			),
 		})
 		.nullable(),
 	timeline: z.array(event),

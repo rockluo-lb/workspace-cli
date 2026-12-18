@@ -44,7 +44,8 @@ export async function attemptsFor(
 		if (id !== brief.attemptId) throw Error('Invalid attempt');
 		const prefix = 'attempts/' + id + '/';
 		const optional = async (file: string) => (files.has(prefix + file) ? read(prefix + file) : undefined);
-		const dispatchedAt = (await optional('dispatch.json'))?.dispatchedAt;
+		const dispatch = await optional('dispatch.json');
+		const dispatchedAt = dispatch?.dispatchedAt;
 		const stoppedAt = (await optional('cancelled.json'))?.stoppedAt;
 		const receipt = receiptSchema.optional().parse(await optional('receipt.json'));
 		const result = receipt?.result;
@@ -74,6 +75,15 @@ export async function attemptsFor(
 		if (result && 'findings' in result)
 			notes.push(...result.findings.map((f) => f.problem + ' → ' + f.suggestedChange));
 		attempts.push({
+			...(brief.role === 'coding' && {
+				dev: devOwner(brief.step),
+				step: brief.step.id,
+				devAction: dispatch?.devAction,
+				sessionRef: dispatch?.sessionId
+					? hash(JSON.stringify([runId, dispatch.sessionId])).slice(0, 8)
+					: undefined,
+				incremental: !!dispatch?.deltaPath,
+			}),
 			id,
 			role: brief.role,
 			dispatchedAt,
