@@ -4,6 +4,7 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { briefSchema, type RoleBrief } from '../contracts/brief-schema.js';
+import { devOwner } from '../contracts/dev.js';
 import { roleResultSchema, type RoleResult } from '../contracts/role-result-schema.js';
 import { renderPlanTrace, validatePlanTrace } from '../planning/plan-trace.js';
 import { loadProjectRules } from '../repo/project-rules.js';
@@ -393,7 +394,8 @@ export class PortableWorkflow {
 		for (const entry of await this.assignments(key, progress)) {
 			if (entry.sessionId !== sessionId) continue;
 			const { brief } = entry;
-			if (next?.role === 'coding' && brief.role === 'coding') continue;
+			if (next?.role === 'coding' && brief.role === 'coding' && devOwner(next.step) === devOwner(brief.step))
+				continue;
 			if (next && isReview(next.role) && isReview(brief.role)) continue;
 			throw Error('Use a fresh worker session; cannot share a session across roles');
 		}
@@ -823,8 +825,10 @@ export class PortableWorkflow {
 		if (step) {
 			if (!canStartCoding(progress, plan, step.id))
 				return { actionKind: 'review', nextAction: `Inspect the current plan and run vibe review ${key}` };
-			const owner = 'business';
-			const last = (await this.assignments(key, progress)).find((a) => a.brief.role === 'coding');
+			const owner = devOwner(step);
+			const last = (await this.assignments(key, progress)).find(
+				(a) => a.brief.role === 'coding' && devOwner(a.brief.step) === owner
+			);
 			return {
 				...dispatchAction(key, 'coding', step.id),
 				devSession: last

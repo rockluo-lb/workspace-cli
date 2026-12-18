@@ -68,6 +68,8 @@ Resolve blocking questions in an updated spec first. For pending decisions follo
 
 ### Coding and checked commit
 
+每个计划步骤可填 `dev`。默认 `business`（业务 Dev，页面、业务接入与交互），共享组件、通用能力、兼容性分析用 `infra`（基建 Dev）。小任务只启用需要的角色。大型任务按独立模块使用 `business:email`、`business:history` 等稳定名称，不按步骤编号拆会话。先提交共享契约再接入业务。每个角色或模块保留一个可唤醒的会话，禁止同时写同一工作区。
+
 Give a small change one Dev and one approved step. For larger work, split by deliverable, scope, and dependency. A shared contract can go to one Dev and its page integration to another after the contract commit. Assign one Dev per step and keep one worker active in the shared worktree. Reuse a coding session across steps of the same responsibility, including fixes.
 
 Read Dev Session on resume. For RESUME, retain the existing native session and send a follow-up only after registration. For CREATE or REPLACE, prepare a waiting worker. Run `vibe dispatch KEY --role coding --step N --session WORKER_ID`. Only after registration succeeds, send the returned `jsonPath`, `briefHash` and `resultReportPath`. Use `--note` to include task-specific instructions. Workers can reuse unchanged sources by hash.

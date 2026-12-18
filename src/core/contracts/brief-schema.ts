@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { devSchema } from '../contracts/dev.js';
 import { classificationSchema } from '../routing/profile.js';
 import { planTraceFields } from './plan-trace-schema.js';
 import { evidenceKind, taskSpecSchema } from './task-spec.js';
@@ -26,6 +27,7 @@ export const contextSourceSchema = z.strictObject({
 });
 
 const stepSchema = z.strictObject({
+	dev: devSchema.optional(),
 	id: z.number().int().positive(),
 	title: text,
 	description: text,

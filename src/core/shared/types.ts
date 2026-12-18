@@ -228,6 +228,7 @@ export interface AcceptanceOutcome {
 }
 
 export interface PlanStep {
+	dev?: string;
 	id: number;
 	title: string;
 	description: string;

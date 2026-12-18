@@ -154,6 +154,8 @@ When a task is interrupted, `vibe resume KEY` names the active worker or the nex
 
 A small change can use one approved step and one coding worker. For larger work, split the plan at deliverable, file scope, or dependency boundaries. For example, a migration can assign one worker to shared infrastructure, another to business behavior, and another to integration when it has its own deliverable. Record each step's expected files, lightweight checks, and handoff. Place prerequisite steps before the work that uses them.
 
+The optional step field `dev` selects `business` (default) or `infra`. A module suffix such as `business:email` identifies a separate worker. One coding session belongs to one such assignment within a run. Infra owns reuse and shared compatibility. Business owns integration and local behavior.
+
 Give each approved step one primary coding worker. Dispatch steps sequentially in the shared worktree, and accept and commit the checked change before dispatching the next step. Keep each coding session available for follow-up steps and retries. Keep the same independent reviewer across both review loops regardless of how many coding workers are assigned.
 
 When the task enables `software-architecture`, lead and reviewers can use the pinned `references/frontend-dispatch-example.md` attachment listed in their brief. At startup, lead can also open it relative to the skill path shown in Planning Skills.
