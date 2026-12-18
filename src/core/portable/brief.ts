@@ -189,7 +189,7 @@ export async function assembleBrief(input: {
 
 export function renderPortableBrief(brief: RoleBrief): string {
 	const sourceInstructions =
-		'Read required sources once per content hash. Apply the shared contract and your assigned role card. Open optional sources only when relevant.';
+		'所有面向人的记录使用简体中文，包括摘要、计划、开放问题、评审发现与建议、验证观察和阻塞原因。保留原始引用、技术标识、命令、路径和枚举。 Read required sources once per content hash. Apply the shared contract and your assigned role card. Open optional sources only when relevant.';
 	const reviewInstructions = brief.reviewContext?.previousReviewPath
 		? ' Read the prior review receipt and explicitly close or carry forward its findings.'
 		: '';

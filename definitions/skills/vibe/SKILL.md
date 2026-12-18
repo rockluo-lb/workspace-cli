@@ -7,6 +7,10 @@ description: Guide a Vibe CLI delivery task from Jira intake through local PR dr
 
 ## Required entry for every Vibe delivery
 
+任务记录统一用简体中文。导入时保留 Jira 原文和 materials。若标题、说明或验收条件含外语，在同一份导入 JSON 顶层附加 `zhCN`，例如 `{"summary":"邮件设置","description":"配置发件服务","acceptanceCriteria":["可保存配置"]}`。逐项对应 issue，保持顺序、范围和否定条件，缺失的说明留空。无需增加审批或等待外部翻译服务。
+
+计划摘要、需求规格、步骤、风险、决策理由、交接、评审发现和建议、验证观察、阻塞说明及交付摘要均使用简体中文。技术名称、命令、路径、链接、枚举、引用原文、用户原话和日志保持原样。
+
 Before investigating implementation, collecting design details or editing code, execute the entry check. Run `vibe skill` for the full AI workflow guide, then `vibe resume KEY` in the target project with the actual Jira key. This is an installed shell CLI. Check `command -v vibe` if needed. Searching repository scripts or tool catalogs does not initialize a task.
 
 - Only on `TASK_NOT_INITIALIZED`: verify the target project and state root, obtain the minimum real issue snapshot and run `vibe start KEY --issue /absolute/issue.json` immediately. If the user already named a base, include `--base BRANCH`. Otherwise register immediately, then ask which branch to use and run `vibe base KEY --base BRANCH` yourself. Never assume the current branch. Vibe reads `CODEX_THREAD_ID`, `CODEX_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`. If neither is available, supply the real host session with `--lead-session ID`. Include confirmed migration flags and any requested skills on this first start. Never invent issue data, acceptance criteria or consent. If an essential input is missing, ask for that specific input in chat. Do not wait for complete implementation details.

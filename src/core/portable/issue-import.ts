@@ -28,8 +28,21 @@ export const issueImportSchema = z
 		}),
 		/** Full retrieved text, including comments and external material needed by the task. */
 		materials: z.array(materialSchema),
+		zhCN: z
+			.strictObject({
+				summary: text,
+				description: z.string(),
+				acceptanceCriteria: z.array(text),
+			})
+			.optional(),
 	})
 	.superRefine((value, ctx) => {
+		if (value.zhCN && value.zhCN.acceptanceCriteria.length !== value.issue.acceptanceCriteria.length)
+			ctx.addIssue({
+				code: 'custom',
+				path: ['zhCN', 'acceptanceCriteria'],
+				message: '中文验收条件须与原文逐项对应。',
+			});
 		if (value.issue.labels.includes('synthetic') || /synthetic|fixture|mock/i.test(value.source.provider)) {
 			ctx.addIssue({
 				code: 'custom',
