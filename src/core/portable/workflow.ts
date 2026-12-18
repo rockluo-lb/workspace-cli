@@ -6,6 +6,7 @@ import { requireDecisions } from '../approval/decision.js';
 import { briefSchema, type RoleBrief } from '../contracts/brief-schema.js';
 import { devOwner } from '../contracts/dev.js';
 import { roleResultSchema, type RoleResult } from '../contracts/role-result-schema.js';
+import { otherStepFiles } from '../orchestrator/plan-state.js';
 import { renderPlanTrace, validatePlanTrace } from '../planning/plan-trace.js';
 import { loadProjectRules } from '../repo/project-rules.js';
 import { AppError } from '../shared/errors.js';
@@ -268,10 +269,54 @@ export class PortableWorkflow {
 		const { progress } = await this.context(key);
 		return verificationCommands(this.deps, key, progress);
 	}
+	private async takeover(key: string, { progress, plan, current }: Awaited<ReturnType<PortableWorkflow['context']>>) {
+		const last = (await this.assignments(key, progress))[0];
+		if (!last || last.brief.role !== 'coding') return;
+		const id = last.brief.attemptId;
+		const dir = this.attemptDir(key, id);
+		const file = path.join(dir, last.cancelled ? 'cancelled.json' : 'receipt.json');
+		if (!(await fs.pathExists(file))) return;
+		const record = await fs.readJson(file);
+		if (!last.cancelled && !['blocked', 'fail'].includes(record.result?.verdict)) return;
+		if (
+			!record.snapshot ||
+			!sameSnapshot(record.snapshot, current) ||
+			!sameInputs((await this.envelope(key, id)).snapshot, current)
+		)
+			return;
+		const stepId = last.brief.step.id;
+		const step = plan.steps.find((s) => s.id === stepId && s.status !== 'committed');
+		if (!step || !canStartCoding(progress, plan, step.id)) return;
+		const status = await simpleGit(this.deps.rootDir).status();
+		if (status.conflicted.length || status.renamed.length || status.staged.length) return;
+		const files = status.files.map((f) => f.path);
+		if (!files.length || !this.deps.diffGuard.validate(step, files, otherStepFiles(plan, step.id)).ok) return;
+		return { id, step, dir, files, questions: record.result?.openQuestions as string[] | undefined };
+	}
 	async buildBrief(key: string, options: BriefOptions) {
 		const { progress, plan, current } = await this.context(key);
 		await this.ensureIdle(key);
-		if (!current.clean) throw new Error('Start each portable attempt from a clean worktree');
+		if (options.takeover !== undefined) {
+			const prior = current.clean ? undefined : await this.takeover(key, { progress, plan, current });
+			if (
+				!prior ||
+				options.role !== 'coding' ||
+				prior.id !== options.takeover ||
+				prior.step.id !== options.stepId
+			)
+				throw Error('Cannot take over changed or unrelated work. Preserve edits and inspect the diff.');
+			options = {
+				...options,
+				notes: [
+					...(options.notes ?? []),
+					'Continue the existing diff in ' +
+						prior.files.join(', ') +
+						'. Inspect prior evidence at ' +
+						prior.dir +
+						'. Preserve edits and rerun all step checks.',
+				],
+			};
+		} else if (!current.clean) throw new Error('Start each portable attempt from a clean worktree');
 		validateAcceptancePlan(plan);
 		validatePlanTrace(plan);
 		if (options.role !== 'lead') requireDecisions(progress, plan);
@@ -378,6 +423,7 @@ export class PortableWorkflow {
 			const prior = previous?.sessionId ?? research;
 			dispatch.devAction = prior === sessionId ? 'RESUME' : prior ? 'REPLACE' : 'CREATE';
 			if (
+				current.clean &&
 				previous?.sessionId === sessionId &&
 				!previous.cancelled &&
 				(await fs.pathExists(path.join(this.attemptDir(key, previous.brief.attemptId), 'receipt.json')))
@@ -836,6 +882,9 @@ export class PortableWorkflow {
 		if (!active) throw new Error('No active dispatch');
 		await writeOnce(path.join(this.attemptDir(key, active.attemptId), 'cancelled.json'), {
 			...active,
+			snapshot: await this.context(key)
+				.then((c) => c.current)
+				.catch(() => undefined),
 			stoppedAt: new Date().toISOString(),
 			reason,
 		});
@@ -933,11 +982,28 @@ export class PortableWorkflow {
 				if (!(error instanceof AppError) || error.code !== 'STEP_NOT_CHECKED') throw error;
 			}
 		}
-		if (!current.clean)
+		if (!current.clean) {
+			const prior = await this.takeover(key, context);
+			if (prior)
+				return {
+					actionKind: prior.questions?.length ? 'ask' : 'recover',
+					nextAction:
+						(prior.questions?.length
+							? 'Ask in Simplified Chinese: ' + prior.questions.join(' / ') + '. '
+							: '') +
+						'Inspect the diff and prior evidence in ' +
+						prior.dir +
+						'. If edits belong to this step, run ' +
+						dispatchAction(key, 'coding', prior.step.id).nextAction +
+						' --takeover ' +
+						prior.id +
+						'. Ask before using ambiguous edits.',
+				};
 			return {
 				actionKind: 'recover',
-				nextAction: `Preserve unfinished changes, restore a clean worktree without discarding edits, then run vibe resume ${key}`,
+				nextAction: `Preserve unfinished changes, inspect ownership and resolve unrelated changes before retrying vibe resume ${key}`,
 			};
+		}
 		if (step) {
 			if (!canStartCoding(progress, plan, step.id))
 				return { actionKind: 'review', nextAction: `Inspect the current plan and run vibe review ${key}` };

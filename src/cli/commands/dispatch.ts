@@ -9,7 +9,12 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 		.command('dispatch')
 		.argument('<jiraKey>')
 		.addOption(
-			new Option('--attempt <id>', 'Existing attempt returned by vibe brief').conflicts(['role', 'step', 'note'])
+			new Option('--attempt <id>', 'Existing attempt returned by vibe brief').conflicts([
+				'role',
+				'step',
+				'note',
+				'takeover',
+			])
 		)
 		.addOption(
 			new Option('--role <role>', 'Build a fresh brief before registration').choices([
@@ -25,6 +30,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 			'Lead instruction for a new brief (repeatable)',
 			(value: string, previous: string[] = []) => [...previous, value]
 		)
+		.option('--takeover <attempt>', 'Continue inspected in-scope edits from a stopped coding attempt')
 		.requiredOption('--session <id>', 'Session or agent ID of the host-created worker')
 		.description('Register a waiting worker using an existing attempt or a new role brief')
 		.action(
@@ -32,6 +38,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 				key: string,
 				options: {
 					attempt?: string;
+					takeover?: string;
 					role?: Exclude<BriefRole, 'lead'>;
 					step?: number;
 					note?: string[];
@@ -60,6 +67,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 					role: options.role,
 					stepId: options.step,
 					notes: options.note,
+					takeover: options.takeover,
 				});
 				const dispatch = await portable.dispatch(key, brief.attemptId, options.session).catch((error) => {
 					console.error(

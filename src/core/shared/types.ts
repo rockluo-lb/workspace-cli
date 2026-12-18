@@ -551,6 +551,7 @@ export interface ScopeStepResult {
 export type BriefRole = 'lead' | 'coding' | 'plan-review' | 'branch-review' | 'verify';
 
 export interface BriefOptions {
+	takeover?: string;
 	role: BriefRole;
 	stepId?: number;
 	notes?: string[];
