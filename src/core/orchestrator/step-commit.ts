@@ -3,6 +3,7 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { shellQuote } from '../execution/files-placeholder.js';
+import { planVersion } from '../portable/artifacts.js';
 import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/checked-commit.js';
 import { AppError } from '../shared/errors.js';
 import type { CommitStepResult, ExecutionPlan, PlanStep, ProgressState } from '../shared/types.js';
@@ -10,7 +11,7 @@ import { assertValidCommitMessage } from '../shared/validation.js';
 import { assertStepTransition } from '../state/state-machine.js';
 import { otherStepFiles } from './plan-state.js';
 import type { WorkflowServices } from './workflow-services.js';
-import { hasCurrentCheck, requirePlan, requireProgress } from './workflow-state.js';
+import { hasCurrentCheck, requirePlan, requireProgress, requireRepoContext } from './workflow-state.js';
 
 export async function commitStep(
 	services: WorkflowServices,
@@ -26,16 +27,47 @@ export async function commitStep(
 	}
 	const intentPath = progress.portable ? services.portable.commitIntentPath(jiraKey, progress) : undefined;
 	const pending = intentPath && (await readCommitIntent(intentPath));
+	const runCommit = () => services.deps.gitService.commit(step.commitMessage);
+	const recheck = async (head: string, files: string[]) => {
+		const guard = services.deps.diffGuard.validate(step, files, otherStepFiles(plan, stepId));
+		if (!guard.ok) throw new AppError('DIFF_OUT_OF_SCOPE', guard.errors.join('; '));
+		const result = await services.deps.executor.execute({
+			jiraKey,
+			step,
+			repoContext: await requireRepoContext(services, jiraKey),
+			changedFiles: files,
+		});
+		const checks = result.verifyResults ?? [];
+		await services.deps.taskStore.appendLog(
+			jiraKey,
+			'step-' + stepId + '.log',
+			JSON.stringify({
+				postHookHead: head,
+				files,
+				checks: checks.map(({ command, code }) => ({ command, code })),
+			})
+		);
+		if (!checks.length || checks.some((c) => c.code !== 0))
+			throw new AppError(
+				'VERIFY_FAILED',
+				'Commit ' +
+					head +
+					' retained. Post-hook checks failed. Inspect the step log before retrying. Do not reset.'
+			);
+	};
 	if (pending) {
 		await services.portable.ensureIdle(jiraKey, true);
-		if (progress.status === 'aborted' || pending.step !== stepId || pending.message !== step.commitMessage)
+		if (
+			progress.status === 'aborted' ||
+			pending.planHash !== planVersion(plan) ||
+			pending.step !== stepId ||
+			pending.message !== step.commitMessage
+		)
 			throw new Error(
 				`Checked commit intent refers to step ${pending.step}; restore its reviewed plan before retrying`
 			);
-		const sha = await completeCheckedCommit(services.deps.rootDir, progress.branch, pending, () =>
-			services.deps.gitService.commit(step.commitMessage)
-		);
-		return recordStepCommit(services, jiraKey, progress, plan, step, sha, [], [], intentPath);
+		const sha = await completeCheckedCommit(services.deps.rootDir, progress.branch, pending, runCommit, recheck);
+		return recordStepCommit(services, jiraKey, progress, plan, step, sha, pending.files, [], intentPath);
 	}
 	if (step.status === 'committed') {
 		throw new AppError('STEP_ALREADY_COMMITTED', `Step ${stepId} is already committed.`);
@@ -82,7 +114,6 @@ export async function commitStep(
 	}
 	await services.deps.gitService.addFiles(changedFiles);
 
-	const runCommit = () => services.deps.gitService.commit(step.commitMessage);
 	const sha = intentPath
 		? await completeCheckedCommit(
 				services.deps.rootDir,
@@ -92,9 +123,12 @@ export async function commitStep(
 					services.deps.rootDir,
 					stepId,
 					step.commitMessage,
-					progress.commits.at(-1)?.sha ?? progress.portable!.baseSha
+					progress.commits.at(-1)?.sha ?? progress.portable!.baseSha,
+					planVersion(plan),
+					changedFiles
 				),
-				runCommit
+				runCommit,
+				recheck
 			)
 		: await runCommit();
 	return recordStepCommit(services, jiraKey, progress, plan, step, sha, changedFiles, guard.warnings, intentPath);

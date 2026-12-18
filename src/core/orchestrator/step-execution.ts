@@ -1,4 +1,5 @@
 import { requireDecisions } from '../approval/decision.js';
+import { expandFilesPlaceholder } from '../execution/files-placeholder.js';
 import { sameSnapshot, snapshot } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
 import type { CodeReviewResult, ExecuteStepResult, PlanStep } from '../shared/types.js';
@@ -35,7 +36,25 @@ export async function executeStep(
 	if (progress.portable && !options?.dryRun) await services.portable.requireActive(jiraKey, 'coding', stepId);
 	const beforeCheck =
 		!progress.portable && !options?.dryRun ? await snapshot(services.deps.rootDir, progress, plan) : undefined;
-	const changedFiles = options?.dryRun ? [] : await services.deps.gitService.getDiffFiles();
+	let changedFiles = options?.dryRun ? [] : await services.deps.gitService.getDiffFiles();
+	const formats = services.deps.config.verify.formatCommands;
+	if (progress.portable && formats?.length && changedFiles.length && !options?.dryRun) {
+		const scope = services.deps.diffGuard.validate(step, changedFiles, otherStepFiles(plan, stepId));
+		if (!scope.ok) throw new AppError('DIFF_OUT_OF_SCOPE', scope.errors.join('; '));
+		const results = await services.deps.verifyService.run(
+			await expandFilesPlaceholder(services.deps.rootDir, formats, changedFiles)
+		);
+		if (results.some((r) => r.code !== 0))
+			throw new AppError(
+				'VERIFY_FAILED',
+				'Formatting failed before checks: ' +
+					results
+						.filter((r) => r.code !== 0)
+						.map((r) => r.command)
+						.join(', ')
+			);
+		changedFiles = await services.deps.gitService.getDiffFiles();
+	}
 	const result = await services.deps.executor.execute({
 		jiraKey,
 		step,

@@ -44,6 +44,7 @@ export type AppErrorCode =
 	| 'TASK_NOT_VERIFIED'
 	| 'PLAN_INVALID'
 	| 'STEP_NOT_CHECKED'
+	| 'COMMIT_TREE_CHANGED'
 	| 'BASE_NOT_FOUND'
 	| 'GROUP_CONFLICT'
 	| 'STATE_ROOT_INVALID';
@@ -470,6 +471,7 @@ export interface VibeConfig {
 		maxFilesPerStep: number;
 	};
 	verify: {
+		formatCommands?: string[];
 		stepCommands: string[];
 		taskCommands: string[];
 	};
