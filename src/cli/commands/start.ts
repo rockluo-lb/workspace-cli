@@ -3,10 +3,28 @@ import { profileSchema, signalSchema } from '../../core/routing/profile.js';
 import { AppError } from '../../core/shared/errors.js';
 import { collect } from '../file-list.js';
 import type { AppContext } from '../runtime.js';
-import { guideLead, printValue } from '../runtime.js';
+import { guideLead, guideResume, printValue } from '../runtime.js';
 import { taskEntry } from '../task-entry.js';
 
 export function registerStartCommand(program: Command, getApp: () => Promise<AppContext>): void {
+	program
+		.command('base <jiraKey>')
+		.requiredOption('--base <branch>', 'Confirmed branch')
+		.description('Create the task branch after base confirmation')
+		.action(async (key: string, { base }: { base: string }) => {
+			const app = await getApp();
+			printValue('Task Branch', await app.orchestrator.selectBase(key, base));
+			await context(app, key);
+		});
+	async function context(app: AppContext, key: string) {
+		try {
+			printValue('Build Context', await app.orchestrator.buildContext(key));
+			guideLead('context');
+		} catch (error) {
+			console.error('Task already started. Retry with vibe context ' + key + ' without restarting.');
+			throw error;
+		}
+	}
 	program
 		.command('start')
 		.argument('<jiraKey>')
@@ -73,7 +91,11 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					group: options.group,
 					sourceRoot: options.source,
 					issueFile: options.issue,
-					leadSessionId: options.leadSession ?? process.env.CODEX_THREAD_ID ?? process.env.CODEX_SESSION_ID,
+					leadSessionId:
+						options.leadSession ??
+						process.env.CODEX_THREAD_ID ??
+						process.env.CODEX_SESSION_ID ??
+						process.env.CLAUDE_CODE_SESSION_ID,
 					confirmTarget: options.confirmTarget,
 					enabledSkills: options.enableSkill,
 					skillFiles: options.skill,
@@ -90,15 +112,9 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 						? 'created on this first start; every later start reuses it'
 						: `already present; kept its ${app.stateBase.existingWorkspaces.length} workspace director(ies) untouched`,
 				});
-				if (options.context) {
-					try {
-						printValue('Build Context', await app.orchestrator.buildContext(jiraKey));
-						guideLead('context');
-					} catch (error) {
-						console.error(`Task already started. Retry with vibe context ${jiraKey} without restarting.`);
-						throw error;
-					}
-				} else guideLead('advance', `vibe context ${jiraKey}`);
+				if (result.awaitingBase) return guideResume(await app.orchestrator.resumeTask(jiraKey));
+				if (options.context) await context(app, jiraKey);
+				else guideLead('advance', `vibe context ${jiraKey}`);
 			}
 		);
 }

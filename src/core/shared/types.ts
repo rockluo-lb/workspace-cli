@@ -403,6 +403,7 @@ export interface AcceptanceFeedback {
 	fix?: { request: DecisionRequest; stepId: number; author: string; at: string };
 }
 export interface ProgressState {
+	awaitingBase?: boolean;
 	/** Stable across resume. Older tasks may only have portable.runId. */
 	runId?: string;
 	acceptanceFeedback?: AcceptanceFeedback[];
@@ -485,6 +486,7 @@ export interface VibeConfig {
 }
 
 export interface StartTaskResult {
+	awaitingBase?: boolean;
 	classification?: Classification;
 	jiraKey: string;
 	initialBranch: string;
@@ -761,7 +763,16 @@ export interface PRResult {
 
 export interface ResumeResult {
 	actionKind?:
-		'commit' | 'wait' | 'plan-review' | 'recover' | 'review' | 'coding' | 'branch-review' | 'verify' | 'pr';
+		| 'base'
+		| 'commit'
+		| 'wait'
+		| 'plan-review'
+		| 'recover'
+		| 'review'
+		| 'coding'
+		| 'branch-review'
+		| 'verify'
+		| 'pr';
 	decision?: { action?: 'clarify' | 'revise'; stage: string; reasons: string[]; nextAction: string };
 	jiraKey: string;
 	status: TaskStatus;

@@ -74,6 +74,7 @@ async function main(): Promise<void> {
 	registerMemoryCommand(program);
 
 	const taskCommands = new Set([
+		'base',
 		'context',
 		'plan',
 		'review',

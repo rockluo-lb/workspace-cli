@@ -16,10 +16,15 @@ export async function buildContext(
 	jiraKey: string,
 	options?: ContextOptions
 ): Promise<ContextResult> {
+	const progress = await requireProgress(services, jiraKey);
+	if (progress.awaitingBase)
+		throw new AppError(
+			'BASE_NOT_FOUND',
+			'Confirm the base before context: vibe base ' + jiraKey + ' --base <branch>'
+		);
 	if (options?.materialsFile) await addMaterials(services, jiraKey, options.materialsFile);
 	const issue = await requireIssue(services, jiraKey);
 	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
-	const progress = await requireProgress(services, jiraKey);
 	if (progress.portable) await services.portable.ensureIdle(jiraKey);
 	const confluencePages = [];
 	const figmaContexts = [];

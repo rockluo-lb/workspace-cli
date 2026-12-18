@@ -44,7 +44,7 @@ import { executeStep, requireLegacyCodeReview, reviewCode } from './step-executi
 import { buildContext } from './task-context.js';
 import { buildBrief, learnTask, recordHandoff, retroTask } from './task-memory.js';
 import { abortTask, adoptTask, resumeTask } from './task-recovery.js';
-import { startTask } from './task-start.js';
+import { selectBase, startTask } from './task-start.js';
 import type { WorkflowServices } from './workflow-services.js';
 
 export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
@@ -59,6 +59,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		this.services = { deps, portable: this.portable, groups: this.groups, productivity: this.productivity };
 	}
 
+	selectBase(key: string, base: string) {
+		return selectBase(this.services, key, base);
+	}
 	startTask(jiraKey: string, options?: StartTaskOptions): Promise<StartTaskResult> {
 		return startTask(this.services, jiraKey, options);
 	}

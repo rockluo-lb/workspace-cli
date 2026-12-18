@@ -10,6 +10,19 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 	const progress = await requireProgress(services, jiraKey);
 	const plan = await services.deps.taskStore.loadPlan(jiraKey);
 	const pendingSteps = plan?.steps.filter((step) => step.status !== 'committed').map((step) => step.id) ?? [];
+	if (progress.awaitingBase && progress.status === 'initialized')
+		return {
+			jiraKey,
+			status: progress.status,
+			pendingSteps,
+			actionKind: 'base',
+			nextAction:
+				'向用户确认 ' +
+				progress.branch +
+				' 的基线分支。收到回复后宿主执行 vibe base ' +
+				jiraKey +
+				' --base <branch>',
+		};
 	const pending = pendingDecision(progress, plan);
 	if (pending)
 		return { jiraKey, status: progress.status, nextAction: pending.nextAction, pendingSteps, decision: pending };

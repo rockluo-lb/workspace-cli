@@ -42,6 +42,7 @@ export async function printTaskFiles(app: QueryContext, key: string) {
 }
 
 const guidance = {
+	base: ['ASK_USER', '请直接向用户提问，禁止默认选择当前分支。'],
 	context: ['CONTINUE', '核对验收条件并制定计划。仅要求初始化时，报告初始化结果后结束。'],
 	decision: [
 		'ASK_USER',
@@ -69,6 +70,7 @@ export function guideDecision(decision: NonNullable<ResumeResult['decision']>) {
 }
 
 export function guideResume(result: ResumeResult) {
+	if (result.actionKind === 'base') return guideLead('base', result.nextAction);
 	if (result.status === 'aborted') return guideLead('stopped');
 	if (result.decision) return guideDecision(result.decision);
 	if (result.actionKind === 'wait') return guideLead('wait');

@@ -44,7 +44,7 @@ describe('workflow integration', () => {
 				issue: { key, summary, acceptanceCriteria: [summary], labels: [], links: [] },
 				materials: [],
 			});
-			return app.orchestrator.startTask(key, { issueFile, leadSessionId: 'lead', enabledSkills });
+			return app.orchestrator.startTask(key, { issueFile, base: 'main', leadSessionId: 'lead', enabledSkills });
 		};
 		const { taskDir, planningSkills } = await start('First requirement');
 		const first = (await app.taskStore.loadProgress(key))!.portable!;
@@ -134,7 +134,7 @@ describe('workflow integration', () => {
 			materials: [],
 		});
 		const app = await createApp(root);
-		await app.orchestrator.startTask('PJ-1', { issueFile: input, leadSessionId: 'lead' });
+		await app.orchestrator.startTask('PJ-1', { issueFile: input, base: 'main', leadSessionId: 'lead' });
 		const context = await app.orchestrator.buildContext('PJ-1');
 		expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toBe('vibe plan PJ-1 --from <plan.json>');
 		const id = context.acceptanceCriteria![0]!.id;
