@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import type { AppContext } from '../runtime.js';
-import { guideLead, printValue } from '../runtime.js';
+import { printAfterWrite } from '../runtime.js';
 
 export function registerContextCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	program
@@ -14,7 +14,6 @@ export function registerContextCommand(program: Command, getApp: () => Promise<A
 		.action(async (jiraKey: string, options: { addMaterial?: string }) => {
 			const app = await getApp();
 			const result = await app.orchestrator.buildContext(jiraKey, { materialsFile: options.addMaterial });
-			printValue('Build Context', result);
-			guideLead('advance', `vibe resume ${jiraKey}`);
+			await printAfterWrite(app, jiraKey, 'Build Context', result);
 		});
 }

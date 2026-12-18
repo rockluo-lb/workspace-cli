@@ -11,6 +11,6 @@ export function registerReviewCommand(program: Command, getApp: () => Promise<Ap
 			const app = await getApp();
 			const result = await app.orchestrator.reviewPlan(jiraKey);
 			printValue('Review Plan', result);
-			guideReview(result);
+			await guideReview(app, result);
 		});
 }

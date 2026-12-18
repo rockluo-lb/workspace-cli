@@ -20,7 +20,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 	async function context(app: AppContext, key: string) {
 		try {
 			printValue('Build Context', await app.orchestrator.buildContext(key));
-			guideLead('context');
+			guideLead('context', `vibe plan ${key} --from <plan.json>`);
 		} catch (error) {
 			console.error('Task already started. Retry with vibe context ' + key + ' without restarting.');
 			throw error;

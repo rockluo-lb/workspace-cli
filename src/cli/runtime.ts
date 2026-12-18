@@ -45,6 +45,9 @@ export async function printTaskFiles(app: QueryContext, key: string) {
 }
 
 const guidance = {
+	create: ['CREATE_WORKER', 'Prepare a waiting worker for this assignment and dispatch it.'],
+	resume: ['RESUME_WORKER', 'Continue the assigned native session with the new brief.'],
+	fix: ['FIX', 'Inspect the findings and assign the repair to the responsible Dev.'],
 	base: ['ASK_USER', 'Ask the user for the base branch. Never assume the current branch.'],
 	context: [
 		'CONTINUE',
@@ -82,11 +85,11 @@ const guidance = {
 	],
 } as const;
 
-export function guideLead(stage: keyof typeof guidance, action?: string) {
+export function guideLead(stage: keyof typeof guidance, action?: string, worker?: ResumeResult['devSession']) {
 	const [state, guidanceText] = guidance[stage];
 	const instruction = 'Always reply to the user in Simplified Chinese. ' + guidanceText;
 	if (output.json) {
-		output.lead = { state, instruction, action };
+		output.lead = { state, instruction, action, requiresUser: state === 'ASK_USER', worker };
 		return;
 	}
 	process.stdout.write(`Lead · ${state} · ${instruction}${action ? ' ' + action : ''}\n`);
@@ -101,28 +104,35 @@ export function guideDecision(decision: NonNullable<ResumeResult['decision']>) {
 export function guideResume(result: ResumeResult) {
 	if (result.actionKind === 'ask') return guideLead('clarify', result.nextAction);
 	if (result.actionKind === 'revise') return guideLead('revise', result.nextAction);
-	if (result.actionKind === 'fix') return guideLead('advance', result.nextAction);
+	if (result.actionKind === 'fix') return guideLead('fix', result.nextAction);
 	if (result.actionKind === 'retry') return guideLead('recover', result.nextAction);
-	if (result.devSession) printValue('Dev Session', result.devSession);
+	const worker = result.devSession ?? result.worker;
+	if (worker) {
+		if (!output.json) printValue('Worker', worker);
+		return guideLead(worker.action === 'RESUME' ? 'resume' : 'create', result.nextAction, worker);
+	}
 	if (result.actionKind === 'base') return guideLead('base', result.nextAction);
 	if (result.status === 'aborted') return guideLead('stopped');
 	if (result.decision) return guideDecision(result.decision);
-	if (result.actionKind === 'wait') return guideLead('wait');
+	if (result.actionKind === 'wait') return guideLead('wait', result.nextAction);
 	if (result.actionKind === 'recover' || (result.status === 'failed' && !result.actionKind))
-		return guideLead('recover');
-	guideLead(result.status === 'context_ready' ? 'context' : 'advance');
+		return guideLead('recover', result.nextAction);
+	guideLead(result.status === 'context_ready' ? 'context' : 'advance', result.nextAction);
 }
 
-export function guideReview({ review, nextAction }: ReviewResult) {
+export async function guideReview(app: QueryContext, { jiraKey, review, nextAction }: ReviewResult) {
 	if (review.needsDecision) return guideLead('decision', nextAction);
-	if (!review.approved && review.openQuestions.length) return guideLead('clarify');
-	guideLead('advance', nextAction);
+	if (!review.approved && review.openQuestions.length) return guideLead('clarify', review.openQuestions.join(' / '));
+	await guideNext(app, jiraKey);
 }
 
 // Reading guidance after a successful write must never trigger a replay.
 export async function printAfterWrite(app: QueryContext, key: string, title: string, value: object) {
+	return guideNext(app, key, title, value);
+}
+export async function guideNext(app: QueryContext, key: string, title?: string, value?: object) {
 	const next = await app.orchestrator.resumeTask(key).catch(() => undefined);
-	printValue(title, { ...value, nextAction: next?.nextAction ?? `vibe resume ${key}` });
+	if (title) printValue(title, { ...value, nextAction: next?.nextAction ?? `vibe resume ${key}` });
 	if (next) guideResume(next);
 	else guideLead('recover', `The write succeeded. Retry only vibe resume ${key}.`);
 }

@@ -782,6 +782,7 @@ export interface DevSession {
 	sessionId?: string;
 }
 export interface ResumeResult {
+	worker?: DevSession;
 	devSession?: DevSession;
 	actionKind?:
 		| 'base'

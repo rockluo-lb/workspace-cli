@@ -26,7 +26,7 @@ export function registerPlanCommand(program: Command, getApp: () => Promise<AppC
 				try {
 					const diagnostic = await app.orchestrator.reviewPlan(jiraKey);
 					printValue('Review Plan', diagnostic);
-					guideReview(diagnostic);
+					await guideReview(app, diagnostic);
 				} catch (error) {
 					console.error(`Plan saved. Retry diagnostics with vibe review ${jiraKey}.`);
 					throw error;

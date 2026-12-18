@@ -54,7 +54,10 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 		progress.portable && !['initialized', 'context_ready', 'aborted'].includes(progress.status)
 			? await services.portable.nextAction(jiraKey)
 			: undefined;
-	if (portableNext) return { jiraKey, status: progress.status, pendingSteps, ...portableNext };
+	if (portableNext) {
+		const worker = await services.portable.reviewWorker(jiraKey, progress, portableNext.actionKind);
+		return { jiraKey, status: progress.status, pendingSteps, ...portableNext, ...(worker && { worker }) };
+	}
 	const nextAction = (() => {
 		switch (progress.status) {
 			case 'initialized':

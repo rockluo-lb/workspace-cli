@@ -134,6 +134,18 @@ export class PortableWorkflow {
 		const file = path.join(this.history(key, progress), 'reviewer.json');
 		if (await fs.pathExists(file)) return fs.readJson(file);
 	}
+	async reviewWorker(
+		key: string,
+		progress: ProgressState,
+		role: ResumeResult['actionKind']
+	): Promise<ResumeResult['worker']> {
+		if (role === 'verify') return { owner: 'verify', action: 'CREATE' };
+		if (role !== 'plan-review' && role !== 'branch-review') return;
+		const reviewer = await this.reviewer(key, progress);
+		return reviewer
+			? { owner: 'reviewer', action: 'RESUME', sessionId: reviewer.sessionId }
+			: { owner: 'reviewer', action: 'CREATE' };
+	}
 	async archivePlan(key: string, progress: ProgressState, plan: ExecutionPlan, markdown: string) {
 		const dir = path.join(this.history(key, progress), 'plans', hash(JSON.stringify(plan)));
 		await retainBytes(Buffer.from(`${JSON.stringify(plan, null, 2)}\n`), path.join(dir, 'plan.json'));

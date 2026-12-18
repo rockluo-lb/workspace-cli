@@ -156,6 +156,10 @@ main()
 			const failure = error.code?.startsWith?.('commander.')
 				? new AppError('PLAN_INVALID', error.message)
 				: toAppError(error);
+			if (failure.code === 'TARGET_NOT_CONFIRMED') guideLead('target');
+			else if (failure.code === 'PLAN_INVALID' && failure.message.startsWith('Resolve blocking questions'))
+				guideLead('clarify', failure.message);
+			else if (!output.lead && failure.code !== 'TASK_NOT_INITIALIZED') guideLead('recover', failure.message);
 			finish(failure);
 			process.exitCode = failure.exitCode;
 			return;

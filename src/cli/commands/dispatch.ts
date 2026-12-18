@@ -99,9 +99,12 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 		.option('--reason <text>', 'Reason retained with the cancelled attempt')
 		.description('Release a stopped worker so a fresh attempt can be dispatched')
 		.action(async (key: string, options: { stopped?: boolean; reason?: string }) => {
-			printValue(
+			const app = await getApp();
+			await printAfterWrite(
+				app,
+				key,
 				'Cancel Dispatch',
-				await (await getApp()).orchestrator.portable.cancel(key, options.stopped ?? false, options.reason)
+				await app.orchestrator.portable.cancel(key, options.stopped ?? false, options.reason)
 			);
 		});
 	program
@@ -112,11 +115,17 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 		.option('--stopped', 'Confirm the old reviewer has stopped')
 		.description('Record an explicit reviewer handoff')
 		.action(async (key: string, options: { session: string; reason: string; stopped?: boolean }) => {
-			printValue(
+			const app = await getApp();
+			await printAfterWrite(
+				app,
+				key,
 				'Replace Reviewer',
-				await (
-					await getApp()
-				).orchestrator.portable.replaceReviewer(key, options.session, options.reason, options.stopped ?? false)
+				await app.orchestrator.portable.replaceReviewer(
+					key,
+					options.session,
+					options.reason,
+					options.stopped ?? false
+				)
 			);
 		});
 }

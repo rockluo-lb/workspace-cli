@@ -2,7 +2,7 @@ import { Option, type Command } from 'commander';
 import type { StepType } from '../../core/shared/types.js';
 import { collect, readFileList, STEP_TYPES } from '../file-list.js';
 import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { printAfterWrite } from '../runtime.js';
 import { readTodos } from './todo.js';
 
 interface StepOptions {
@@ -55,7 +55,7 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 					(todo ? [todo.observed, todo.expected, todo.disposition].join(' · ') : undefined),
 				acceptanceIds: options.acceptance,
 			});
-			printValue('Add Step', result);
+			await printAfterWrite(app, jiraKey, 'Add Step', result);
 		});
 
 	addStepOptions(program.command('extend').argument('<jiraKey>'), 'feat')
@@ -70,6 +70,6 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 				dev: options.dev,
 				replan: true,
 			});
-			printValue('Extend Plan', result);
+			await printAfterWrite(app, jiraKey, 'Extend Plan', result);
 		});
 }

@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 import { collect, readFileList } from '../file-list.js';
 import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { printAfterWrite } from '../runtime.js';
 
 export function registerScopeCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	program
@@ -20,7 +20,7 @@ export function registerScopeCommand(program: Command, getApp: () => Promise<App
 				const app = await getApp();
 				const files = [...options.file, ...(await readFileList(options.filesFrom))];
 				const result = await app.orchestrator.addStepScope(jiraKey, options.step, files, options.verify, {});
-				printValue('Update Scope', result);
+				await printAfterWrite(app, jiraKey, 'Update Scope', result);
 			}
 		);
 }
