@@ -11,8 +11,23 @@ import type { ProgressState } from '../shared/types.js';
 
 const name = hostToolSchema.shape.name;
 
+const hostName = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/);
+export function currentHost(explicit?: string) {
+	const value =
+		explicit ??
+		process.env.VIBE_HOST ??
+		(process.env.CURSOR_AGENT
+			? 'cursor'
+			: process.env.CLAUDE_CODE_SESSION_ID
+				? 'claude'
+				: process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION_ID
+					? 'codex'
+					: undefined);
+	return hostName.safeParse(value).data?.toLowerCase();
+}
 const schema = z.strictObject({
 	runId: z.string(),
+	hosts: z.array(hostName).optional(),
 	cursor: z.object({ ino: z.number(), offset: z.number().int().nonnegative() }).optional(),
 	seen: z.array(z.string()),
 	items: z.array(hostToolSchema),
@@ -29,6 +44,11 @@ export async function readUsage(dir: string, runId: string) {
 	return data;
 }
 
+export async function recordHost(dir: string, runId: string, host: string) {
+	const usage = await readUsage(dir, runId);
+	if (usage.hosts?.includes(host)) return;
+	await writeJsonAtomic(path.join(dir, 'host-usage.json'), { ...usage, hosts: [...(usage.hosts ?? []), host] });
+}
 function add(data: Usage, tool: Tool, source: 'claude' | 'host') {
 	const current = data.items.find(
 		(item) => item.source === source && item.kind === tool.kind && item.name === tool.name

@@ -428,6 +428,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			actionKind,
 			todos,
 			pendingTodos: todos.filter((item) => !item.completion).length,
+			hosts: usage?.hosts,
 			hostUsage: usage?.items,
 			scores: taskScores(p),
 			jiraKey: key,

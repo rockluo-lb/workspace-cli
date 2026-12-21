@@ -258,8 +258,12 @@ export class PortableWorkflow {
 		if (!active) return;
 		const { brief, briefHash } = await this.envelope(key, active.attemptId);
 		const dir = this.attemptDir(key, active.attemptId);
+		const draft = await fs.lstat(path.join(dir, 'result-draft.json')).catch((err: NodeJS.ErrnoException) => {
+			if (err.code !== 'ENOENT') throw err;
+		});
 		return {
 			...active,
+			resultDraftAvailable: !!draft?.isFile() && draft.nlink === 1,
 			role: brief.role,
 			step: brief.role === 'coding' ? brief.step.id : undefined,
 			briefHash,
@@ -1179,10 +1183,21 @@ export class PortableWorkflow {
 			const intent = await readCommitIntent(this.commitIntentPath(key, saved));
 			if (intent) return { actionKind: 'commit', nextAction: `vibe commit ${key} --step ${intent.step}` };
 		}
-		const active = await this.active(key);
+		const active = await this.activeBrief(key);
 		if (active) {
-			const { brief } = await this.envelope(key, active.attemptId);
-			return waitAction(key, active.sessionId, brief.role);
+			if (active.resultDraftAvailable)
+				return {
+					actionKind: 'recover',
+					nextAction:
+						'Inspect the saved resultDraftPath for this active attempt. If complete, import the exact worker result with vibe ' +
+						(active.role === 'coding' ? 'finish' : 'result') +
+						' ' +
+						key +
+						' --from "' +
+						active.resultDraftPath +
+						'". For an invalid draft, request a correction from the assigned worker. Do not redispatch or fabricate a result.',
+				};
+			return waitAction(key, active.sessionId, active.role);
 		}
 		const context = await this.context(key);
 		const { progress, plan, current } = context;

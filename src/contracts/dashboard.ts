@@ -126,6 +126,7 @@ export const detailSchema = summarySchema.extend({
 		)
 		.optional(),
 	todos: z.array(todoSchema).default([]),
+	hosts: list.optional(),
 	hostUsage: z.array(hostToolSchema).default([]),
 	branch: str,
 	currentStep: count.optional(),

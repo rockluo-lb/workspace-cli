@@ -30,6 +30,7 @@ export async function taskFiles(app: QueryContext, key: string) {
 		'issue.json',
 		'plan.json',
 		'progress.json',
+		'host-usage.json',
 		'reports/context.md',
 		'plan-draft.json',
 		'amendment.json',

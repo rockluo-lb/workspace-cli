@@ -37,7 +37,7 @@ export function waitAction(key: string, session: string, role: BriefRole): NextA
 	const command = role === 'coding' ? 'finish' : 'result';
 	return {
 		actionKind: 'wait',
-		nextAction: `Wait for ${session}, then vibe ${command} ${key} --from <result.json>; if unavailable, stop it and run vibe dispatch-cancel ${key} --stopped`,
+		nextAction: `Wait for ${session}, then save the exact returned JSON at resultDraftPath and run vibe ${command} ${key} --from <resultDraftPath>. Only after confirming a lost worker has stopped, use vibe dispatch-cancel ${key} --stopped`,
 	};
 }
 

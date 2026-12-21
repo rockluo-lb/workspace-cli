@@ -14,11 +14,12 @@ import { TodoList } from './TodoList';
 import { WorkflowPanel } from './WorkflowPanel';
 import { WorkspaceMatches } from './WorkspaceMatches';
 
-function HostTools({ items }: { items: Task['hostUsage'] }) {
+function HostTools({ items, hosts }: { items: Task['hostUsage']; hosts?: string[] }) {
 	const total = items.reduce((sum, item) => sum + item.count, 0);
 	const labels = { skill: '技能', mcp: 'MCP', tool: '其他工具' } as const;
 	return (
 		<Disclosure title={'宿主工具调用 · ' + (total ? total + ' 次' : '暂无记录')}>
+			{!!hosts?.length && <p>已参与宿主 · {hosts.join('、')}</p>}
 			{!total && <p>尚未收到宿主调用记录。已配置的工具不计入调用次数。</p>}
 			{(['skill', 'mcp', 'tool'] as const).map((kind) => {
 				const entries = items
@@ -565,7 +566,7 @@ export default function Detail({ data }: { data: Overview }) {
 				</p>
 				下一步 <code>{task.nextAction}</code>
 			</Disclosure>
-			<HostTools items={task.hostUsage} />
+			<HostTools items={task.hostUsage} hosts={task.hosts} />
 			{task.blocker && (
 				<Alert
 					type="error"

@@ -4,6 +4,7 @@ import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
 import { taskHead } from '../../core/portable/artifacts.js';
 import { readCommitIntent } from '../../core/portable/checked-commit.js';
 import { recoveryContext } from '../../core/portable/continuity.js';
+import { readUsage } from '../../core/state/host-usage.js';
 import { plain } from '../output.js';
 import type { QueryContext } from '../runtime.js';
 import { guideLead, guideResume, printTaskFiles, printValue } from '../runtime.js';
@@ -80,7 +81,14 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 			const app = await getApp();
 			const progress = await requireTaskEntry(app, jiraKey);
 			const result = await app.orchestrator.resumeTask(jiraKey);
-			printValue('Resume Task', result);
+			const usage = progress.runId
+				? await readUsage(app.taskStore.taskDir(jiraKey), progress.runId).catch(() => undefined)
+				: undefined;
+			result.nextAction = result.nextAction.replace(
+				'--from <plan.json>',
+				'--from - (JSON on stdin or use planDraftPath)'
+			);
+			printValue('Resume Task', { ...result, hosts: usage?.hosts });
 			if (result.actionKind === 'repair') return guideResume(result);
 			printValue(
 				'Workflow Guide',
@@ -88,8 +96,10 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 					instruction: 'Guide revision unavailable. Check vibe skill.',
 				}))
 			);
-			if (result.actionKind === 'wait')
-				printValue('Active Dispatch', await app.orchestrator.portable.activeBrief(jiraKey));
+			if (result.actionKind === 'wait' || result.actionKind === 'recover') {
+				const active = await app.orchestrator.portable.activeBrief(jiraKey);
+				if (active) printValue('Active Dispatch', active);
+			}
 			await printTaskFiles(app, jiraKey);
 			const plan = await app.taskStore.loadPlan(jiraKey);
 			if (plan && progress.portable) {
