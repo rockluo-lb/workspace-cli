@@ -37,7 +37,7 @@ import {
 	writeOnce,
 	type Snapshot,
 } from './artifacts.js';
-import { assembleBrief, renderPortableBrief, resultTemplate } from './brief.js';
+import { assembleBrief, focusedBrief, renderPortableBrief, resultTemplate } from './brief.js';
 import { readCommitIntent } from './checked-commit.js';
 import { recoveryContext } from './continuity.js';
 import {
@@ -227,6 +227,7 @@ export class PortableWorkflow {
 			role: brief.role,
 			step: brief.role === 'coding' ? brief.step.id : undefined,
 			briefHash,
+			focusPath: path.join(dir, 'focus.json'),
 			jsonPath: path.join(dir, 'brief.json'),
 			reportPath: path.join(dir, 'brief.md'),
 			resultReportPath: brief.reportPath,
@@ -362,6 +363,7 @@ export class PortableWorkflow {
 			reviewBaseSha: options.role === 'branch-review' ? await this.reviewBase(key, progress, current) : undefined,
 		});
 		await writeOnce(path.join(dir, 'brief.json'), brief);
+		await writeOnce(path.join(dir, 'focus.json'), focusedBrief(brief, path.join(dir, 'brief.json')));
 		await writeOnce(
 			path.join(dir, 'recovery.json'),
 			recoveryContext(plan, await this.runResults(key, progress.portable!.runId), brief)
@@ -377,6 +379,7 @@ export class PortableWorkflow {
 			attemptId,
 			reviewerSessionId,
 			briefHash,
+			focusPath: path.join(dir, 'focus.json'),
 			jsonPath: path.join(dir, 'brief.json'),
 			reportPath: path.join(dir, 'brief.md'),
 			resultReportPath: brief.reportPath,

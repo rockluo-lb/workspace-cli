@@ -244,3 +244,37 @@ export function renderPortableBrief(brief: RoleBrief): string {
 			: '';
 	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions}${attachmentInstructions}${acceptanceInstructions}${traceInstructions}${findingInstructions} Use this brief and its referenced materials. ${brief.lessons.length ? memoryNotice + ' ' : ''}Return open questions to lead. Return compact JSON only. Fill resultTemplate with a pass, fail or blocked verdict and a Chinese summary. Supply actual evidence for positive outcomes and a reason for each other outcome. Never write report.md or edit attempt files. The CLI generates the report.\n\n## Acceptance criteria\n${acceptance}\n\n${trace ? `${trace}\n\n` : ''}## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
 }
+
+// Keep the full, hashed brief authoritative. Only the delivery view is reduced.
+export function focusedBrief(brief: RoleBrief, fullPath: string) {
+	const {
+		contextSources,
+		rules,
+		handoff,
+		lessons,
+		acceptanceCriteria,
+		acceptanceTrace,
+		spec,
+		decisions,
+		...assignment
+	} = brief;
+	const required = new Set(rules.filter((r) => r.required).map((r) => r.sourceId));
+	return {
+		...assignment,
+		acceptance: acceptanceTrace ?? acceptanceCriteria,
+		decisions: decisions.map(({ question, answer }) => ({ question, answer })),
+		scope: spec && {
+			expected: spec.expectedBehavior,
+			include: spec.inScope,
+			exclude: spec.outOfScope,
+			constraints: spec.constraints,
+			questions: spec.openQuestions,
+		},
+		requiredSources: contextSources.filter((s) => required.has(s.id) || (!rules.length && s.kind === 'rule')),
+		lessons: lessons.map((l) => l.text),
+		latestHandoff: handoff.at(-1)?.summary,
+		fullPath,
+		instructions:
+			'Read required sources once per hash. Reviewers must inspect the plan or diff and prior review when provided. Consult fullPath for detailed spec, older handoffs, optional rules, attachments, design and source references as relevant. Load large files by section or design node. Report missing context instead of guessing.',
+	};
+}

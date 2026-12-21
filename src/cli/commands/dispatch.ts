@@ -58,7 +58,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 					printValue('Register Dispatch', await portable.activeBrief(key));
 					guideLead(
 						'wait',
-						'Send templatePath (fill only its template object) and deltaPath (continuous context) or jsonPath (full brief). The worker returns compact JSON only. CLI owns report.md.'
+						'Send templatePath (fill only its template object) and focusPath (jsonPath on demand) or deltaPath with retained context. Include recoveryPath on handover. The worker returns compact JSON only. CLI owns report.md.'
 					);
 					return;
 				}
@@ -99,7 +99,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 				printValue('Register Dispatch', { ...brief, ...dispatch });
 				guideLead(
 					'wait',
-					'Send templatePath (fill only its template object) and deltaPath (continuous context) or jsonPath (full brief). The worker returns compact JSON only. CLI owns report.md.'
+					'Send templatePath (fill only its template object) and focusPath (jsonPath on demand) or deltaPath with retained context. Include recoveryPath on handover. The worker returns compact JSON only. CLI owns report.md.'
 				);
 			}
 		);
