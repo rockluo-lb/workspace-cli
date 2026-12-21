@@ -52,7 +52,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 					printValue('Register Dispatch', await portable.activeBrief(key));
 					guideLead(
 						'wait',
-						'Message the registered worker. Use deltaPath with continuous context, otherwise use the full jsonPath.'
+						'Send resultTemplate and deltaPath (continuous context) or jsonPath (full brief). The worker returns compact JSON only. CLI owns report.md.'
 					);
 					return;
 				}
@@ -78,7 +78,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 				printValue('Register Dispatch', { ...brief, ...dispatch });
 				guideLead(
 					'wait',
-					'Message the registered worker. Use deltaPath with continuous context, otherwise use the full jsonPath.'
+					'Send resultTemplate and deltaPath (continuous context) or jsonPath (full brief). The worker returns compact JSON only. CLI owns report.md.'
 				);
 			}
 		);

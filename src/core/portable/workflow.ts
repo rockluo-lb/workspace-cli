@@ -37,7 +37,7 @@ import {
 	writeOnce,
 	type Snapshot,
 } from './artifacts.js';
-import { assembleBrief, renderPortableBrief } from './brief.js';
+import { assembleBrief, renderPortableBrief, resultTemplate } from './brief.js';
 import { readCommitIntent } from './checked-commit.js';
 import {
 	canStartCoding,
@@ -227,6 +227,7 @@ export class PortableWorkflow {
 			jsonPath: path.join(dir, 'brief.json'),
 			reportPath: path.join(dir, 'brief.md'),
 			resultReportPath: brief.reportPath,
+			resultTemplate: resultTemplate(brief),
 		};
 	}
 	private async active(key: string): Promise<Dispatch | null> {
@@ -369,6 +370,7 @@ export class PortableWorkflow {
 			jsonPath: path.join(dir, 'brief.json'),
 			reportPath: path.join(dir, 'brief.md'),
 			resultReportPath: brief.reportPath,
+			resultTemplate: resultTemplate(brief),
 			appliedRules: brief.rules.map((rule) => rule.sourceId),
 		};
 	}
@@ -551,12 +553,19 @@ export class PortableWorkflow {
 				});
 			else metadata.commands = checks;
 		}
-		if (Object.keys(metadata).some((k) => Object.hasOwn(payload, k)))
+		const conflicts = Object.keys(metadata).filter((k) => Object.hasOwn(payload, k));
+		if (conflicts.length)
 			throw new AppError(
 				'INVALID_RESULT',
-				'Omit CLI-owned identity, paths, checks and Git fields from a compact result.'
+				'Remove CLI-owned fields from the compact result: ' +
+					conflicts.join(', ') +
+					'. Correct the same attempt without redispatching.'
 			);
-		return this.accept(key, { openQuestions: [], ...payload, ...metadata }, { bytes, summary });
+		return this.accept(
+			key,
+			{ openQuestions: [], ...(brief.role === 'verify' && { missingCommands: [] }), ...payload, ...metadata },
+			{ bytes, summary }
+		);
 	}
 	private async dispatchedResult(key: string, raw: unknown) {
 		assertValidJiraKey(key, this.deps.config.jira.allowedPrefixes);

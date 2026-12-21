@@ -45,7 +45,9 @@ export function assertFindings(previous: Finding[], current: Finding[], resolved
 		resolved.some((id) => !prior.has(id) || open.has(id)) ||
 		[...prior].some((id) => id && !open.has(id) && !closed.has(id))
 	)
-		throw new Error(
-			'Review must identify each finding and explicitly carry forward or resolve prior open findings'
+		throw new AppError(
+			'INVALID_RESULT',
+			'Review must identify each finding and explicitly carry forward or resolve prior open findings. Previous accepted IDs: ' +
+				([...prior].join(', ') || 'none')
 		);
 }

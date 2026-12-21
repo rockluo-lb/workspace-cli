@@ -58,9 +58,14 @@ export function validateAcceptancePlan(plan: ExecutionPlan) {
 export function validateAcceptanceResult(result: AcceptanceRoleResult, criteria: AcceptanceCriterion[]) {
 	const positive = result.role === 'verify' ? 'passed' : 'covered';
 	const outcomes = result.acceptance ?? [];
-	const byId = new Map(outcomes.map((item) => [item.id, item]));
-	if (byId.size !== outcomes.length || byId.size !== criteria.length || criteria.some(({ id }) => !byId.has(id)))
-		throw new Error('Return exactly one acceptance outcome for each criterion in the brief');
+	const errors: string[] = [];
+	const ids = new Set(outcomes.map((o) => o.id));
+	const missing = criteria.filter((c) => !ids.has(c.id)).map((c) => c.id);
+	const unknown = [...ids].filter((id) => !criteria.some((c) => c.id === id));
+	if (missing.length) errors.push('Missing acceptance IDs: ' + missing.join(', '));
+	if (unknown.length) errors.push('Unknown acceptance IDs: ' + unknown.join(', '));
+	if (missing.length || unknown.length || ids.size !== outcomes.length)
+		errors.push('Return exactly one acceptance outcome for each criterion in the brief');
 	for (const outcome of outcomes) {
 		const methods = criteria.find((c) => c.id === outcome.id)?.verificationMethods;
 		if (
@@ -69,14 +74,15 @@ export function validateAcceptanceResult(result: AcceptanceRoleResult, criteria:
 			methods &&
 			!outcome.evidence?.some((e) => e.kind && methods.includes(e.kind))
 		)
-			throw new Error(outcome.id + ' requires evidence of kind ' + methods.join(' or '));
+			errors.push(outcome.id + ' requires evidence of kind ' + methods.join(' or '));
 		if (outcome.status === positive && !outcome.evidence?.length)
-			throw new Error(`${outcome.id} requires acceptance evidence with a reference and observation`);
+			errors.push(`${outcome.id} requires acceptance evidence with a reference and observation`);
 		if (outcome.status !== positive && !outcome.reason)
-			throw new Error(`${outcome.id} requires a reason for ${outcome.status}`);
+			errors.push(`${outcome.id} requires a reason for ${outcome.status}`);
 	}
 	if (result.verdict === 'pass' && outcomes.some(({ status }) => status !== positive))
-		throw new Error(`A passing ${result.role} requires every acceptance criterion to be ${positive}`);
+		errors.push(`A passing ${result.role} requires every acceptance criterion to be ${positive}`);
+	if (errors.length) throw new AppError('INVALID_RESULT', errors.join('\n'));
 }
 
 export function validateBranchReviewEvidence(result: Extract<RoleResult, { role: 'branch-review' }>) {

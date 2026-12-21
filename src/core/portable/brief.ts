@@ -199,6 +199,22 @@ export async function assembleBrief(input: {
 	return briefSchema.parse({ ...base, reviewContext, role: options.role, ...extra });
 }
 
+// Leave decisions blank. A template must never assert a passing result or invent evidence.
+export function resultTemplate(brief: RoleBrief) {
+	if (brief.role === 'lead') return;
+	const base = { attemptId: brief.attemptId, verdict: '', summary: '', openQuestions: [] };
+	if (brief.role === 'coding') return base;
+	const acceptance = brief.acceptanceTrace?.map(({ id }) => ({ id, status: '', evidence: [] }));
+	if (brief.role === 'verify') return { ...base, acceptance, missingCommands: [] };
+	return {
+		...base,
+		acceptance,
+		findings: [],
+		resolvedFindingIds: [],
+		...(brief.role === 'branch-review' && { checked: [], unreviewed: [] }),
+	};
+}
+
 export function renderPortableBrief(brief: RoleBrief): string {
 	const sourceInstructions =
 		'Read required sources once per content hash. Apply the shared contract and your assigned role card. Open optional sources only when relevant.';
@@ -226,5 +242,5 @@ export function renderPortableBrief(brief: RoleBrief): string {
 		brief.acceptanceTrace && brief.role === 'branch-review'
 			? ' Include the trigger, impact, and concrete evidence for must-fix findings. When passing, give checked evidence and list any unreviewed scope explicitly.'
 			: '';
-	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions}${attachmentInstructions}${acceptanceInstructions}${traceInstructions}${findingInstructions} Use this brief and its referenced materials. ${brief.lessons.length ? memoryNotice + ' ' : ''}Return open questions to lead. Return compact JSON with attemptId, verdict, summary, openQuestions and role evidence. The CLI generates the report.\n\n## Acceptance criteria\n${acceptance}\n\n${trace ? `${trace}\n\n` : ''}## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
+	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions}${attachmentInstructions}${acceptanceInstructions}${traceInstructions}${findingInstructions} Use this brief and its referenced materials. ${brief.lessons.length ? memoryNotice + ' ' : ''}Return open questions to lead. Return compact JSON only. Fill resultTemplate with a pass, fail or blocked verdict and a Chinese summary. Supply actual evidence for positive outcomes and a reason for each other outcome. Never write report.md or edit attempt files. The CLI generates the report.\n\n## Acceptance criteria\n${acceptance}\n\n${trace ? `${trace}\n\n` : ''}## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
 }
