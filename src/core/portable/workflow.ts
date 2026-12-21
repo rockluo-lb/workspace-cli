@@ -310,7 +310,8 @@ export class PortableWorkflow {
 		return { id, step, dir, files, questions: record.result?.openQuestions as string[] | undefined };
 	}
 	async buildBrief(key: string, options: BriefOptions) {
-		const { progress, plan, current } = await this.context(key);
+		const context = await this.context(key);
+		const { progress, plan, current } = context;
 		await this.ensureIdle(key);
 		if (options.takeover !== undefined) {
 			const prior = current.clean ? undefined : await this.takeover(key, { progress, plan, current });
@@ -361,6 +362,11 @@ export class PortableWorkflow {
 			options.role === 'plan-review' || options.role === 'branch-review'
 				? await this.latestReview(key, progress, options.role)
 				: undefined;
+		const contextVersion = await this.contextVersion(key, plan);
+		const reviewBaseSha =
+			options.role === 'branch-review'
+				? await this.reviewBase(key, context, previous, reviewerSessionId, contextVersion)
+				: undefined;
 		const planCheck = path.join(history, 'plan-checks', current.planHash, 'latest.json');
 		const brief = await assembleBrief({
 			root: this.deps.rootDir,
@@ -375,7 +381,7 @@ export class PortableWorkflow {
 			commands: options.role === 'verify' ? await this.commands(key) : [],
 			reviewContext: {
 				history,
-				contextVersion: await this.contextVersion(key, plan),
+				contextVersion,
 				issueVersion: await this.issueVersion(key),
 				reviewerSessionId,
 				previousReviewAttemptId: previous?.result.attemptId,
@@ -390,7 +396,7 @@ export class PortableWorkflow {
 				options.role === 'plan-review' && (await fs.pathExists(planCheck))
 					? ((await fs.readJson(planCheck)) as { file: string }).file
 					: undefined,
-			reviewBaseSha: options.role === 'branch-review' ? await this.reviewBase(key, progress, current) : undefined,
+			reviewBaseSha,
 		});
 		await writeOnce(path.join(dir, 'brief.json'), brief);
 		await writeOnce(path.join(dir, 'focus.json'), focusedBrief(brief, path.join(dir, 'brief.json')));
@@ -945,30 +951,53 @@ export class PortableWorkflow {
 		}
 		return receipts.sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt));
 	}
-	/** Review only what changed since the last passing review, as long as that head is still in the branch history. */
-	private async reviewBase(key: string, progress: ProgressState, current: Snapshot) {
-		const lastPass = (await this.receipts(key)).find(
-			(receipt) =>
-				receipt.result.runId === progress.portable!.runId &&
-				receipt.result.role === 'branch-review' &&
-				receipt.result.verdict === 'pass'
-		);
+	// A complete failed review can narrow the diff, never authorize delivery.
+	private async reviewBase(
+		key: string,
+		{ plan, current, progress }: Awaited<ReturnType<PortableWorkflow['context']>>,
+		previous: Receipt | undefined,
+		reviewer: string | undefined,
+		contextVersion: string
+	) {
+		const base = progress.portable!.baseSha;
 		if (
-			!lastPass ||
-			lastPass.result.role !== 'branch-review' ||
-			lastPass.snapshot.contextHash !== current.contextHash
+			!previous ||
+			previous.result.role !== 'branch-review' ||
+			previous.snapshot.contextHash !== current.contextHash
 		)
-			return progress.portable!.baseSha;
-		const { plan } = await this.context(key);
-		const contextVersion = await this.contextVersion(key, plan);
-		if ((await this.envelope(key, lastPass.result.attemptId)).brief.reviewContext.contextVersion !== contextVersion)
-			return progress.portable!.baseSha;
-		const reviewedHead = lastPass.result.headSha;
+			return base;
+		const result = previous.result;
+		if (
+			result.sessionId !== reviewer ||
+			result.headSha === current.headSha ||
+			result.unreviewed?.length !== 0 ||
+			!result.checked?.length
+		)
+			return base;
+		const { brief } = await this.envelope(key, result.attemptId);
+		if (brief.role !== 'branch-review' || brief.reviewContext.contextVersion !== contextVersion) return base;
+		if (!coveredRepairs(plan, brief.steps.length, previous.snapshot.planHash, this.deps.config.verify.stepCommands))
+			return base;
+		if (result.verdict !== 'pass') {
+			const linked = new Set(
+				plan.steps
+					.slice(brief.steps.length)
+					.flatMap((s) => (s.reviewSource?.attemptId === result.attemptId ? s.reviewSource.findingIds : []))
+			);
+			if (
+				result.verdict !== 'fail' ||
+				!result.findings.length ||
+				result.findings.some((f) => !f.id || !linked.has(f.id)) ||
+				!result.acceptance?.length ||
+				result.acceptance.some((a) => a.status === 'blocked' || a.status === 'not-covered')
+			)
+				return base;
+		}
 		try {
-			await simpleGit(this.deps.rootDir).raw(['merge-base', '--is-ancestor', reviewedHead, 'HEAD']);
-			return reviewedHead;
+			await simpleGit(this.deps.rootDir).raw(['merge-base', '--is-ancestor', result.headSha, 'HEAD']);
+			return result.headSha;
 		} catch {
-			return progress.portable!.baseSha;
+			return base;
 		}
 	}
 	async cancel(key: string, stopped: boolean, reason?: string) {

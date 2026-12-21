@@ -10,3 +10,5 @@ Review the committed diff endpoints in the brief against the plan, acceptance cr
 Write actionable must-fix findings with the affected file, owning step, observed problem and suggested correction. During re-review, use the previous receipt when available. Retest prior findings against the new diff and explicitly resolve their IDs or carry them forward. Check other behavior affected by the repairs.
 
 Return the review to lead. Coding workers implement any repair. Run the final browser or visual acceptance in verification.
+
+Use the assigned diffRange. For an incremental repair review inspect the previous receipt, verify every open finding against the current files and check affected callers and regressions. Report checked evidence and unreviewed scope even on failure. A linked repair is not proof of resolution. If context is incomplete, widen inspection to the full branch before passing.
