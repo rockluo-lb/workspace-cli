@@ -151,7 +151,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		await directory(canonical);
 		return canonical;
 	}
-	async function snapshot(key: string) {
+	async function readTask(key: string) {
 		keySchema.parse(key);
 		const dir = path.join(await canonicalTasks(), key);
 		const { files, revision: inventoryRevision } = await inventory(dir);
@@ -171,18 +171,13 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		const runId = p.portable?.runId ?? p.runId ?? null;
 		if ((p.portable || runId !== null) && (typeof runId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(runId)))
 			throw Error('Invalid run');
-		const timeline = taskTimeline(p);
-		const { attempts, role, deviations } = await attemptsFor(dir, files, key, p.portable?.runId ?? null, timeline);
-		const pending = pendingDecision(p, plan);
-		const steps = plan?.steps ?? [];
-		const committed = steps.filter((s) => s.status === 'committed').length;
-		const warnings: string[] = [];
-		if (!runId) warnings.push('历史任务没有运行 ID，仅显示已记录的信息。');
+
+		return { dir, files, inventoryRevision, p, plan, issue, revision, runId };
+	}
+	async function currentReceipts(key: string, eligible: boolean, attempts: Task['attempts'], warnings: string[]) {
 		// Open steps invalidate delivery receipts even before a worker changes Git.
 		const outcomes =
-			p.portable &&
-			committed === steps.length &&
-			attempts.some((a) => a.acceptedAt && (a.role === 'branch-review' || a.role === 'verify'))
+			eligible && attempts.some((a) => a.acceptedAt && (a.role === 'branch-review' || a.role === 'verify'))
 				? await portable.currentOutcomes(key).catch(() => undefined)
 				: undefined;
 		const current = (kind: 'verify' | 'branch-review') => {
@@ -201,8 +196,68 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		};
 		const review = current('branch-review');
 		const verification = current('verify');
-		const trace = !!(p.portable || plan?.spec?.verificationMethods);
-		const dispatched = !!role || files.has('active-dispatch.json');
+
+		return { review, verification };
+	}
+	function acceptanceDetails(task: Activity) {
+		const {
+			trace,
+			plan,
+			steps,
+			receipts: { review, verification },
+			feedback,
+		} = task;
+		if (!trace || !plan) return { matrix: [], acceptance: null };
+		const eligible = feedbackAllowed(task);
+		const matrix = (acceptanceMapping(plan) ?? []).map((c) => {
+			const branch = review?.acceptance?.find((a) => a.id === c.id);
+			const final = review?.verdict === 'pass' ? verification?.acceptance?.find((a) => a.id === c.id) : undefined;
+			const attemptId = final ? verification?.attemptId : branch ? review?.attemptId : undefined;
+			const canFeedback = eligible && !!attemptId;
+			const scope = canFeedback ? repairFiles(plan, c.id) : [];
+			return {
+				...c,
+				review: branch,
+				verification: final,
+				attemptId,
+				canFeedback,
+				repairFiles: scope,
+				feedback: feedback
+					.filter((f) => f.acceptanceId === c.id)
+					.map((f) => {
+						return {
+							id: f.request.requestId,
+							reason: f.reason,
+							author: f.author,
+							at: f.at,
+							attemptId: f.attemptId,
+							stepId: f.fix?.stepId,
+							canFix: canFeedback && !f.fix && scope.length > 0,
+							state: feedbackState(
+								f,
+								steps,
+								c.id,
+								branch?.status === 'covered' && review?.verdict === 'pass',
+								final?.status === 'passed'
+							),
+						};
+					}),
+			};
+		});
+		const count = (status: string) => matrix.filter((c) => c.verification?.status === status).length;
+		const acceptance = matrix.length
+			? {
+					total: matrix.length,
+					passed: count('passed'),
+					failed: count('failed'),
+					blocked: count('blocked'),
+					notCovered: count('not-covered'),
+				}
+			: null;
+
+		return { matrix, acceptance };
+	}
+	function taskFeedback(p: ProgressState, runId: string | null, timeline: Task['timeline']) {
 		const feedback = (p.acceptanceFeedback ?? []).filter((f) => f.runId === runId);
 		for (const item of feedback) {
 			timeline.push({ at: item.at, label: '验收反馈 · ' + item.acceptanceId });
@@ -212,82 +267,86 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 					label: '追加 Fix · ' + item.acceptanceId + ' · Step ' + item.fix.stepId,
 				});
 		}
-		const matrix =
-			trace && plan
-				? (acceptanceMapping(plan) ?? []).map((c) => {
-						const branch = review?.acceptance?.find((a) => a.id === c.id);
-						const final =
-							review?.verdict === 'pass'
-								? verification?.acceptance?.find((a) => a.id === c.id)
-								: undefined;
-						const attemptId = final ? verification?.attemptId : branch ? review?.attemptId : undefined;
-						const canFeedback = !!(
-							feedbackEnabled &&
-							attemptId &&
-							p.portable &&
-							!pending &&
-							!dispatched &&
-							steps.length &&
-							committed === steps.length &&
-							['coding', 'failed', 'pr_ready', 'verifying', 'plan_approved'].includes(p.status)
-						);
-						const scope = canFeedback ? repairFiles(plan, c.id) : [];
-						return {
-							...c,
-							review: branch,
-							verification: final,
-							attemptId,
-							canFeedback,
-							repairFiles: scope,
-							feedback: feedback
-								.filter((f) => f.acceptanceId === c.id)
-								.map((f) => {
-									return {
-										id: f.request.requestId,
-										reason: f.reason,
-										author: f.author,
-										at: f.at,
-										attemptId: f.attemptId,
-										stepId: f.fix?.stepId,
-										canFix: canFeedback && !f.fix && scope.length > 0,
-										state: feedbackState(
-											f,
-											steps,
-											c.id,
-											branch?.status === 'covered' && review?.verdict === 'pass',
-											final?.status === 'passed'
-										),
-									};
-								}),
-						};
-					})
-				: [];
-		const count = (status: string) => matrix.filter((c) => c.verification?.status === status).length;
-		const acceptance =
-			trace && matrix.length
-				? {
-						total: matrix.length,
-						passed: count('passed'),
-						failed: count('failed'),
-						blocked: count('blocked'),
-						notCovered: count('not-covered'),
-					}
-				: null;
+
+		return feedback;
+	}
+	function latestFailure(attempts: Task['attempts'], p: ProgressState) {
+		const last = attempts[0];
+		return last &&
+			last.current !== false &&
+			['blocked', 'fail'].includes(last.verdict ?? '') &&
+			last.acceptedAt &&
+			last.acceptedAt >= (p.statusHistory?.at(-1)?.at ?? '')
+			? last
+			: undefined;
+	}
+	async function readActivity(key: string) {
+		const taskData = await readTask(key);
+		const { dir, files, p, plan, runId } = taskData;
+		const timeline = taskTimeline(p);
+		const activity = await attemptsFor(dir, files, key, p.portable?.runId ?? null, timeline);
+		const pending = pendingDecision(p, plan);
+		const steps = plan?.steps ?? [];
+		const committed = steps.filter((s) => s.status === 'committed').length;
+		const warnings: string[] = [];
+		if (!runId) warnings.push('历史任务没有运行 ID，仅显示已记录的信息。');
+
+		const { attempts, role } = activity;
+		const complete = committed === steps.length;
+		const receipts = await currentReceipts(key, !!p.portable && complete, attempts, warnings);
+
+		const trace = !!(p.portable || plan?.spec?.verificationMethods);
+		const dispatched = !!role || files.has('active-dispatch.json');
+		const feedback = taskFeedback(p, runId, timeline);
+
+		return {
+			...taskData,
+			...activity,
+			key,
+			timeline,
+			pending,
+			steps,
+			committed,
+			complete,
+			warnings,
+			receipts,
+			trace,
+			dispatched,
+			feedback,
+		};
+	}
+	type Activity = Awaited<ReturnType<typeof readActivity>>;
+	function feedbackAllowed({ p, pending, dispatched, steps, complete }: Activity) {
+		return !!(
+			feedbackEnabled &&
+			p.portable &&
+			!pending &&
+			!dispatched &&
+			steps.length &&
+			complete &&
+			['coding', 'failed', 'pr_ready', 'verifying', 'plan_approved'].includes(p.status)
+		);
+	}
+	async function deliveryReady(
+		{ key, p, plan, complete, receipts, trace }: Activity,
+		acceptance: Task['acceptance']
+	) {
+		const idle = await portable.ensureIdle(key).then(
+			() => true,
+			() => false
+		);
+		if (!plan || !complete || !idle) return false;
+		if (p.portable && (receipts.review?.verdict !== 'pass' || receipts.verification?.verdict !== 'pass'))
+			return false;
+		return !trace || (!!acceptance && acceptance.total === acceptance.passed);
+	}
+	async function taskStatus(task: Activity, acceptance: Task['acceptance']) {
+		const { p, pending, role, attempts } = task;
 		let displayStatus = phases[p.status];
 		let blocker = p.status === 'failed' ? p.lastError || '执行失败，请检查任务日志。' : undefined;
 		if (pending) displayStatus = 'Awaiting Decision';
 		else if (p.status === 'pr_ready') {
-			const idle = await portable.ensureIdle(key).then(
-				() => true,
-				() => false
-			);
-			if (
-				!plan ||
-				committed !== steps.length ||
-				!idle ||
-				(p.portable && (review?.verdict !== 'pass' || verification?.verdict !== 'pass')) ||
-				(trace && (!acceptance || acceptance.total !== acceptance.passed))
-			) {
+			if (!(await deliveryReady(task, acceptance))) {
 				displayStatus = 'Blocked';
 				blocker = '交付条件尚未满足，请检查未完成步骤、活跃派发和当前快照的评审及验证回执。';
 			}
@@ -295,19 +354,25 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			if (role?.endsWith('review')) displayStatus = 'Reviewing';
 			else if (role === 'verify') displayStatus = 'Verifying';
 			else if (!role) {
-				const last = attempts[0];
-				if (
-					last &&
-					last.current !== false &&
-					['blocked', 'fail'].includes(last.verdict ?? '') &&
-					last.acceptedAt &&
-					last.acceptedAt >= (p.statusHistory?.at(-1)?.at ?? '')
-				) {
+				const last = latestFailure(attempts, p);
+				if (last) {
 					displayStatus = 'Blocked';
 					blocker = last.notes[0] ?? (last.verdict === 'blocked' ? '当前阶段受阻' : '当前阶段未通过');
 				}
 			}
 		}
+
+		return { displayStatus, blocker };
+	}
+	function developmentPhase({ p, role, complete }: Activity, action?: string): Summary['displayStatus'] {
+		if (p.portable && !role && complete) {
+			if (action === 'branch-review') return 'Reviewing';
+			if (action === 'verify') return 'Verifying';
+		}
+		return 'Developing';
+	}
+	async function taskGuidance(task: Activity, displayStatus: Summary['displayStatus']) {
+		const { key, p, role, pending } = task;
 		const guidance =
 			displayStatus === 'Ready'
 				? { actionKind: 'pr', nextAction: 'vibe pr ' + key }
@@ -316,18 +381,19 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		if (!nextAction || (p.status === 'failed' && !p.portable)) nextAction = 'vibe resume ' + key;
 		if (role && p.status !== 'aborted' && !pending)
 			nextAction = '等待当前角色提交回执，使用 vibe resume ' + key + ' 查看派发详情。';
-		if (displayStatus === 'Developing' && p.portable && !role && committed === steps.length) {
-			if (guidance?.actionKind === 'branch-review') displayStatus = 'Reviewing';
-			else if (guidance?.actionKind === 'verify') displayStatus = 'Verifying';
-		}
+		if (displayStatus === 'Developing') displayStatus = developmentPhase(task, guidance?.actionKind);
 		if (displayStatus === 'Blocked' && guidance?.actionKind === 'pr') nextAction = 'vibe resume ' + key;
-		const { artifacts, available } = taskArtifacts(key, runId, files, attempts, displayStatus);
-		timeline.sort((a, b) => b.at.localeCompare(a.at));
+
+		return { displayStatus, nextAction };
+	}
+	function taskScores(p: ProgressState) {
 		const scores = [];
 		if (p.lastUncertaintyScore !== undefined) scores.push('计划评审 · 不确定性评分 ' + p.lastUncertaintyScore);
 		if (p.lastRiskScore !== undefined) scores.push('代码评审 · 风险评分 ' + p.lastRiskScore);
 
-		const decision = decisionDetails(p, pending, approvalsEnabled, dispatched, committed);
+		return scores;
+	}
+	async function localRecords({ dir, runId, files, plan, deviations, warnings }: Activity) {
 		const usage =
 			runId && files.has('host-usage.json')
 				? await readUsage(dir, runId).catch(() => {
@@ -339,19 +405,34 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			warnings.push('待办记录暂不可读，已暂停清单操作，请检查本机归档文件。');
 			return [];
 		});
+
+		return { usage, todos };
+	}
+	async function snapshot(key: string) {
+		const taskData = await readActivity(key);
+		const { dir, files, p, plan, issue, runId } = taskData;
+		const { attempts, role, timeline, committed, dispatched } = taskData;
+		const { matrix, acceptance } = acceptanceDetails(taskData);
+		const { displayStatus: phase, blocker } = await taskStatus(taskData, acceptance);
+		const { displayStatus, nextAction } = await taskGuidance(taskData, phase);
+		const { artifacts, available } = taskArtifacts(key, runId, files, attempts, displayStatus);
+		timeline.sort((a, b) => b.at.localeCompare(a.at));
+		const decision = decisionDetails(p, taskData.pending, approvalsEnabled, dispatched, committed);
+
+		const { usage, todos } = await localRecords(taskData);
 		const parsed = detailSchema.parse({
 			todos,
 			pendingTodos: todos.filter((item) => !item.completion).length,
 			hostUsage: usage?.items,
-			scores,
+			scores: taskScores(p),
 			jiraKey: key,
 			title: issue.summary,
 			runId,
 			status: p.status,
 			profile: p.classification?.profile,
 			displayStatus,
-			revision,
-			steps: { total: steps.length, committed },
+			revision: taskData.revision,
+			steps: { total: taskData.steps.length, committed },
 			acceptance,
 			role,
 			canDelete: !dispatched,
@@ -369,13 +450,16 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			reviews: attempts.filter((a) => a.role.endsWith('review')),
 			matrix,
 			artifacts,
-			warnings,
+			warnings: taskData.warnings,
 			guidance:
 				displayStatus === 'Ready' && plan
-					? humanReviewItems({ plan, progress: p, acceptance: verification?.acceptance }, 'zh-CN')
+					? humanReviewItems(
+							{ plan, progress: p, acceptance: taskData.receipts.verification?.acceptance },
+							'zh-CN'
+						)
 					: [],
 		});
-		if ((await inventory(dir)).revision !== inventoryRevision) throw new SnapshotChanged();
+		if ((await inventory(dir)).revision !== taskData.inventoryRevision) throw new SnapshotChanged();
 		const task: Task = JSON.parse(JSON.stringify(parsed, (_k, v) => (typeof v === 'string' ? redact(v) : v)));
 		return {
 			task,
