@@ -43,7 +43,7 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 			[] as string[]
 		)
 		.option('--todo <token>', 'Route an open TODO to its responsible developer')
-		.description('Append a follow-up step (fix, refactor or style) after all plan steps are committed')
+		.description('Append a follow-up step or queue another bounded fix before coding starts')
 		.action(async (jiraKey: string, options: StepOptions) => {
 			const app = await getApp();
 			const files = [...options.file, ...(await readFileList(options.filesFrom))];

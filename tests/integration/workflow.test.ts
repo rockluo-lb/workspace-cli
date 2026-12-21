@@ -450,37 +450,51 @@ describe('workflow integration', () => {
 		await expect(
 			app.orchestrator.portable.accept('PJ-1', { ...secondResult, acceptance: [{ id, status: 'covered' }] })
 		).rejects.toThrow(/requires acceptance evidence/);
+		const finding = {
+			step: 2,
+			file: 'README.md',
+			trigger: 'Reading instructions',
+			impact: 'Missing context',
+			evidence: checkedFiles,
+		};
 		await app.orchestrator.portable.accept('PJ-1', {
 			...secondResult,
 			verdict: 'fail',
 			findings: [
-				{
-					id: 'BR-1',
-					step: 2,
-					file: 'README.md',
-					problem: 'Incomplete wording',
-					suggestedChange: 'Add example',
-					trigger: 'Reading instructions',
-					impact: 'Missing context',
-					evidence: checkedFiles,
-				},
+				{ ...finding, id: 'BR-1', problem: 'Incomplete wording', suggestedChange: 'Add example' },
+				{ ...finding, id: 'BR-2', problem: 'No reference', suggestedChange: 'Add link' },
 			],
 		});
-		const followup = await app.orchestrator.addFixStep('PJ-1', 'Add example', [], { findingIds: ['BR-1'] });
-		expect(followup.expectedFiles).toEqual(['README.md']);
-		const correction = await makeBrief('coding', 'coding-1', followup.stepId);
-		expect(correction.brief.step.reviewSource.attemptId).toBe(second.base.attemptId);
-		await fs.appendFile(path.join(root, 'README.md'), 'Example\n');
-		const checksAfterFix = await app.orchestrator.executeStep('PJ-1', followup.stepId);
-		const handoffAfterFix = await app.orchestrator.recordHandoff('PJ-1', followup.stepId, 'Added example');
-		await app.orchestrator.portable.accept('PJ-1', {
-			...correction.base,
-			step: followup.stepId,
-			changedFiles: ['README.md'],
-			checks: checksAfterFix.verifyResults,
-			handoffPath: handoffAfterFix.logPath,
-		});
-		await app.orchestrator.commitStep('PJ-1', followup.stepId);
+		const first = await app.orchestrator.addFixStep('PJ-1', 'Add example', [], { findingIds: ['BR-1'] });
+		expect(first.expectedFiles).toEqual(['README.md']);
+		await expect(app.orchestrator.addFixStep('PJ-1', 'Duplicate', [], { findingIds: ['BR-1'] })).rejects.toThrow(
+			/already references/
+		);
+		await expect(
+			app.orchestrator.addFixStep('PJ-1', 'Expand', ['outside.ts'], { acceptanceIds: [id] })
+		).rejects.toThrow(/only repairs/);
+		const queued = await app.orchestrator.addFixStep('PJ-1', 'Add link', [], { findingIds: ['BR-2'] });
+		expect(queued.nextAction).toContain('--step ' + first.stepId);
+		for (const [stepId, description] of [
+			[first.stepId, 'Example'],
+			[queued.stepId, 'Link'],
+		] as const) {
+			expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toContain('--role coding --step ' + stepId);
+			const correction = await makeBrief('coding', 'coding-1', stepId);
+			expect(correction.brief.step.reviewSource.attemptId).toBe(second.base.attemptId);
+			await fs.appendFile(path.join(root, 'README.md'), description + '\n');
+			const checksAfterFix = await app.orchestrator.executeStep('PJ-1', stepId);
+			const handoffAfterFix = await app.orchestrator.recordHandoff('PJ-1', stepId, description);
+			await app.orchestrator.portable.accept('PJ-1', {
+				...correction.base,
+				step: stepId,
+				changedFiles: ['README.md'],
+				checks: checksAfterFix.verifyResults,
+				handoffPath: handoffAfterFix.logPath,
+			});
+			await app.orchestrator.commitStep('PJ-1', stepId);
+		}
+		expect((await app.orchestrator.resumeTask('PJ-1')).actionKind).toBe('branch-review');
 		const followupReview = await makeBrief('branch-review', 'review-1');
 		expect(followupReview.brief.reviewBaseSha).toBe(second.brief.repository.headSha);
 		await app.orchestrator.portable.accept('PJ-1', {
@@ -488,7 +502,7 @@ describe('workflow integration', () => {
 			...followupReview.base,
 			baseSha: followupReview.brief.reviewBaseSha,
 			headSha: followupReview.brief.repository.headSha,
-			resolvedFindingIds: ['BR-1'],
+			resolvedFindingIds: ['BR-1', 'BR-2'],
 		});
 		await app.orchestrator.portable.requirePass('PJ-1', 'branch-review');
 
@@ -565,9 +579,9 @@ describe('workflow integration', () => {
 		// Worker time is taken from dispatch to acceptance or cancellation, not from human hours.
 		const record = await app.orchestrator.productivity.build('PJ-1');
 		const retro = await app.orchestrator.retroTask('PJ-1');
-		expect(retro.counts).toMatchObject({ repairSteps: 2, branchReviews: 3, blockedAttempts: 1 });
+		expect(retro.counts).toMatchObject({ repairSteps: 3, branchReviews: 3, blockedAttempts: 1 });
 		expect(record.agentExecution.source).toBe('recorded');
-		expect(record.rework).toMatchObject({ followUpSteps: 2, branchReviewRounds: 3, failedBranchReviews: 1 });
+		expect(record.rework).toMatchObject({ followUpSteps: 3, branchReviewRounds: 3, failedBranchReviews: 1 });
 	}, 60_000);
 
 	it('extends the plan, commits lead tweaks and records commits made outside vibe', async () => {

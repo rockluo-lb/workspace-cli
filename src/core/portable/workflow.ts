@@ -29,6 +29,7 @@ import {
 } from './acceptance.js';
 import {
 	hash,
+	planVersion,
 	retainBytes,
 	retainFile,
 	sameInputs,
@@ -482,6 +483,12 @@ export class PortableWorkflow {
 						: 'Reviewer cannot serve as another worker role'
 				);
 
+			if (
+				envelope.brief.role === 'branch-review' &&
+				envelope.brief.reviewBaseSha !== progress.portable!.baseSha &&
+				envelope.brief.reviewContext.reviewerSessionId !== sessionId
+			)
+				throw new Error('Reviewer changed. Build a full branch review brief for the replacement.');
 			if (role !== 'coding') await this.ensureSessionAvailable(key, progress, sessionId, envelope.brief);
 			if (isReview(role) && !reviewer) {
 				await writeOnce(path.join(this.history(key, progress), 'reviewer.json'), {
@@ -887,6 +894,17 @@ export class PortableWorkflow {
 		return this.checkedReceipt(key, role, step, true);
 	}
 
+	// Pending repair steps do not change the already reviewed tree. Check the
+	// receipt against the committed prefix, never against a different HEAD.
+	async repairReview(key: string) {
+		const { progress, plan, current } = await this.context(key);
+		const committed = { ...plan, steps: plan.steps.filter((step) => step.status === 'committed') };
+		return this.checkedReceipt(key, 'branch-review', undefined, false, {
+			progress,
+			plan: committed,
+			current: { ...current, planHash: planVersion(committed) },
+		});
+	}
 	/** Share a single read snapshot, while allowing either role to have stale evidence. */
 	async currentOutcomes(key: string) {
 		const context = await this.context(key);

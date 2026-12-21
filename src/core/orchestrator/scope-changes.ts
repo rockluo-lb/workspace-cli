@@ -80,9 +80,17 @@ export async function addStepScope(
 }
 
 async function reviewRepair(services: WorkflowServices, key: string, plan: ExecutionPlan, ids: string[]) {
-	const review = (await services.portable.currentOutcomes(key))['branch-review'];
+	const review = await services.portable.repairReview(key);
 	if (review?.role !== 'branch-review' || review.verdict !== 'fail' || new Set(ids).size !== ids.length)
 		throw new AppError('PLAN_INVALID', 'Use distinct finding IDs from the current failed branch review.');
+	if (
+		plan.steps.some(
+			(s) =>
+				s.reviewSource?.attemptId === review.attemptId &&
+				s.reviewSource.findingIds.some((id) => ids.includes(id))
+		)
+	)
+		throw new AppError('PLAN_INVALID', 'A repair already references that finding.');
 	const items = ids.map((id) => {
 		const item = review.findings.find((f) => f.id === id);
 		const step = plan.steps.find((s) => s.id === item?.step);
@@ -120,8 +128,16 @@ export async function addFixStep(
 	if (progress.status === 'aborted') {
 		throw new AppError('STATE_CORRUPTED', `Task ${jiraKey} is aborted.`);
 	}
-	const open = plan.steps.find((item) => item.status !== 'committed');
-	if (open) {
+	const pending = plan.steps.filter((item) => item.status !== 'committed');
+	const open = pending[0];
+	const queuing =
+		progress.portable &&
+		!options.replan &&
+		progress.status === 'plan_approved' &&
+		pending.every((item) => item.origin === 'fix' && item.status === 'pending');
+	if (open && options.todoToken && pending.some((item) => item.todoToken === options.todoToken))
+		throw new AppError('PLAN_INVALID', 'TODO already queued for repair.');
+	if (open && !queuing) {
 		throw new AppError(
 			'STATE_CORRUPTED',
 			`Step ${open.id} is not committed yet. Fix it inside step ${open.id} instead of adding a fix step.`
@@ -147,7 +163,9 @@ export async function addFixStep(
 		throw new AppError('PLAN_INVALID', 'Pass at least one --file or --files-from.');
 	}
 	const stepId = Math.max(0, ...plan.steps.map((item) => item.id)) + 1;
-	const sources = plan.steps.filter((s) => expectedFiles.some((file) => coversFile(s, file)));
+	const sources = plan.steps.filter(
+		(s) => s.status === 'committed' && expectedFiles.some((file) => coversFile(s, file))
+	);
 	const inferred = new Set(sources.flatMap((s) => s.acceptanceIds ?? []));
 	const acceptanceIds = linked
 		? [...new Set([...linked.acceptanceIds, ...(options.acceptanceIds ?? [])])]
@@ -203,11 +221,16 @@ export async function addFixStep(
 	plan.steps = [...plan.steps, step];
 	const replan =
 		options.replan || (progress.portable && !(await services.portable.canReusePlan(jiraKey, progress, plan)));
+	if (open && replan)
+		throw new AppError(
+			'PLAN_NOT_APPROVED',
+			'Queue only repairs covered by the reviewed plan. Finish pending repairs before changing scope.'
+		);
 	const reopened =
 		progress.status === 'planned' && replan
 			? { ...progress }
 			: updateTaskStatus(progress, replan ? 'planned' : 'plan_approved');
-	reopened.currentStep = stepId;
+	reopened.currentStep = open?.id ?? stepId;
 	reopened.codeReviewIteration = 0;
 	reopened.lastError = undefined;
 	if (options.replan) reopened.reviewIteration = 0;
@@ -226,7 +249,10 @@ export async function addFixStep(
 		commitMessage,
 		expectedFiles: step.expectedFiles,
 		nextAction: progress.portable
-			? (replan ? dispatchAction(jiraKey, 'plan-review') : dispatchAction(jiraKey, 'coding', stepId)).nextAction
+			? (replan
+					? dispatchAction(jiraKey, 'plan-review')
+					: dispatchAction(jiraKey, 'coding', reopened.currentStep)
+				).nextAction
 			: options.replan
 				? `vibe review ${jiraKey}`
 				: `vibe code ${jiraKey} --step ${stepId}`,
