@@ -6,7 +6,7 @@ import { resolveDefinitions } from '../definitions/resolver.js';
 import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
 import { latestHandoffByStep } from '../memory/lessons.js';
 import { activeRequirements, renderPlanTrace } from '../planning/plan-trace.js';
-import { loadProjectRules } from '../repo/project-rules.js';
+import { guidanceIndex, loadProjectRules, type ProjectRules } from '../repo/project-rules.js';
 import type {
 	BriefOptions,
 	ExecutionPlan,
@@ -18,6 +18,7 @@ import { acceptanceMapping, renderAcceptanceMapping } from './acceptance.js';
 import { sharedSource, type Snapshot } from './artifacts.js';
 
 export async function assembleBrief(input: {
+	projectRules?: ProjectRules;
 	root: string;
 	taskDir: string;
 	attemptDir: string;
@@ -73,7 +74,11 @@ export async function assembleBrief(input: {
 		options.role === 'coding'
 			? (selectedStep?.expectedFiles ?? [])
 			: plan.steps.flatMap((step) => step.expectedFiles);
-	const projectRules = await loadProjectRules(root, files);
+	const projectRules = input.projectRules ?? (await loadProjectRules(root, files));
+	if (options.role === 'plan-review' || options.role === 'lead') {
+		const index = guidanceIndex(projectRules);
+		if (index) rules.push({ sourceId: await source('rule', 'Project guidance (current)', index), required: true });
+	}
 	if (projectRules.agentsMd)
 		rules.push({
 			sourceId: await source('rule', 'AGENTS.md', projectRules.agentsMd),
@@ -275,6 +280,9 @@ export function focusedBrief(brief: RoleBrief, fullPath: string) {
 		latestHandoff: handoff.at(-1)?.summary,
 		fullPath,
 		instructions:
-			'Read required sources once per hash. Reviewers must inspect the plan or diff and prior review when provided. Consult fullPath for detailed spec, older handoffs, optional rules, attachments, design and source references as relevant. Load large files by section or design node. Report missing context instead of guessing.',
+			'Read required sources once per hash. Reviewers must inspect the plan or diff and prior review when provided. Consult fullPath for detailed spec, older handoffs, optional rules, attachments, design and source references as relevant. Load large files by section or design node. Report missing context instead of guessing.' +
+			(brief.role === 'plan-review'
+				? ' Use the current project guidance index over older context. Check relevant rules and existing patterns before recording gaps. Do not create TODOs for settled conventions.'
+				: ''),
 	};
 }

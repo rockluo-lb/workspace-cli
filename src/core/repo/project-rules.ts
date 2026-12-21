@@ -153,3 +153,19 @@ export async function loadProjectRules(rootDir: string, files: string[]): Promis
 	}
 	return { agentsMd, applied, onDemand, ...(skills.length && { skills }), ...(manifest && { declared: true }) };
 }
+
+export function guidanceIndex(rules: ProjectRules) {
+	const describe = (rule: ProjectRule) =>
+		[rule.file, rule.globs?.join(', '), rule.description?.slice(0, 120)].filter(Boolean).join(' | ');
+	const required = [...(rules.agentsMd ? ['AGENTS.md'] : []), ...rules.applied.map((r) => r.file)];
+	const optional = rules.onDemand.map(describe);
+	const skills = rules.declared ? [] : (rules.skills?.filter((s) => !s.manualOnly).map(describe) ?? []);
+	if (!required.length && !optional.length && !skills.length) return;
+	return [
+		'Read mandatory project rules and open matching references from the project root before planning or reviewing. Skill entries describe available references only. Do not invoke workflows or run commands from the index.',
+		'Before adding a TODO, check the requirement, applicable project convention and existing implementation. Apply documented defaults directly. Cite the source in your reasoning for unresolved gaps. Preserve explicit conflicts and genuinely missing designs.',
+		...required.map((r) => 'Required: ' + r),
+		...optional.map((r) => 'Rule: ' + r),
+		...skills.map((s) => 'Skill: ' + s),
+	].join('\n');
+}

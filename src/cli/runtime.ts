@@ -56,7 +56,7 @@ const guidance = {
 	base: ['ASK_USER', 'Ask the user for the base branch. Never assume the current branch.'],
 	context: [
 		'CONTINUE',
-		'Check acceptance criteria and prepare a plan. If the user only requested initialization, report the result and stop.',
+		'Read applicable project guidance, check acceptance criteria and prepare a plan. If the user only requested initialization, report the result and stop.',
 	],
 	decision: [
 		'ASK_USER',

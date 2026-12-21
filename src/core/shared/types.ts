@@ -691,6 +691,7 @@ export interface AdoptTaskResult {
 }
 
 export interface ContextResult {
+	projectGuidance?: string;
 	leadMemory?: Recall & { notice: string };
 	acceptanceCriteria?: AcceptanceCriterion[];
 	jiraKey: string;

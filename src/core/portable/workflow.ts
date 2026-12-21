@@ -5,9 +5,10 @@ import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { briefSchema, type RoleBrief } from '../contracts/brief-schema.js';
 import { roleResultSchema, type RoleResult } from '../contracts/role-result-schema.js';
+import { syncProjectGuidance } from '../memory/project-guidance.js';
 import { otherStepFiles } from '../orchestrator/plan-state.js';
 import { renderPlanTrace, validatePlanTrace } from '../planning/plan-trace.js';
-import { loadProjectRules } from '../repo/project-rules.js';
+import { loadProjectRules, type ProjectRules } from '../repo/project-rules.js';
 import { AppError } from '../shared/errors.js';
 import { writeJsonAtomic } from '../shared/fs-utils.js';
 import type {
@@ -134,9 +135,9 @@ export class PortableWorkflow {
 		await retainBytes(Buffer.from(content), file);
 		await writeJsonAtomic(path.join(dir, 'latest.json'), { file });
 	}
-	private async contextVersion(key: string, plan: ExecutionPlan) {
+	private async contextVersion(key: string, plan: ExecutionPlan, loaded?: ProjectRules) {
 		const ruleFiles = plan.steps.flatMap((step) => step.expectedFiles);
-		const rules = await loadProjectRules(this.deps.rootDir, ruleFiles);
+		const rules = loaded ?? (await loadProjectRules(this.deps.rootDir, ruleFiles));
 		const inputs = [await this.issueVersion(key), rules];
 		if (plan.spec) inputs.push(JSON.stringify(plan.spec));
 		return hash(
@@ -369,13 +370,25 @@ export class PortableWorkflow {
 			options.role === 'plan-review' || options.role === 'branch-review'
 				? await this.latestReview(key, progress, options.role)
 				: undefined;
-		const contextVersion = await this.contextVersion(key, plan);
+		const projectRules =
+			options.role === 'plan-review'
+				? await loadProjectRules(
+						this.deps.rootDir,
+						plan.steps.flatMap((s) => s.expectedFiles)
+					)
+				: undefined;
+		if (projectRules) {
+			const warning = await syncProjectGuidance(this.deps.rootDir, projectRules);
+			if (warning) await this.deps.taskStore.appendLog(key, 'context.log', warning);
+		}
+		const contextVersion = await this.contextVersion(key, plan, projectRules);
 		const reviewBaseSha =
 			options.role === 'branch-review'
 				? await this.reviewBase(key, context, previous, reviewerSessionId, contextVersion)
 				: undefined;
 		const planCheck = path.join(history, 'plan-checks', current.planHash, 'latest.json');
 		const brief = await assembleBrief({
+			projectRules,
 			root: this.deps.rootDir,
 			taskDir: this.taskDir(key),
 			attemptDir: dir,
