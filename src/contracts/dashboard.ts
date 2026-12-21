@@ -126,6 +126,8 @@ export const detailSchema = summarySchema.extend({
 					description: str,
 					status: str,
 					origin: str.optional(),
+					todoToken: todoToken.optional(),
+					reviewSource: z.object({ attemptId: str, findingIds: list }).optional(),
 					expectedFiles: list,
 					dev: str.optional(),
 				})

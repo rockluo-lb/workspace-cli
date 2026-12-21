@@ -63,3 +63,46 @@ export function returnsFor(task: Task) {
 	}
 	return returns;
 }
+
+export type RepairStep = NonNullable<Task['plan']>['steps'][number];
+
+export function repairStatus(task: Task, step: RepairStep) {
+	if (task.status === 'aborted') return '已终止';
+
+	if (step.status !== 'committed') {
+		if (task.pendingDecision) return '待确认';
+		if (task.actionKind === 'plan-review' || task.role === 'plan-review') return '待计划评审';
+		if (
+			task.attempts.some(
+				(a) =>
+					a.active &&
+					a.dispatchedAt &&
+					a.role === 'coding' &&
+					a.step === step.id &&
+					!a.stoppedAt &&
+					!a.acceptedAt
+			)
+		)
+			return '修复中';
+		if (step.status === 'failed') return '修复失败';
+		if (task.currentStep === step.id && task.displayStatus === 'Blocked') return '修复受阻';
+		if (step.status !== 'pending') return '待提交';
+		return '待修复';
+	}
+	if (task.steps.committed !== task.steps.total) return '已提交';
+	if (task.role === 'branch-review') return '复审中';
+	const review = task.attempts.find((a) => a.role === 'branch-review' && a.current);
+	if (review?.verdict === 'fail') return '分支复审未通过';
+	if (review?.verdict === 'blocked') return '复审受阻';
+	if (task.role === 'verify') return '验证中';
+	const rows = task.matrix.filter((row) => row.stepIds.includes(step.id));
+	if (rows.some((r) => r.verification?.status === 'failed')) return '验收未通过';
+	if (rows.some((r) => r.verification?.status === 'blocked')) return '验收受阻';
+	if (rows.length && rows.every((r) => r.verification?.status === 'passed')) return '验收通过';
+	if (review?.verdict === 'pass') return task.displayStatus === 'Ready' ? '任务可交付' : '待验证';
+	return '待复审';
+}
+
+export function repairCriteria(task: Task, step: RepairStep) {
+	return task.matrix.flatMap((row, i) => (row.stepIds.includes(step.id) ? ['AC' + (i + 1)] : []));
+}

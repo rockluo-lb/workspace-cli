@@ -340,3 +340,44 @@
 		display: none;
 	}
 }
+
+.repairs {
+	border-top: 1px solid #e5eaf5;
+	color: #536381;
+	font-size: 13px;
+	padding: 0 20px;
+}
+.repairs summary {
+	cursor: pointer;
+	color: #6741a9;
+	font-weight: 600;
+	padding: 12px 0;
+}
+.repairs summary span {
+	display: inline-block;
+	margin-left: 12px;
+	background: #f2ecff;
+	padding: 1px 9px;
+	border-radius: 10px;
+}
+.repairs > div {
+	border-top: 1px solid #eef0f7;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+	align-items: center;
+	padding: 10px 0;
+	overflow-wrap: anywhere;
+}
+.repairs strong {
+	margin-left: auto;
+	color: #34466c;
+}
+.repairs button {
+	border: 0;
+	border-radius: 6px;
+	background: #edf1ff;
+	color: var(--blue);
+	cursor: pointer;
+	padding: 3px 8px;
+}

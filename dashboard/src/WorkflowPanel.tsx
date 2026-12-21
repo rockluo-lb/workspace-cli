@@ -3,7 +3,7 @@ import type { Task } from '../../src/contracts/dashboard';
 import { devLabel } from '../../src/core/contracts/dev';
 import { decisionTitle, label } from './taskLabels';
 import s from './WorkflowPanel.module.css';
-import { returnsFor, stages, workflowProgress } from './workflowProgress';
+import { repairCriteria, repairStatus, returnsFor, stages, workflowProgress } from './workflowProgress';
 
 const labels = {
 	sync: '同步中',
@@ -93,7 +93,44 @@ const actions = new Map(
 	})
 );
 
+function Repairs({ task, syncing, onTodos }: { task: Task; syncing: boolean; onTodos: (token: string) => void }) {
+	const fixes = task.plan?.steps.filter((step) => step.origin === 'fix') ?? [];
+	if (!fixes.length) return null;
+	const current =
+		fixes.find((step) => step.id === task.currentStep && step.status !== 'committed') ??
+		fixes.find((step) => step.status !== 'committed') ??
+		fixes.at(-1)!;
+	return (
+		<details className={s.repairs}>
+			<summary>
+				修复记录 · 已提交 {fixes.filter((step) => step.status === 'committed').length}/{fixes.length} 步
+				<span>
+					第 {current.id} 步 · {syncing ? '同步中' : repairStatus(task, current)}
+				</span>
+			</summary>
+			{fixes.map((step) => {
+				const todo = task.todos.findIndex((item) => item.token === step.todoToken);
+				const criteria = repairCriteria(task, step);
+				return (
+					<div key={step.id}>
+						<b>第 {step.id} 步</b>
+						<span>{step.title}</span>
+						{step.reviewSource && <span>评审问题 {step.reviewSource.findingIds.join('、')}</span>}
+						{criteria.length > 0 && <span>{criteria.join('、')}</span>}
+						{todo >= 0 && (
+							<button type="button" onClick={() => onTodos(task.todos[todo].token)}>
+								TODO #{String(todo + 1).padStart(2, '0')} ↗
+							</button>
+						)}
+						<strong>{syncing ? '同步中' : repairStatus(task, step)}</strong>
+					</div>
+				);
+			})}
+		</details>
+	);
+}
 export function WorkflowPanel({
+	onTodos,
 	task,
 	syncing,
 	onNavigate,
@@ -101,6 +138,7 @@ export function WorkflowPanel({
 	task: Task;
 	syncing: boolean;
 	onNavigate: (view: string) => void;
+	onTodos: (token: string) => void;
 }) {
 	const [collapsed, setCollapsed] = useState(false);
 	const [full, setFull] = useState(false);
@@ -177,7 +215,11 @@ export function WorkflowPanel({
 												<Icon state={status} />
 												{title}
 											</b>
-											<small>{labels[status]}</small>
+											<small>
+												{i === 3 && step?.origin === 'fix' && status === 'running'
+													? '修复中'
+													: labels[status]}
+											</small>
 										</button>
 									</li>
 								);
@@ -217,6 +259,14 @@ export function WorkflowPanel({
 							</>
 						)}
 					</div>
+					<Repairs
+						task={task}
+						syncing={syncing}
+						onTodos={(token) => {
+							modalRef.current?.close();
+							onTodos(token);
+						}}
+					/>
 				</>
 			)}
 		</section>

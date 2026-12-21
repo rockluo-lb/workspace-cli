@@ -1,4 +1,4 @@
-import { Checkbox, Drawer, Tag } from 'antd';
+import { Button, Checkbox, Drawer, Tag } from 'antd';
 import { useState } from 'react';
 import type { Task } from '../../src/contracts/dashboard';
 import { devLabel } from '../../src/core/contracts/dev';
@@ -6,9 +6,11 @@ import { client, submitTodo } from './api';
 import { Disclosure } from './Disclosure';
 import s from './style.module.css';
 import { label } from './taskLabels';
+import { repairCriteria, repairStatus } from './workflowProgress';
 
 type Item = Task['todos'][number];
 export function TodoList({
+	selectedToken,
 	syncing,
 	open,
 	compact,
@@ -18,6 +20,7 @@ export function TodoList({
 	workspace,
 	notify,
 }: {
+	selectedToken?: string;
 	syncing: boolean;
 	open: boolean;
 	compact: boolean;
@@ -32,6 +35,10 @@ export function TodoList({
 	const [busy, setBusy] = useState(false);
 	if (!task.todos.length) return null;
 	const numbered = task.todos.map((item, i) => ({ ...item, number: i + 1 }));
+	const selected = numbered.find((item) => item.token === selectedToken);
+	const repairs = new Map(
+		task.plan?.steps.filter((s) => s.origin === 'fix' && s.todoToken).map((s) => [s.todoToken, s])
+	);
 	const pending = numbered.filter((i) => !i.completion);
 	const gaps = pending.filter((i) => i.kind === 'design-gap');
 	const deviations = pending.filter((i) => i.kind === 'implementation');
@@ -60,6 +67,9 @@ export function TodoList({
 	}
 	function row(item: (typeof numbered)[number]) {
 		const done = item.completion;
+		const repair = repairs.get(item.token);
+		const owner = repair?.dev ?? item.dev;
+		const criteria = repair ? repairCriteria(task, repair) : [];
 		const gap = item.kind === 'design-gap';
 		return (
 			<article key={item.token} className={s.todo}>
@@ -75,10 +85,18 @@ export function TodoList({
 					{item.priority === 'blocking' && <Tag color="red">阻塞交付</Tag>}
 					{item.priority === 'advisory' && <Tag>建议</Tag>}
 					{(!item.priority || item.priority === 'important') && <Tag color="blue">重要</Tag>}
+					{repair && !done && <Tag color="purple">{syncing ? '同步中' : repairStatus(task, repair)}</Tag>}
 					<div>{item.observed}</div>
-					{item.dev && (
+					{repair && (
 						<div>
-							<small>负责人 · {devLabel(item.dev)}</small>
+							<small>
+								关联修复 · 第 {repair.id} 步{criteria.length ? ' · ' + criteria.join('、') : ''}
+							</small>
+						</div>
+					)}
+					{owner && (
+						<div>
+							<small>负责人 · {devLabel(owner)}</small>
 						</div>
 					)}
 					{done && (
@@ -191,48 +209,65 @@ export function TodoList({
 					</span>
 				}
 			>
-				<div className={s.todoFilters}>
-					<div role="group" aria-label="按类型筛选">
-						类型{' '}
-						{(
-							[
-								['all', '全部'],
-								['design-gap', '设计稿缺失'],
-								['implementation', '实现偏差'],
-							] as const
-						).map(([value, title]) => (
-							<Tag.CheckableTag key={value} checked={kind === value} onChange={() => setKind(value)}>
-								{title}
-							</Tag.CheckableTag>
-						))}
-					</div>
-					<div role="group" aria-label="按优先级筛选">
-						优先级{' '}
-						{(
-							[
-								['all', '全部'],
-								['blocking', '阻塞交付'],
-								['important', '重要'],
-								['advisory', '建议'],
-							] as const
-						).map(([value, title]) => (
-							<Tag.CheckableTag
-								key={value}
-								checked={priority === value}
-								onChange={() => setPriority(value)}
-							>
-								{title}
-							</Tag.CheckableTag>
-						))}
-					</div>
-				</div>
-				{!filtered.length && <p>没有符合筛选条件的待办。</p>}
-				{waiting.length > 0 && (
-					<small>待确认 {waiting.length} 项 · 确认并处理后勾选完成。归档不会替代任务审批或验收。</small>
-				)}
-				{waiting.map(row)}
-				{!!completed.length && (
-					<Disclosure title={'已完成 · ' + completed.length + ' 项'}>{completed.map(row)}</Disclosure>
+				{selected ? (
+					<>
+						<Button type="link" onClick={() => onOpenChange(true)}>
+							← 返回待办列表
+						</Button>
+						{row(selected)}
+					</>
+				) : (
+					<>
+						<div className={s.todoFilters}>
+							<div role="group" aria-label="按类型筛选">
+								类型{' '}
+								{(
+									[
+										['all', '全部'],
+										['design-gap', '设计稿缺失'],
+										['implementation', '实现偏差'],
+									] as const
+								).map(([value, title]) => (
+									<Tag.CheckableTag
+										key={value}
+										checked={kind === value}
+										onChange={() => setKind(value)}
+									>
+										{title}
+									</Tag.CheckableTag>
+								))}
+							</div>
+							<div role="group" aria-label="按优先级筛选">
+								优先级{' '}
+								{(
+									[
+										['all', '全部'],
+										['blocking', '阻塞交付'],
+										['important', '重要'],
+										['advisory', '建议'],
+									] as const
+								).map(([value, title]) => (
+									<Tag.CheckableTag
+										key={value}
+										checked={priority === value}
+										onChange={() => setPriority(value)}
+									>
+										{title}
+									</Tag.CheckableTag>
+								))}
+							</div>
+						</div>
+						{!filtered.length && <p>没有符合筛选条件的待办。</p>}
+						{waiting.length > 0 && (
+							<small>
+								待确认 {waiting.length} 项 · 确认并处理后勾选完成。归档不会替代任务审批或验收。
+							</small>
+						)}
+						{waiting.map(row)}
+						{!!completed.length && (
+							<Disclosure title={'已完成 · ' + completed.length + ' 项'}>{completed.map(row)}</Disclosure>
+						)}
+					</>
 				)}
 			</Drawer>
 		</>

@@ -195,10 +195,10 @@ function Acceptance({ task, notify }: { task: Task; notify: (text: string, ok: b
 	}
 	const others = task.artifacts.filter((a) => !shots.has(a.id));
 	const awaiting = task.matrix.filter((item) => !item.verification).length;
-	const rows = task.matrix.map((item) => (
+	const rows = task.matrix.map((item, index) => (
 		<article key={item.id}>
 			<b>
-				{item.id} · {item.text}
+				AC{index + 1} · {item.text}
 			</b>
 			<div className={s.milestones}>
 				{(['review', 'verification'] as const).map((stage) => {
@@ -230,7 +230,8 @@ function Acceptance({ task, notify }: { task: Task; notify: (text: string, ok: b
 				}
 			>
 				<p>
-					实现步骤 {item.stepIds.join('、') || '未关联'} {item.verificationMethods?.map(label).join(' / ')}
+					{item.id} · 实现步骤 {item.stepIds.join('、') || '未关联'}{' '}
+					{item.verificationMethods?.map(label).join(' / ')}
 				</p>
 				{(['review', 'verification'] as const).map((stage) => {
 					const value = item[stage];
@@ -425,7 +426,7 @@ export default function Detail({ data }: { data: Overview }) {
 	const [params, setParams] = useSearchParams();
 	const workspace = params.get('workspace');
 	const [compactTodos, setCompactTodos] = useState(false);
-	const [todoRun, setTodoRun] = useState<string>();
+	const [todoRun, setTodoRun] = useState<{ run: string; token?: string }>();
 	const workspaceId = workspace || data.workspace;
 	const summary = data.tasks.find((t) => t.jiraKey === key && t.workspace === workspaceId);
 	const q = useQuery({
@@ -531,6 +532,7 @@ export default function Detail({ data }: { data: Overview }) {
 				)}
 			</div>
 			<WorkflowPanel
+				onTodos={(token) => setTodoRun({ run: runKey, token })}
 				onNavigate={(view) => {
 					changeView(view);
 					requestAnimationFrame(() => {
@@ -546,8 +548,9 @@ export default function Detail({ data }: { data: Overview }) {
 				syncing={q.isPlaceholderData}
 				compact={compactTodos}
 				onCompactChange={setCompactTodos}
-				open={todoRun === runKey}
-				onOpenChange={(open) => setTodoRun(open ? runKey : undefined)}
+				open={todoRun?.run === runKey}
+				selectedToken={todoRun?.run === runKey ? todoRun.token : undefined}
+				onOpenChange={(open) => setTodoRun(open ? { run: runKey } : undefined)}
 				task={task}
 				workspace={workspaceId}
 				notify={(text, ok) => void notice.open({ type: ok ? 'success' : 'error', content: text })}
