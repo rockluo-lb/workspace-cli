@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { printAfterWrite } from '../runtime.js';
 
 export function registerCommitCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	program
@@ -11,6 +11,6 @@ export function registerCommitCommand(program: Command, getApp: () => Promise<Ap
 		.action(async (jiraKey: string, options: { step: number }) => {
 			const app = await getApp();
 			const result = await app.orchestrator.commitStep(jiraKey, options.step);
-			printValue(`Commit Step ${options.step}`, result);
+			await printAfterWrite(app, jiraKey, `Commit Step ${options.step}`, result);
 		});
 }

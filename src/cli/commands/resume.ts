@@ -1,15 +1,102 @@
 import type { Command } from 'commander';
-import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { simpleGit } from 'simple-git';
+import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
+import { readCommitIntent } from '../../core/portable/checked-commit.js';
+import { plain } from '../output.js';
+import type { QueryContext } from '../runtime.js';
+import { guideLead, guideResume, printTaskFiles, printValue } from '../runtime.js';
+import { requireTaskEntry } from '../task-entry.js';
 
-export function registerResumeCommand(program: Command, getApp: () => Promise<AppContext>): void {
+export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
+	program
+		.command('recover <jiraKey>')
+		.description('Diagnose a stalled run without changing the task or Git')
+		.action(async (key: string) => {
+			const app = await getApp();
+			const p = await requireTaskEntry(app, key);
+			const { portable } = app.orchestrator;
+			if (p.portable && !p.awaitingBase && p.status !== 'aborted') {
+				const git = simpleGit(process.cwd());
+				const status = await git.status();
+				const head = await git.revparse(['HEAD']);
+				const expected = p.commits.at(-1)?.sha ?? p.portable.baseSha;
+				const pending = await readCommitIntent(portable.commitIntentPath(key, p));
+				const active = await portable.activeBrief(key);
+				const branchChanged = status.current !== p.branch;
+				const info = {
+					jiraKey: key,
+					runId: p.runId,
+					branch: status.current,
+					expectedBranch: p.branch,
+					base: p.baseRef,
+					head,
+					expected,
+					dirty: !status.isClean(),
+					active,
+				};
+				if (pending && !branchChanged) {
+					const committed = head !== pending.parent;
+					const matches = committed
+						? (await git.raw(['show', '-s', '--format=%P', head])).trim() === pending.parent &&
+							(await git.raw(['show', '-s', '--format=%B', head])).trimEnd() === pending.message.trimEnd()
+						: !(await git.raw(['diff', '--cached', '--name-only', pending.tree, '--'])).trim();
+					const nextAction = matches
+						? 'vibe commit ' + key + ' --step ' + pending.step
+						: 'Preserve commits and staged files. Check the parent commit, commit message and file changes. Do not reset or delete branches.';
+					printValue('Commit Recovery', {
+						...info,
+						step: pending.step,
+						committed,
+						code: matches ? 'COMMIT_PENDING' : 'COMMIT_TREE_CHANGED',
+						nextAction,
+					});
+					return guideLead('recover', nextAction);
+				}
+				if (branchChanged || head !== expected) {
+					const nextAction =
+						'Preserve uncommitted changes. Check the task branch and base. Ask before switching branches, overwriting files or resetting.';
+					printValue('Branch Recovery', { ...info, code: 'BASE_BRANCH_CHANGED', nextAction });
+					return guideLead('recover', nextAction);
+				}
+				if (active) printValue('Active Dispatch', active);
+			}
+			const result = await app.orchestrator.resumeTask(key);
+			printValue('Recovery', result);
+			guideResume(result);
+		});
 	program
 		.command('resume')
 		.argument('<jiraKey>')
 		.description('Show the next recommended action for a task')
 		.action(async (jiraKey: string) => {
 			const app = await getApp();
+			const progress = await requireTaskEntry(app, jiraKey);
 			const result = await app.orchestrator.resumeTask(jiraKey);
 			printValue('Resume Task', result);
+			if (result.actionKind === 'wait')
+				printValue('Active Dispatch', await app.orchestrator.portable.activeBrief(jiraKey));
+			await printTaskFiles(app, jiraKey);
+			if (process.env.VIBE_MEMORY_RETRIEVAL !== '0') {
+				try {
+					const [issue, plan] = await Promise.all([
+						app.taskStore.loadIssue(jiraKey),
+						app.taskStore.loadPlan(jiraKey),
+					]);
+					if (issue) {
+						const memory = await recallForTask(
+							process.cwd(),
+							issue,
+							progress,
+							{ role: 'lead' },
+							plan ?? undefined
+						);
+						if (memory) printValue('Lead Memory', { notice: memoryNotice, ...memory });
+						else plain('No matching local memory is enabled. Continue with the current task records.\n');
+					}
+				} catch {
+					console.warn('Local memory is unavailable. Continue with the current task records.');
+				}
+			}
+			guideResume(result);
 		});
 }

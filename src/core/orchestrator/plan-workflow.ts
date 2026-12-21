@@ -3,7 +3,8 @@ import { resolveSpec, taskSpecSchema } from '../contracts/task-spec.js';
 import { mergePlanTrace } from '../planning/plan-trace.js';
 import { parsePlanAmendment } from '../planning/planner.js';
 import { identifyCriteria, validateAcceptanceIds, validateAcceptancePlan } from '../portable/acceptance.js';
-import { hash, snapshot } from '../portable/artifacts.js';
+import { hash, planVersion, snapshot } from '../portable/artifacts.js';
+import { dispatchAction } from '../portable/next-action.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
 import type {
@@ -20,6 +21,7 @@ import { renderReviewReport } from '../templates/report-template.js';
 import { exchangeDecisions } from './group-workflow.js';
 import { savePlanReport } from './plan-state.js';
 import { buildContext } from './task-context.js';
+import { resumeTask } from './task-recovery.js';
 import type { WorkflowServices } from './workflow-services.js';
 import { requireIssue, requirePlan, requireProgress, requireRepoContext, updateTaskStatus } from './workflow-state.js';
 
@@ -39,11 +41,23 @@ export async function generatePlan(
 	let repoContext = await services.deps.taskStore.loadRepoContext(jiraKey);
 	const progress = await requireProgress(services, jiraKey);
 	const previousPlan = await services.deps.taskStore.loadPlan(jiraKey);
+	const infraSession = options?.draft?.infraSession;
+	if (
+		infraSession &&
+		(!progress.portable ||
+			infraSession === progress.portable.leadSessionId ||
+			!options?.draft?.spec?.reuse?.length ||
+			(previousPlan && progress.portable.infraSession !== infraSession))
+	)
+		throw new AppError(
+			'PLAN_INVALID',
+			'Register an independent infrastructure session on the first plan with a spec.reuse checklist.'
+		);
 	const committed = (previousPlan?.steps ?? []).filter((step) => step.status === 'committed');
 	if (committed.length > 0) {
 		throw new AppError(
 			'STEP_ALREADY_COMMITTED',
-			`Steps ${committed.map((step) => step.id).join(', ')} of ${jiraKey} are already committed; regenerating the plan would reset them. Add more work with \`vibe fix ${jiraKey}\` or amend the strict plan with \`vibe plan ${jiraKey} --amend --from <file>\`.`
+			`Steps ${committed.map((step) => step.id).join(', ')} of ${jiraKey} are already committed; regenerating the plan would reset them. Add more work with \`vibe fix ${jiraKey}\` or amend the plan with \`vibe plan ${jiraKey} --amend --from <file>\`.`
 		);
 	}
 
@@ -86,8 +100,9 @@ export async function generatePlan(
 		plan.decisions = previousPlan.decisions;
 	}
 	const methods = plan.spec.verificationMethods;
-	if (methods && !progress.portable) throw new AppError('PLAN_INVALID', 'Verification methods require portable mode');
-	if (progress.portable?.strict?.acceptanceTraceVersion || methods) {
+	if (methods && !progress.portable)
+		throw new AppError('PLAN_INVALID', 'Verification methods require an imported issue');
+	if (progress.portable) {
 		plan.acceptanceCriteria = identifyCriteria(issue.acceptanceCriteria);
 		if (methods) {
 			validateAcceptanceIds(Object.keys(methods), plan.acceptanceCriteria, 'Verification methods');
@@ -102,12 +117,25 @@ export async function generatePlan(
 	mergePlanTrace(plan, options?.draft ?? {}, previousPlan ?? undefined);
 	if (options?.draft) await validatePlanCommands(services, plan.steps);
 
+	const change = progress.human?.changes?.at(-1);
+	if (change && !change.revisedAt && planVersion(plan) === change.planHash)
+		throw new AppError('PLAN_INVALID', 'Revise the plan to address the requested changes before resubmitting.');
 	const shared = progress.group ? await exchangeDecisions(services, jiraKey, progress.group, plan) : undefined;
 	await services.deps.taskStore.savePlan(jiraKey, plan);
 	const reportPath = await savePlanReport(services, jiraKey, progress, plan);
 	const rebased =
 		progress.status === 'initialized' ? { ...progress, status: 'context_ready' as TaskStatus } : progress;
 	const nextProgress = updateTaskStatus(rebased, 'planned');
+	if (infraSession && nextProgress.portable) nextProgress.portable = { ...nextProgress.portable, infraSession };
+	if (change && !change.revisedAt) {
+		nextProgress.human = {
+			...progress.human,
+			changes: [
+				...(progress.human?.changes ?? []).slice(0, -1),
+				{ ...change, revisedAt: new Date().toISOString() },
+			],
+		};
+	}
 
 	if (progress.human?.blocked?.length) {
 		nextProgress.human = {
@@ -143,8 +171,8 @@ export async function amendPlan(
 ): Promise<PlanResult> {
 	const amendment = parsePlanAmendment(input);
 	const progress = await requireProgress(services, jiraKey);
-	if (!progress.portable?.strict?.acceptanceTraceVersion)
-		throw new AppError('PLAN_INVALID', 'Plan amendments require a strict task with acceptance tracing');
+	if (!progress.portable)
+		throw new AppError('PLAN_INVALID', 'Plan amendments require a task with acceptance tracing');
 	if (progress.status === 'aborted') throw new AppError('STATE_CORRUPTED', 'The task is aborted');
 	await services.portable.ensureIdle(jiraKey);
 	const previous = await requirePlan(services, jiraKey);
@@ -254,7 +282,7 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 		review.signals.push('Open questions accepted by human decision');
 	}
 	const report = renderReviewReport(review);
-	if (progress.portable?.strict) {
+	if (progress.portable) {
 		await services.portable.archivePlanCheck(jiraKey, progress, report);
 		const reportPath = await services.deps.taskStore.writeReport(jiraKey, 'plan-check.md', report);
 		await services.deps.taskStore.saveProgress(jiraKey, { ...progress, reviewIteration: iteration });
@@ -262,7 +290,7 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 			jiraKey,
 			review,
 			reportPath,
-			nextAction: pending?.nextAction ?? `vibe brief ${jiraKey} --role plan-review`,
+			nextAction: pending?.nextAction ?? dispatchAction(jiraKey, 'plan-review').nextAction,
 		};
 	}
 	const reportPath = await services.deps.taskStore.writeReport(jiraKey, 'review.md', report);
@@ -271,12 +299,6 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 	reviewing.reviewIteration = iteration;
 	reviewing.lastUncertaintyScore = review.uncertaintyScore;
 	await services.deps.taskStore.saveProgress(jiraKey, reviewing);
-
-	const nextAction = pending
-		? pending.nextAction
-		: review.approved
-			? `vibe code ${jiraKey} --step ${plan.steps[0]?.id ?? 1}`
-			: `Ask the user the ${review.openQuestions.length} open question(s), then rerun \`vibe plan ${jiraKey}\` and \`vibe review ${jiraKey}\`.`;
 
 	if (review.approved) {
 		const approved = updateTaskStatus(reviewing, 'plan_approved');
@@ -292,10 +314,15 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 		`Reviewed plan (iteration ${iteration}): score=${review.uncertaintyScore}, approved=${review.approved}`
 	);
 
+	const retry = 'vibe plan ' + jiraKey + ' and vibe review ' + jiraKey;
 	return {
 		jiraKey,
 		review,
 		reportPath,
-		nextAction,
+		nextAction:
+			pending?.nextAction ??
+			(review.approved
+				? (await resumeTask(services, jiraKey)).nextAction
+				: `Ask the user the ${review.openQuestions.length} open question(s), then rerun ${retry}.`),
 	};
 }

@@ -14,6 +14,14 @@ import type {
 export class FileTaskStore implements TaskStore {
 	constructor(private readonly stateRoot: string) {}
 
+	async listTaskKeys(): Promise<string[]> {
+		const entries = await fs.readdir(path.join(this.stateDir, 'tasks'), { withFileTypes: true });
+		return entries
+			.filter((entry) => entry.isDirectory())
+			.map((entry) => entry.name)
+			.sort();
+	}
+
 	get stateDir(): string {
 		return this.stateRoot;
 	}

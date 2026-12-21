@@ -33,7 +33,7 @@ export function validatePlanTrace(plan: ExecutionPlan) {
 	const records = [...requirementRevisions, ...sharedImpacts];
 	if (records.length === 0) return;
 	if (!plan.acceptanceCriteria)
-		throw new AppError('PLAN_INVALID', 'Requirement revisions and shared impacts need a strict acceptance trace');
+		throw new AppError('PLAN_INVALID', 'Requirement revisions and shared impacts need an acceptance trace');
 	const stepById = new Map(plan.steps.map((step) => [step.id, step]));
 	const acceptanceIds = new Set(plan.acceptanceCriteria.map(({ id }) => id));
 	const seen = new Set<string>();

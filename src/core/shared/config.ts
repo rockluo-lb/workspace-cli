@@ -4,7 +4,15 @@ import { z } from 'zod';
 import { resolveWorkspaceStateDir } from './state-paths.js';
 import type { VibeConfig } from './types.js';
 
-const VERIFY_SCRIPT_PRIORITY = ['lint:ts', 'lint:js:check', 'lint:css:check', 'typecheck', 'specs:check', 'test', 'build'];
+const VERIFY_SCRIPT_PRIORITY = [
+	'lint:ts',
+	'lint:js:check',
+	'lint:css:check',
+	'typecheck',
+	'specs:check',
+	'test',
+	'build',
+];
 const BIN_RUNNERS = { npm: 'npx', yarn: 'yarn', pnpm: 'pnpm exec' } as const;
 
 export async function inferProjectDefaults(rootDir: string): Promise<{
@@ -35,7 +43,9 @@ export async function inferProjectDefaults(rootDir: string): Promise<{
 			verify = {
 				stepCommands: hasEslint
 					? [`${runner} eslint {files}`]
-					: (stepNames.length > 0 ? stepNames : selected.slice(0, 1)).map((name) => `${packageManager} ${name}`),
+					: (stepNames.length > 0 ? stepNames : selected.slice(0, 1)).map(
+							(name) => `${packageManager} ${name}`
+						),
 				taskCommands: selected.flatMap((name) => {
 					if (hasEslint && name === 'lint:js:check') {
 						return [`${runner} eslint {files}`];
@@ -84,6 +94,7 @@ const configSchema = z.object({
 		maxFilesPerStep: z.number().int().min(1).default(12),
 	}),
 	verify: z.object({
+		formatCommands: z.array(z.string().min(1)).optional(),
 		stepCommands: z.array(z.string()).default(['pnpm lint']),
 		taskCommands: z.array(z.string()).default(['pnpm lint', 'pnpm typecheck', 'pnpm test --changed']),
 	}),
@@ -114,7 +125,10 @@ export function getConfigPath(rootDir: string, stateRoot = resolveWorkspaceState
 	return path.join(stateRoot, 'config.json');
 }
 
-export async function loadOrCreateConfig(rootDir: string, stateRoot = resolveWorkspaceStateDir(rootDir)): Promise<VibeConfig> {
+export async function loadOrCreateConfig(
+	rootDir: string,
+	stateRoot = resolveWorkspaceStateDir(rootDir)
+): Promise<VibeConfig> {
 	const configPath = getConfigPath(rootDir, stateRoot);
 	await fs.ensureDir(path.dirname(configPath));
 
@@ -128,8 +142,16 @@ export async function loadOrCreateConfig(rootDir: string, stateRoot = resolveWor
 		return created;
 	}
 
+	const merged = await readConfig(rootDir, stateRoot);
+	await fs.writeJson(configPath, merged, { spaces: 2 });
+	return merged;
+}
+
+export async function readConfig(rootDir: string, stateRoot = resolveWorkspaceStateDir(rootDir)): Promise<VibeConfig> {
+	const configPath = getConfigPath(rootDir, stateRoot);
+	if (!(await fs.pathExists(configPath))) return defaultConfig;
 	const raw = await fs.readJson(configPath);
-	const merged = configSchema.parse({
+	return configSchema.parse({
 		...defaultConfig,
 		...raw,
 		jira: { ...defaultConfig.jira, ...raw.jira },
@@ -141,7 +163,4 @@ export async function loadOrCreateConfig(rootDir: string, stateRoot = resolveWor
 		review: { ...defaultConfig.review, ...raw.review },
 		codeReview: { ...defaultConfig.codeReview, ...raw.codeReview },
 	});
-
-	await fs.writeJson(configPath, merged, { spaces: 2 });
-	return merged;
 }

@@ -1,25 +1,27 @@
-# Portable team role contract
+# Vibe team role contract
 
-Contract version: **1.0.0**. Delivery stage: **M1 implementation — opt-in CLI gates and a host-neutral dispatch protocol; live acceptance pending**.
+Contract version 1.0.0
 
-This document is the source of truth for the portable role responsibilities and for how any agent host runs them. The executable data contracts are `src/core/contracts/brief-schema.ts` and `src/core/contracts/role-result-schema.ts`. Tasks started with `--issue` use the portable workflow. Existing tasks and starts without that option retain the legacy workflow in the [Vibe guide](../../skills/vibe/SKILL.md); those runs do not satisfy this contract.
+The executable contracts are `src/core/contracts/brief-schema.ts` and `src/core/contracts/role-result-schema.ts`.
 
 The contract binds to no agent product and needs no runtime configuration. Any host that offers the capabilities in [Host requirements](#host-requirements) can run it; product tool names, model names and effort levels are the host's own business and never appear in vibe state.
 
-The following portable defaults apply unless the task opts into [strict mode](#strict-mode).
-
 ## Invariants
+
+Lead always replies to the user in Simplified Chinese. Write human-readable records directly in Simplified Chinese, including plans, steps, risks, decisions, handoffs, findings, recommendations, verification observations, blockers and fixes. Preserve technical names, commands, paths, links, schema keys, enum values, raw evidence and exact user replies. Do not produce bilingual copies, add a translation pass or rewrite historical records.
+
+Record each implementation difference and missing design for a page, interaction or state. Lead uses `spec.deviations` in the plan. Workers use top-level `deviations` in results. Supply a stable `id`, `kind` (`implementation` or `design-gap`), `expected`, `observed` and `disposition` covering the interim approach and pending decision. Include `source` and `evidence` when available. Keep IDs stable across reviews. Highlight gaps in stage reports and ask the user about scope or behavior choices. Recording a gap does not replace fixes, review or approval.
 
 - The host's main session is lead. Only lead asks the user questions and commits. Coding never performs the independent branch review.
 - The CLI owns state transitions, scope checks, verification execution, brief assembly and persisted artifacts. Agents supply judgments and code changes; the host only creates, messages, waits for and stops workers.
 - A dispatched role starts without the lead's conversation or another role's history. It receives one versioned brief and may read the code, diff and source snapshots referenced by that brief. Additional context must be captured as a sourced supplement (`vibe context KEY --add-material`) before it becomes a handoff input.
 - Every attempt retains its inputs, outputs and provenance. Replay means reproducing the material and gate decisions, not identical model reasoning or generated code.
 - One active sub-agent at a time in the shared worktree. A timed-out session must stop before a replacement starts.
-- Lead does not write feature code. The one exception is `vibe tweak`: a change of at most 3 files and 40 lines that the CLI checks, commits and records as a step. A tweak invalidates the previous branch review and verification like any other change.
+- Lead delegates each repository change to Coding.
 
 ## Roles
 
-`handoff` names a logical recipient, not a product-specific messaging API. All sub-agent results go to lead, which decides the next action. Preparation (`context`, `plan`, plan review) belongs to lead in this four-role contract; it is not an additional role.
+All workers return their results to Lead. The independent reviewer owns both review stages.
 
 ```yaml
 version: 1.0.0
@@ -29,8 +31,8 @@ roles:
       brief: lead brief; task-level step is null; reportPath is the result destination.
       outputs: [decisions, artifactPaths, verdict, nextRole, reportPath, openQuestions]
       gates: [target-confirmation, plan-approval, scope, checked-step-before-commit, branch-review, task-verification]
-      handoff: ['@coding', '@branch-review', '@verify', user]
-      forbidden: [feature-code-edits-beyond-tweak, self-review, bypassing-gates, automatic-remote-PR-publication]
+      handoff: ['@plan-review', '@coding', '@branch-review', '@verify', user]
+      forbidden: [feature-code-edits, self-review, bypassing-gates, automatic-remote-PR-publication]
     - role: coding
       responsibility: Implement exactly one approved step and run lightweight checks on that change.
       brief: coding brief; step contains the approved scope and checks; reportPath is the result destination.
@@ -39,6 +41,11 @@ roles:
       handoff: ['@lead']
       forbidden:
           [asking-user-directly, commit, git-write-commands, independent-branch-review, learn, task-level-verification]
+    - role: plan-review
+      responsibility: Check the proposed steps, criteria and evidence before coding.
+      outputs: [findings, acceptance, verdict, reportPath, openQuestions]
+      handoff: ['@lead']
+      forbidden: [code-edits, commit, reusing-coding-session]
     - role: branch-review
       responsibility: Independently review the committed branch changes since the last passing review against the task and project rules.
       brief: branch-review brief; step is null; steps, reviewBaseSha and immutable diff endpoints cover the changes to review.
@@ -67,7 +74,7 @@ Apply the card for the role in your brief. The reviewer card covers both the `pl
 
 - **Principle.** Make trade-offs explicit. Favor reversible decisions with small impact. Give changes with a wide impact or costly rollback more scrutiny.
 - **Method.** Start from the user outcome and current implementation. State what the plan optimizes, which trade-off it accepts, and what is outside scope. Reuse the project's conventions. For consequential decisions, compare viable options, identify affected callers and data, and describe how to roll back or recover.
-- **Output.** Record decisions and open questions in the plan or handoff and give each approved step a clear scope and check. Route feature implementation to coding. Apply the existing `vibe tweak` limits only where that path is available.
+- **Output.** Record decisions and open questions in the plan or handoff and give each approved step a clear scope and check. Route feature implementation to coding.
 
 ### Coding
 
@@ -86,25 +93,24 @@ Apply the card for the role in your brief. The reviewer card covers both the `pl
 - **Principle.** Verify observable behavior against the acceptance criteria. Each check should prove a specific outcome from a known starting state.
 - **Method.** Run the configured checks on the reviewed revision and exercise applicable success and failure paths. For an important new check, use an available safe negative control, such as an existing fixture with the expected behavior disabled, to confirm that the check can fail for the intended reason. Route any source changes required for a negative control through lead and coding, outside the reviewed checkout.
 - **Output.** Record the revision, environment, inputs, expected and observed outcomes, and evidence for completed checks. Report failures, skipped checks and blockers with the affected scope. Keep the reviewed checkout read-only.
+- **Visual evidence.** Exercise the target interaction at the relevant viewport. Save only a readable, privacy-safe final screenshot outside Git, inspect it, then run `vibe screenshot KEY --from FILE --name STATE [--mock]`. Use its exact reference in acceptance evidence with kind visual and a Chinese observation describing viewport, state, measurements and data source. Keep browser evidence too when required. Share one screenshot across matching criteria. Mark missing evidence blocked and recapture after code changes.
 
 ## Context and brief semantics
 
 - `step` is an object for coding and `null` for task-level roles. Lead and branch review receive `steps`; verify receives `commands`.
-- `reportPath` inside a brief is the **role result destination**, not the brief's own path. The current legacy CLI uses `BriefResult.reportPath` for the Markdown brief path; hosts must not conflate the two.
+- `reportPath` inside a brief is the role result destination. Dispatch returns this as `resultReportPath`. For compact results the CLI alone writes this file.
 - `contextPath` points to the retained context snapshot. `contextSources[]` identifies each included source by ID, kind, original reference, snapshot path and content hash. Rules, lessons, decisions and handoffs reference these IDs. An empty source list is valid only if those sections are empty.
 - Required project rules are included deterministically and cannot be removed by retrieval ranking or token-budget trimming. Conflicting requirements are returned to lead.
 - Lessons must already be approved and applicable to the workspace before assembly. Retrieval never approves a lesson. Source hashes describe the exact retained material, not a mutable URL alone.
 - The root, base SHA and head SHA describe the repository snapshot. `diffRange` must resolve to the declared endpoints; M1 validates this against Git rather than trusting agent text.
 - Branch review is incremental. `reviewBaseSha` is the head of the last passing review when that commit is still in the branch history, otherwise the task base. The review covers `reviewBaseSha..HEAD`, and its result must report that range.
 - Lead is the exception to conversation isolation: it receives user messages and records decisions. The dispatched roles receive only the assembled inputs and their own current attempt's observations.
-- Each attempt normally uses a fresh worker. A coding worker may be reused for a later attempt of the **same step**, so a retry keeps what it learned about that step. Branch review and verify always use fresh workers, and no session ever serves two different roles or steps.
-- Host system instructions and automatically loaded policies cannot be erased by this SOP. Portable task inputs can be identical without claiming identical entire model contexts.
-
-When an ordinary portable plan opts into `spec.verificationMethods`, each branch review (including incremental reviews) and final verification must cover every acceptance ID in the brief. Reviews use `covered` with evidence and include `checked` evidence and explicit `unreviewed` scope on pass. Findings require trigger, impact and evidence. Only final verification checks the specified evidence kinds for `passed` outcomes. These results retain the acceptance reports described below. Ordinary plans without verification methods keep their existing contract.
+- A new attempt needs a fresh brief. Reuse the same coding session across its assigned steps. Keep one independent reviewer across both review phases and use a separate verifier.
+- Host system instructions and automatically loaded policies cannot be erased by this SOP. Vibe task inputs can be identical without claiming identical entire model contexts.
 
 ## Host requirements
 
-The protocol is host-mediated dispatch plus CLI artifact validation; the CLI itself does not spawn agents. A host can run portable tasks when it can:
+The protocol is host-mediated dispatch plus CLI artifact validation; the CLI itself does not spawn agents. A host can run tasks when it can:
 
 - **Create a worker with clean context**: no inherited lead conversation.
 - **Identify the worker**: give lead a stable session or agent ID before the worker starts task work.
@@ -116,15 +122,14 @@ If any capability is missing, stop and report it; do not emulate independent rol
 
 ## Dispatch and return
 
-For each coding step, then branch review, then verify:
+For each assigned role, including plan review, use the following sequence.
 
-1. Lead runs `vibe brief KEY --role ROLE [--step N]` and keeps the `attemptId`, `briefHash`, `jsonPath` and Markdown `reportPath`. The brief's own `reportPath` is the worker's report destination.
-2. Lead creates a worker with clean context. Its first instruction is to **wait for the brief before reading task files, running commands or editing**. This handshake gives lead the worker ID without allowing task work before registration.
-3. Lead runs `vibe dispatch KEY --attempt ID --session WORKER_ID`. This reserves the active role. If registration fails, stop the waiting worker and send it nothing.
-4. Lead sends the worker the brief JSON path, hash and report destination, plus the instruction to read the role contract snapshot referenced in `contextSources`.
-5. Lead waits. The worker follows its brief, writes its Markdown report and returns JSON matching `role-result-schema.ts`. Coding runs `vibe code` and `vibe handoff`; verify runs `vibe verify`.
-6. Lead saves the returned JSON outside the business worktree and runs `vibe result KEY --from /absolute/result.json`. The CLI validates the schema, identity, artifact existence, input hash and current code snapshot. Only a passing accepted result authorizes the next phase.
-7. Lead follows the result: ask unresolved questions, append a step, dispatch the next role, or commit a checked coding step with `vibe commit`. Any repair invalidates the previous branch review and verification for the old diff; the next review covers only the new changes.
+1. Lead creates a clean-context worker or resumes the assigned session. Tell it to **wait for registration before reading task files, running commands or editing**.
+2. Run `vibe dispatch KEY --role ROLE --session WORKER_ID`. Add `--step N` only for coding. To preview first, run `vibe brief KEY --role ROLE [--step N]` and register that exact brief with `vibe dispatch KEY --attempt ID --session WORKER_ID`. On registration failure, send nothing. Resolve the mismatch before retrying, and release any unused new worker.
+3. Keep the attempt ID. Send `briefHash` and `resultTemplate` with the assigned input path. For a resumed coding session retaining `previousAttemptId`, use `deltaPath` when available. Apply changed fields, remove keys named by `removed`, and update sources by ID and handoffs by sourceId using the changed and removed lists. If the baseline is missing or uncertain, use the complete `jsonPath`. Replacement workers always start with `jsonPath`. The dispatch output's `reportPath` points to the Markdown brief.
+4. Workers read the retained team contract, their assigned role card and required sources. Reuse unchanged sources by hash. The workflow overview is available on demand to workers in new runs. Coding runs `vibe code KEY --step N --handoff "<change and remaining work>"` and leaves the handoff path to the CLI. Verify runs `vibe verify KEY`. Fill resultTemplate without editing retained files. Return compact JSON with the assigned `attemptId`, `verdict`, a nonempty `summary` and any `openQuestions`. Reviewers include `findings`, `acceptance` and applicable `resolvedFindingIds`, plus `checked` and `unreviewed` for branch review. Verify includes `acceptance` and `missingCommands`. Vibe supplies identity, hashes, report, checked commands, handoff path and Git fields for the persisted schema above. Do not supply those fields with a summary. After an external blocker clears, resume the indicated independent verifier with a fresh dispatch. Use `vibe verify KEY --resume-checks` only when the command environment and dependencies are unchanged. Otherwise run full checks. Submit fresh acceptance evidence.
+5. Lead saves the exact JSON outside the business worktree and runs `vibe finish KEY --from FILE` for coding or `vibe result KEY --from FILE` for other roles. The CLI checks identity, schema, artifacts, hashes and the current snapshot. Only an accepted pass authorizes progression.
+6. Follow the returned action. Resolve questions and repair findings before retrying. Finish commits passing checked steps. Recover an interrupted commit with `vibe commit KEY --step N`. Leave the Dev idle for the next registered follow-up. Repairs invalidate earlier branch and verification results.
 
 When a task is interrupted, `vibe resume KEY` names the active worker or the next missing gate.
 
@@ -137,33 +142,12 @@ When a task is interrupted, `vibe resume KEY` names the active worker or the nex
 ## Changes after the plan
 
 - `vibe fix KEY --message … [--type fix|refactor|style]` appends a follow-up step inside the approved scope.
-- `vibe extend KEY --message … [--type feat]` appends a step that widens the scope; the task returns to `planned` and must pass `vibe review` again before coding.
-- `vibe tweak KEY --message …` is lead's small-change path described in the invariants.
-- `vibe sync KEY` records commits made on the task branch outside vibe (for example while addressing PR comments) and reopens branch review and verification, so task state matches the branch again.
+- `vibe extend KEY --message … --file PATH` widens the scope. Both repairs and extensions require fresh plan review.
 - `vibe context KEY --add-material file.json` adds material retrieved after start, such as a design delivered mid-task.
 
-## Enforcement and migration boundary
+## Roles and gates
 
-M0 schema validation rejects unknown fields, unsupported versions, missing role-specific data, duplicate/dangling source IDs and contradictory passing results. It does not authenticate an agent, inspect Git, read artifacts or enforce tool permissions.
-
-Portable tasks implement the following CLI checks and retain per-attempt artifacts. Host identity and permissions remain declared rather than authenticated:
-
-- Validate real external input; a synthetic Jira issue is not a real end-to-end task.
-- Persist dispatch/result identities and distinguish coding from review sessions. Enforce role permissions where the host supports them; a shared unrestricted shell cannot be secured by prompt text alone.
-- Require a passing branch review for the current diff before verification and a current verification before PR draft generation. Update resume guidance accordingly.
-- Compare executed verification commands with the required command set; schema success alone does not establish coverage. Bare unit-test runners target changed test files. Explicit targets and related-test commands are preserved.
-- Preserve each attempt's brief, sources, results and command outputs instead of overwriting historical reports. Validate actual snapshot hashes.
-- Preserve CLI scope/state safeguards and lessons approval behavior. Keep `vibe pr` as local draft generation unless separately authorized and implemented.
-
-M0 delivered the contract and schemas. M1 now includes opt-in double-format briefs, retrieved-input import, registered host dispatch, results and current-code gates. The full M1 milestone is not accepted until a run in a real agent host on a real Jira task produces a trace. RAG retrieval remains a later milestone.
-
-## Strict mode
-
-Strict mode is opt-in for new portable tasks. Start with `--strict --host-enforced --host-public-key /absolute/host-public.pem` in addition to the regular `--issue` and `--lead-session` arguments. Add `--skill /absolute/SKILL.md` for shared skill files or references. Pass final browser and visual verification instructions with `--verify-skill /absolute/SKILL.md`. Both flags are optional and repeatable. Existing tasks use their recorded workflow mode.
-
-### Roles and gates
-
-- Lead coordinates dispatch, records user decisions and uses Vibe to submit checked changes. Coding owns every repository edit, including one-line fixes, migration specifications and design-gap TODOs. Use `vibe fix` for a repair inside scope and `vibe extend` for a scope change. Both reopen the plan review gate. Strict tasks disable the lead's `vibe tweak` and out-of-band `vibe sync` shortcuts.
+- Lead coordinates dispatch, records user decisions and uses Vibe to submit checked changes. Coding owns every repository edit, including one-line fixes, migration specifications and design-gap TODOs. Use `vibe fix` for a repair inside scope and `vibe extend` for a scope change. Both reopen the plan review gate.
 - The same independent reviewer handles `plan-review`, `branch-review`, and all review rounds for the task. Each round gets a new brief and attempt. `vibe review` provides a local diagnostic. A passing independent plan-review result is required before coding begins. Verification remains a separate role and requires a current passing branch review.
 - Resume the reviewer's registered session with each new brief. On a lost session, confirm the worker has stopped and cancel any active attempt with `vibe dispatch-cancel KEY --stopped --reason "<reason>"`. Record the replacement through `vibe reviewer-replace KEY --session ID --reason "<reason>" --stopped` and give the new reviewer the current brief and prior findings. Keep coding, review and verify sessions separate.
 
@@ -171,7 +155,9 @@ Strict mode is opt-in for new portable tasks. Start with `--strict --host-enforc
 
 A small change can use one approved step and one coding worker. For larger work, split the plan at deliverable, file scope, or dependency boundaries. For example, a migration can assign one worker to shared infrastructure, another to business behavior, and another to integration when it has its own deliverable. Record each step's expected files, lightweight checks, and handoff. Place prerequisite steps before the work that uses them.
 
-Give each approved step one primary coding worker. Dispatch steps sequentially in the shared worktree, and accept and commit the checked change before dispatching the next step. Use a separate coding session for each step. A worker can resume its own step for a retry. Keep the same independent reviewer across both review loops regardless of how many coding workers are assigned.
+The optional step field `dev` selects `business` (default) or `infra`. A module suffix such as `business:email` identifies a separate worker. One coding session belongs to one such assignment within a run. Infra owns reuse and shared compatibility. Business owns integration and local behavior.
+
+Give each approved step one primary coding worker. Dispatch steps sequentially in the shared worktree, and accept and commit the checked change before dispatching the next step. Keep each coding session available for follow-up steps and retries. Keep the same independent reviewer across both review loops regardless of how many coding workers are assigned.
 
 When the task enables `software-architecture`, lead and reviewers can use the pinned `references/frontend-dispatch-example.md` attachment listed in their brief. At startup, lead can also open it relative to the skill path shown in Planning Skills.
 
@@ -179,45 +165,23 @@ When the task enables `software-architecture`, lead and reviewers can use the pi
 
 Send the latest brief path and changed inputs on each new round. For workflow instructions and project rules, workers use the applicable retained sources referenced in the brief. Built-in and `--skill` documents are captured at start. The CLI hashes project rules when building a brief, so workers can reuse previously read content and open only new or changed snapshots. A fresh worker can recover the same inputs and prior review evidence from the task directory.
 
-The optional project profile `vibe.skills.json` selects project skills by role. A portable start pins each configured skill and its explicitly declared references. Matching briefs include the skill under rules and list the retained reference files in `contextSources` as attachments. Attachments can be binary. Resolve skill-relative links from the pinned skill path and use the listed snapshot paths when opening an attachment directly.
+The optional project profile `vibe.skills.json` selects project skills by role. Each run pins each configured skill and its explicitly declared references. Matching briefs include the skill under rules and list the retained reference files in `contextSources` as attachments. Attachments can be binary. Resolve skill-relative links from the pinned skill path and use the listed snapshot paths when opening an attachment directly.
 
-The run pins the workflow, team and skills in `history/<runId>/definitions.json`. Each brief includes the selected skills for its role and uses their retained snapshots. The CLI owns state transitions and result validation. Archived plans, diagnostics, and content-addressed snapshots live in `history/<runId>/plans/`, `history/<runId>/plan-checks/`, and `history/<runId>/sources/`. Use `plan.md`, `reports/plan-check.md`, and `reports/review.md` to find the latest versions. Attempt directories under `attempts/<attemptId>/` retain the briefs, dispatches, accepted reports and receipts, signed results, and any cancellation records.
+The run pins the workflow, team and skills in `history/<runId>/definitions.json`. Each brief includes the selected skills for its role and uses their retained snapshots. The CLI owns state transitions and result validation. Archived plans, diagnostics, and content-addressed snapshots live in `history/<runId>/plans/`, `history/<runId>/plan-checks/`, and `history/<runId>/sources/`. Use `plan.md`, `reports/plan-check.md`, and `reports/review.md` to find the latest versions. Attempt directories under `attempts/<attemptId>/` retain the briefs, dispatches, accepted reports and receipts, results, and any cancellation records.
 
 In plan review, check design coverage by interaction state and record any gaps. Plan findings have an `id`, `problem` and `suggestedChange`. Branch findings use the same stable ID with the file and step details above. Use `resolvedFindingIds` to reconcile prior findings against the current plan or diff before passing the review. Use `deviations` entries with `id`, `expected`, `observed` and `disposition` for design or implementation deviations. Each entry can also include `source` and `evidence`. When browser acceptance is blocked, leave the specific affected checks and blocker visible in the verification record.
 
 Use targeted lint, type checking, or other simple existing checks for coding attempts. Plan and branch review can inspect design evidence, source, and diffs. Browser and visual acceptance, including UI smoke checks and applicable screenshots, run only in final verification after branch review. Record the evidence and any blocked checks in the verification report.
 
-### Host enforcement and signing
-
-The host must enforce distinct worker identities and give repository write access only to coding, with checked commits mediated by Vibe. It must also control the Ed25519 private key and protect the workflow's state and commit entry points from direct agent mutation. The declaration `--host-enforced` records the caller's assertion about these capabilities. It does not grant or validate operating system permissions. A shared unrestricted shell is unsuitable for strict mode. If the host lacks these capabilities, report the blocker before starting the task.
-
-Provision the trusted public key and state root through the host. Keep raw Git write access, alternate state roots, cleanup and adoption, and legacy-mode entry into the same managed checkout under administrative control. Give agents only the commands and paths their roles need, including a way for workers to submit results to the host for signing. Host administration can recover a run without granting agents the ability to change its trust or permissions.
-
-After authenticating the worker and matching the result to its registered attempt, the trusted host signs the exact result file bytes. This is a host-side operation. Keep the private key outside all worker and lead environments.
-
-```bash
-node --input-type=module - /protected/host-private.pem /absolute/result.json /absolute/result.sig <<'NODE'
-import { sign } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
-
-const [privateKeyPath, resultPath, signaturePath] = process.argv.slice(2);
-const privateKey = readFileSync(privateKeyPath);
-const result = readFileSync(resultPath);
-writeFileSync(signaturePath, sign(null, result, privateKey), { flag: 'wx' });
-NODE
-```
-
-Import the signed result with `vibe result KEY --from /absolute/result.json --signature /absolute/result.sig`. The CLI validates the signature against the configured public key and checks the attempt metadata and current snapshot. Host signing alone supplies proof of approval by the configured key. The host remains responsible for authenticating the actual worker and enforcing its role's permissions.
-
 ### Acceptance and evidence
 
-New strict runs track criterion ownership and verification. Older strict runs and ordinary portable runs use their recorded contracts without the new evidence requirements.
+Map the criteria from context to the steps that implement them.
 
-1. Run `vibe context KEY` to see the stable IDs alongside the imported Jira criterion text. IDs derive from the text and survive reordering. Exact duplicate criteria share one ID.
+1. Read the context printed by `vibe start` or refresh it with `vibe context KEY` to see the stable IDs alongside the imported Jira criterion text. IDs derive from the text and survive reordering. Exact duplicate criteria share one ID.
 2. Add `acceptanceIds: ["AC-…"]` to the responsible steps in the plan JSON. The plan must cover every ID. Several steps may own one criterion, and a step may have no acceptance IDs. Use the repeatable `--acceptance <id>` option on `vibe fix` or `vibe extend` to add ownership to a repair.
 3. Use the brief's `acceptanceTrace` as the current mapping. Coding sees the criteria assigned to its step. Plan review, branch review and verify each report the whole task's criteria.
 
-Add an `acceptance` array to each signed plan-review, branch-review and verify result. Return exactly one row per ID. Review statuses are `covered`, `failed`, `blocked` and `not-covered`. Verify uses `passed` in place of `covered`. Provide a `reason` for every failed, blocked or uncovered criterion. A covered or passed row must include evidence:
+Add an `acceptance` array to each plan-review, branch-review and verify result. Return exactly one row per ID. Review statuses are `covered`, `failed`, `blocked` and `not-covered`. Verify uses `passed` in place of `covered`. Provide a `reason` for every failed, blocked or uncovered criterion. A covered or passed row must include evidence:
 
 ```json
 {
@@ -232,22 +196,22 @@ Add an `acceptance` array to each signed plan-review, branch-review and verify r
 }
 ```
 
-Plan evidence should point to the responsible step and acceptance approach. Branch evidence can cite the implementation, diff, or a prior retained review for unchanged scope. Verify evidence records the observed outcome from a check or final browser validation. A passing result requires every applicable criterion to be covered or passed for that stage. Final command checks must also pass before the signed verification can move the task to PR-ready.
+Plan evidence should point to the responsible step and acceptance approach. Branch evidence can cite the implementation, diff, or a prior retained review for unchanged scope. Verify evidence records the observed outcome from a check or final browser validation. A passing result requires every applicable criterion to be covered or passed for that stage. Final command checks must also pass before the verification can move the task to PR-ready.
 
 For each branch finding, include `trigger`, `impact`, and an `evidence` array alongside the existing ID, file, step, problem and suggested change. Use a concrete path and line or a recorded observation that allows the reviewer to locate the issue. A passing branch review includes a nonempty `checked` evidence array and an explicit `unreviewed` string array, empty when there is no unreviewed scope. Record an unreviewed acceptance criterion as `not-covered` or `blocked`.
 
-Review and verify attempt directories retain `acceptance.md`. Branch attempts also retain `branch-review-evidence.md`. The signed JSON remains the authoritative receipt. `reports/acceptance.md` shows the most recently accepted verification attempt, including failed or blocked results. The PR draft reads the current passing receipt.
+Review and verify attempt directories retain `acceptance.md`. Branch attempts also retain `branch-review-evidence.md`. The JSON remains the authoritative receipt. `reports/acceptance.md` shows the most recently accepted verification attempt, including failed or blocked results. The PR draft reads the current passing receipt.
 
 ### Requirement revisions and shared interface impacts
 
-A strict plan can record changing requirements and shared interfaces that need compatibility review. Use these optional fields in the plan JSON:
+A plan can record changing requirements and shared interfaces that need compatibility review. Use these optional fields in the plan JSON:
 
 - `requirementRevisions` records have an `id`, `decision`, `rationale`, `source`, `acceptanceIds` and `stepIds`. The decision states the current expected behavior and the source identifies where it was confirmed. Set `supersedes` to an earlier active revision when replacing it. Give the new decision a new ID and include all criteria from the prior decision, even if the change restores original behavior for one of them.
 - `sharedImpacts` records have an `id`, `interface`, `owner`, `affectedCallers`, `compatibility`, `checks`, `rollback`, `acceptanceIds` and `stepIds`. Use arrays for affected callers and checks. Identify what remains compatible, what callers need to change and how to restore the previous behavior if needed. Checks in the impact record are review inputs. Put commands to execute in the usual step or task verification configuration.
 
 Both record types link to known acceptance criteria and planned steps. Include a step that owns each linked criterion. IDs are unique within the plan and saved records are immutable. The plan archive retains superseded decisions. Briefs, acceptance reports and the PR draft show any active decision beside the original Jira criterion and give the relevant shared impact IDs. The original source wording and acceptance ID remain available for traceability.
 
-To amend an existing strict plan, run:
+To amend an existing plan, run:
 
 ```bash
 vibe plan KEY --amend --from /absolute/changes.json
@@ -255,4 +219,4 @@ vibe plan KEY --amend --from /absolute/changes.json
 
 The amendment file accepts `requirementRevisions`, `sharedImpacts` and optional new `steps`. Include at least one new trace record. New steps are numbered after the highest existing step; their `acceptanceIds` identify criterion ownership. Use those assigned step numbers in the new records. An amendment preserves the existing steps and commits. It requires a clean worktree and no active worker. You can retry the same input after an interrupted write without adding its steps twice. Use `vibe fix` or `vibe extend` if you only need to append a step.
 
-Review the amended plan before dispatching new code. An amendment invalidates the old signed approvals and verification even on the same Git revision. The next branch review starts at the task base. Browser and visual checks remain part of final verification after branch review.
+Review the amended plan before dispatching new code. An amendment invalidates the old approvals and verification even on the same Git revision. The next branch review starts at the task base. Browser and visual checks remain part of final verification after branch review.

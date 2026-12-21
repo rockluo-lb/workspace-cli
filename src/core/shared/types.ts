@@ -1,5 +1,6 @@
-import type { DecisionState } from '../approval/decision.js';
+import type { DecisionRequest, DecisionState } from '../approval/decision.js';
 import type { EvidenceKind, TaskSpec } from '../contracts/task-spec.js';
+import type { Recall } from '../memory/retrieval.js';
 import type { Snapshot } from '../portable/artifacts.js';
 import type { Classification, Profile, Signal } from '../routing/profile.js';
 export type PackageManager = 'npm' | 'pnpm' | 'yarn';
@@ -39,9 +40,17 @@ export type AppErrorCode =
 	| 'CAPABILITY_UNAVAILABLE'
 	| 'TARGET_NOT_CONFIRMED'
 	| 'STEPS_NOT_COMMITTED'
+	| 'TASK_NOT_INITIALIZED'
 	| 'TASK_NOT_VERIFIED'
 	| 'PLAN_INVALID'
 	| 'STEP_NOT_CHECKED'
+	| 'COMMIT_TREE_CHANGED'
+	| 'CHECKS_OUTDATED'
+	| 'DISPATCH_MISMATCH'
+	| 'INVALID_RESULT'
+	| 'DECISION_EXPIRED'
+	| 'INVALID_ISSUE_INPUT'
+	| 'BASE_BRANCH_CHANGED'
 	| 'BASE_NOT_FOUND'
 	| 'GROUP_CONFLICT'
 	| 'STATE_ROOT_INVALID';
@@ -219,6 +228,8 @@ export interface AcceptanceOutcome {
 }
 
 export interface PlanStep {
+	todoToken?: string;
+	dev?: string;
 	id: number;
 	title: string;
 	description: string;
@@ -255,6 +266,7 @@ export interface ExecutionPlan extends PlanTraceMetadata {
 }
 
 export interface ExecutionPlanDraft extends PlanTraceMetadata {
+	infraSession?: string;
 	spec?: TaskSpec;
 	summary?: string;
 	assumptions?: string[];
@@ -379,7 +391,8 @@ interface PinnedSource {
 export interface PortableDefinitions {
 	classification?: Classification;
 	manifests: PinnedSource[];
-	documents: PinnedSource[];
+	/** Older snapshots require both documents for every role. */
+	documents: Array<PinnedSource & { requiredFor?: BriefRole[] }>;
 	skills: Array<
 		PinnedSource & {
 			id?: string;
@@ -389,14 +402,21 @@ export interface PortableDefinitions {
 		}
 	>;
 }
-export interface StrictWorkflow {
-	hostPublicKey: string;
-	acceptanceTraceVersion?: 1;
-	/** Source snapshots from strict tasks started before definition packaging. */
-	skills?: PinnedSource[];
+export interface AcceptanceFeedback {
+	request: DecisionRequest;
+	runId: string;
+	acceptanceId: string;
+	attemptId: string;
+	reason: string;
+	author: string;
+	at: string;
+	fix?: { request: DecisionRequest; stepId: number; author: string; at: string };
 }
-
 export interface ProgressState {
+	awaitingBase?: boolean;
+	/** Stable across resume. Older tasks may only have portable.runId. */
+	runId?: string;
+	acceptanceFeedback?: AcceptanceFeedback[];
 	human?: DecisionState;
 	sensitiveRequirements?: string[];
 	requirementsHash?: string;
@@ -405,7 +425,7 @@ export interface ProgressState {
 		runId: string;
 		baseSha: string;
 		leadSessionId: string;
-		strict?: StrictWorkflow;
+		infraSession?: string;
 		definitions?: PortableDefinitions;
 	};
 	/** Every task status change with its time, for phase-level elapsed time. */
@@ -461,6 +481,7 @@ export interface VibeConfig {
 		maxFilesPerStep: number;
 	};
 	verify: {
+		formatCommands?: string[];
 		stepCommands: string[];
 		taskCommands: string[];
 	};
@@ -477,6 +498,7 @@ export interface VibeConfig {
 }
 
 export interface StartTaskResult {
+	awaitingBase?: boolean;
 	classification?: Classification;
 	jiraKey: string;
 	initialBranch: string;
@@ -503,9 +525,6 @@ export interface StartTaskOptions {
 	base?: string;
 	/** Cross-repository group for one Jira ticket worked on in several repositories. */
 	group?: string;
-	strict?: boolean;
-	hostEnforced?: boolean;
-	hostPublicKey?: string;
 	enabledSkills?: string[];
 	skillFiles?: string[];
 	verifySkillFiles?: string[];
@@ -532,6 +551,7 @@ export interface ScopeStepResult {
 export type BriefRole = 'lead' | 'coding' | 'plan-review' | 'branch-review' | 'verify';
 
 export interface BriefOptions {
+	takeover?: string;
 	role: BriefRole;
 	stepId?: number;
 	notes?: string[];
@@ -543,6 +563,7 @@ export interface BriefResult {
 	attemptId?: string;
 	briefHash?: string;
 	resultReportPath?: string;
+	resultTemplate?: Record<string, unknown>;
 	jiraKey: string;
 	role: BriefRole;
 	stepId?: number;
@@ -576,6 +597,9 @@ export interface HandoffResult {
 }
 
 export interface LearnResult {
+	retroPath?: string;
+	corrections: string[];
+	outcomes: Record<'ACCEPT' | 'MERGE' | 'DEFER' | 'DROP', number>;
 	jiraKey: string;
 	created: number;
 	merged: number;
@@ -585,6 +609,9 @@ export interface LearnResult {
 export type StepType = 'feat' | 'refactor' | 'fix' | 'style';
 
 export interface AddStepOptions {
+	dev?: string;
+	todoToken?: string;
+	feedback?: { id: string; request: DecisionRequest; author: string };
 	acceptanceIds?: string[];
 	/** Commit prefix and title label of the new step; defaults to `fix`. */
 	type?: StepType;
@@ -636,6 +663,7 @@ export interface AdoptTaskResult {
 }
 
 export interface ContextResult {
+	leadMemory?: Recall & { notice: string };
 	acceptanceCriteria?: AcceptanceCriterion[];
 	jiraKey: string;
 	reportPath: string;
@@ -714,6 +742,7 @@ export interface CodeReview {
 	riskScore: number;
 	threshold: number;
 	passed: boolean;
+	retryExhausted?: boolean;
 	findings: CodeReviewFinding[];
 	signals: string[];
 	iteration: number;
@@ -736,6 +765,7 @@ export interface CommitStepResult {
 }
 
 export interface VerifyResult {
+	reusedFrom?: string;
 	jiraKey: string;
 	reportPath: string;
 	results: CommandResult[];
@@ -748,8 +778,30 @@ export interface PRResult {
 	content: string;
 }
 
+export interface DevSession {
+	action: 'CREATE' | 'RESUME' | 'REPLACE';
+	owner: string;
+	sessionId?: string;
+}
 export interface ResumeResult {
-	decision?: { stage: string; reasons: string[]; nextAction: string };
+	worker?: DevSession;
+	devSession?: DevSession;
+	actionKind?:
+		| 'base'
+		| 'fix'
+		| 'revise'
+		| 'ask'
+		| 'retry'
+		| 'commit'
+		| 'wait'
+		| 'plan-review'
+		| 'recover'
+		| 'review'
+		| 'coding'
+		| 'branch-review'
+		| 'verify'
+		| 'pr';
+	decision?: { action?: 'clarify' | 'revise'; stage: string; reasons: string[]; nextAction: string };
 	jiraKey: string;
 	status: TaskStatus;
 	nextAction: string;
@@ -915,7 +967,7 @@ export interface WorkflowOrchestrator {
 	executeStep(jiraKey: string, stepId: number, options?: { dryRun?: boolean }): Promise<ExecuteStepResult>;
 	reviewCode(jiraKey: string, stepId: number): Promise<CodeReviewResult>;
 	commitStep(jiraKey: string, stepId: number): Promise<CommitStepResult>;
-	verifyTask(jiraKey: string): Promise<VerifyResult>;
+	verifyTask(jiraKey: string, resumeChecks?: boolean): Promise<VerifyResult>;
 	preparePR(jiraKey: string): Promise<PRResult>;
 	resumeTask(jiraKey: string): Promise<ResumeResult>;
 	abortTask(jiraKey: string): Promise<AbortTaskResult>;
@@ -935,7 +987,7 @@ export interface WorkflowOrchestrator {
 	buildBrief(jiraKey: string, options: BriefOptions): Promise<BriefResult>;
 	recordHandoff(jiraKey: string, stepId: number, text: string): Promise<HandoffResult>;
 	retroTask(jiraKey: string): Promise<{ jiraKey: string; reportPath: string }>;
-	learnTask(jiraKey: string): Promise<LearnResult>;
+	learnTask(jiraKey: string, options?: { retro?: boolean }): Promise<LearnResult>;
 	listLessons(): Promise<LessonRecord[]>;
 	setLessonStatus(id: string, status: 'approved' | 'rejected'): Promise<LessonRecord>;
 }

@@ -1,0 +1,235 @@
+import type { Profile } from '../routing/profile.js';
+import { workspaceId } from '../shared/state-paths.js';
+import type { BriefRole } from '../shared/types.js';
+import { digest, resolveIdentity } from './identity.js';
+import { learningIndex, learningItem } from './learning.js';
+import { binding } from './palace.js';
+import { normalized, unsafeInput } from './policy.js';
+import { withRecallSources } from './preferences.js';
+import { transaction } from './sqlite.js';
+import { records } from './store.js';
+import { terms } from './terms.js';
+
+const defaults = { quick: [3, 500], standard: [5, 1500], complex: [8, 3000] } as const;
+const policy = 'local-role-v1';
+export type RecallInput = {
+	role: BriefRole;
+	profile?: Profile;
+	query: string;
+	files: string[];
+	task?: string;
+	run?: string;
+};
+type Candidate = {
+	id: string;
+	version: number;
+	scope: string;
+	text: string;
+	topic: string;
+	rank: number;
+	proof: number;
+	verified: string;
+	source: string;
+	reason: string;
+	strength: number;
+};
+function limits(profile: Profile) {
+	const [items, tokens] = defaults[profile];
+	const cap = (name: string, max: number) => {
+		const value = Number(process.env[name]);
+		return Number.isSafeInteger(value) && value >= 0 ? Math.min(value, max) : max;
+	};
+	return { items: cap('VIBE_MEMORY_MAX_ITEMS', items), tokens: cap('VIBE_MEMORY_MAX_TOKENS', tokens) };
+}
+function estimate(value: unknown) {
+	const raw = JSON.stringify(value);
+	const ascii = raw.replace(/[^\p{ASCII}]/gu, '').length;
+	return Math.ceil(ascii / 3) + raw.length - ascii;
+}
+function budget(
+	input: RecallInput,
+	candidates: Candidate[],
+	omitted: Record<'duplicate' | 'budget' | 'ineligible' | 'unrelated' | 'conflict', number>,
+	indexed: boolean
+) {
+	const max = limits(input.profile ?? 'standard');
+	const topics = new Set<string>(),
+		texts = new Set<string>();
+	let used = 0;
+	const ordered = candidates.sort(
+		(a, b) =>
+			b.strength - a.strength ||
+			b.rank - a.rank ||
+			b.proof - a.proof ||
+			b.verified.localeCompare(a.verified) ||
+			a.id.localeCompare(b.id)
+	);
+	const selected = [];
+	for (const candidate of ordered) {
+		const { id, scope, version, text, source, reason, topic } = candidate;
+		const body = normalized(text);
+		if (topics.has(topic) || texts.has(body)) {
+			omitted.duplicate++;
+			continue;
+		}
+		const entry = { id, scope, version, text, source, reason, policy };
+		const cost = estimate(entry);
+		if (selected.length >= max.items || used + cost > max.tokens) {
+			omitted.budget++;
+			continue;
+		}
+		topics.add(topic);
+		texts.add(body);
+		used += cost;
+		selected.push(entry);
+	}
+	return {
+		selected,
+		summary: {
+			policy,
+			role: input.role,
+			profile: input.profile ?? 'standard',
+			indexed,
+			max,
+			used,
+			count: selected.length,
+			omitted,
+		},
+	};
+}
+function lessonRank(role: BriefRole, kind: string) {
+	switch (role) {
+		case 'coding':
+			return kind === 'decision' || kind === 'files' ? 3 : 1;
+		case 'branch-review':
+		case 'plan-review':
+			return kind === 'finding' ? 3 : 1;
+		case 'verify':
+			return kind === 'review' ? 3 : kind === 'finding' ? 2 : 1;
+		case 'lead':
+			return kind === 'decision' ? 3 : 1;
+	}
+}
+export async function recall(root: string, input: RecallInput, check = false) {
+	const identity = await resolveIdentity(root);
+	const state = await binding(identity);
+	if (!state || state.mode !== 'active' || state.projectId !== identity.projectId) return;
+	return withRecallSources(root, input.task, input.run, ({ project, actor, indexed }, view, once) =>
+		transaction(project, () => {
+			const rows = records(project, workspaceId(root));
+			const index = learningIndex(project);
+			const omitted = { ineligible: 0, unrelated: 0, conflict: 0, budget: 0, duplicate: 0 };
+			const candidates: Candidate[] = [];
+			const files = new Set(input.files.map((file) => file.replace(/^\.\//, '')));
+			const keys = [...new Set([...terms(input.query, 32), ...terms([...files].join(' '), 16)])];
+			const fts = new Set<string>();
+			if (indexed && keys.length) {
+				const expression = keys.map((key) => '"' + key.replaceAll('"', '""') + '"').join(' OR ');
+				for (const row of project
+					.prepare('SELECT title FROM memory_fts WHERE memory_fts MATCH ? ORDER BY rank,title LIMIT 128')
+					.all(expression))
+					fts.add(String(row.title));
+			}
+			const matches = (text: string) => {
+				const tokens = new Set(terms(text, 256));
+				return keys.filter((key) => tokens.has(key));
+			};
+			for (const row of rows) {
+				// Suspension, rejection and tracked paths require recorded learning events.
+				const history = index.get(row.id);
+				const info = history && learningItem(root, project, actor, row, history, check);
+				const evidence = row.evidence.filter((e) => !input.task || e.jiraKey !== input.task);
+				if (
+					row.status !== 'approved' ||
+					info?.paused ||
+					info?.state === 'rejected' ||
+					!evidence.length ||
+					unsafeInput(row.text, row.id)
+				) {
+					omitted.ineligible++;
+					continue;
+				}
+				const suggestion = evidence.find((e) => e.suggestion)?.suggestion;
+				const text =
+					row.kind === 'finding' ? 'Avoid: ' + row.text + (suggestion ? ' — ' + suggestion : '') : row.text;
+				if (unsafeInput(text)) {
+					omitted.ineligible++;
+					continue;
+				}
+				const file = [...files].some(
+					(path) =>
+						path &&
+						(text.includes(path) || history?.some((e) => e.action === 'track-file' && e.source === path))
+				);
+				const hits = matches(text);
+				const full = fts.has(row.id);
+				if (!file && !hits.length && !full) {
+					omitted.unrelated++;
+					continue;
+				}
+				const rank = lessonRank(input.role, row.kind);
+				candidates.push({
+					id: row.id,
+					scope: row.scope,
+					version: 1,
+					text,
+					topic: digest(normalized(row.text)),
+					rank,
+					strength: file ? 100 : Math.min(10, hits.length) + (full ? 0.25 : 0),
+					reason: [file ? 'path' : 'terms', full ? 'fts5' : 'exact', row.kind, input.role].join('/'),
+					proof: new Set(evidence.map((e) => e.jiraKey)).size,
+					verified: history?.filter((e) => e.action === 'verified').at(-1)?.time ?? '',
+					source: digest(JSON.stringify(evidence)),
+				});
+			}
+			const applies = (p: { role: string }) => p.role === 'all' || p.role === input.role;
+			const blocked = new Set(view.pending.filter((p) => p.conflict && applies(p)).map((p) => p.topic));
+			const effective = new Set<string>();
+			const prefs = [
+				...once.map((row) => ({ ...row, scope: 'task' as const })),
+				...view.history.filter((row) => row.current && !row.archived),
+			];
+			const order = { task: 3, project: 2, user: 1 };
+			prefs.sort(
+				(a, b) =>
+					order[b.scope] - order[a.scope] || Number(b.role === input.role) - Number(a.role === input.role)
+			);
+			for (const p of prefs) {
+				if (!applies(p) || effective.has(p.topic)) {
+					omitted.ineligible++;
+					continue;
+				}
+				effective.add(p.topic);
+				if (blocked.has(p.topic) && p.scope !== 'task') {
+					omitted.conflict++;
+					continue;
+				}
+				const text = p.topic + ' = ' + p.value;
+				if (unsafeInput(text)) {
+					omitted.ineligible++;
+					continue;
+				}
+				const hit = matches(p.topic);
+				if (p.scope !== 'task' && !hit.length && !matches(p.value).length) {
+					omitted.unrelated++;
+					continue;
+				}
+				candidates.push({
+					id: p.id,
+					version: p.version,
+					text,
+					topic: p.topic,
+					scope: p.scope,
+					source: digest(JSON.stringify(p.sources)),
+					reason: [p.scope, p.role, hit.length ? 'topic' : 'value'].join('/'),
+					rank: p.role === input.role ? 4 : 2,
+					strength: p.scope === 'task' ? 200 : hit.length ? 20 + hit.length : 1,
+					proof: new Set(p.sources).size,
+					verified: '',
+				});
+			}
+			return budget(input, candidates, omitted, indexed);
+		})
+	);
+}
+export type Recall = NonNullable<Awaited<ReturnType<typeof recall>>>;

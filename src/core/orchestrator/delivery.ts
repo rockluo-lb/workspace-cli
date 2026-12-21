@@ -1,7 +1,7 @@
 import { requireDecisions } from '../approval/decision.js';
 import { prepareCommands } from '../execution/test-scope.js';
 import { AppError } from '../shared/errors.js';
-import type { PRBuildInput, PRResult, VerifyResult } from '../shared/types.js';
+import type { PRResult, VerifyResult } from '../shared/types.js';
 import { humanReviewItems } from '../templates/human-review.js';
 import { renderVerifyReport } from '../templates/report-template.js';
 import type { WorkflowServices } from './workflow-services.js';
@@ -14,7 +14,11 @@ import {
 	updateTaskStatus,
 } from './workflow-state.js';
 
-export async function verifyTask(services: WorkflowServices, jiraKey: string): Promise<VerifyResult> {
+export async function verifyTask(
+	services: WorkflowServices,
+	jiraKey: string,
+	resumeChecks = false
+): Promise<VerifyResult> {
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
 	requireDecisions(progress, plan);
@@ -33,15 +37,19 @@ export async function verifyTask(services: WorkflowServices, jiraKey: string): P
 	);
 	await services.deps.taskStore.saveProgress(jiraKey, verifying);
 
-	const branchFiles = await services.deps.gitService.listChangedFiles(
-		branchDiffRange(progress, progress.baseRef ?? services.deps.config.baseBranch)
-	);
-	const results = await services.deps.verifyService.run(
-		progress.portable
-			? await services.portable.commands(jiraKey)
-			: await prepareCommands(services.deps.rootDir, services.deps.config.verify.taskCommands, branchFiles)
-	);
-	if (progress.portable) await services.portable.recordChecks(jiraKey, 'verify', results);
+	const commands = progress.portable
+		? await services.portable.commands(jiraKey)
+		: await prepareCommands(
+				services.deps.rootDir,
+				services.deps.config.verify.taskCommands,
+				await services.deps.gitService.listChangedFiles(
+					branchDiffRange(progress, progress.baseRef ?? services.deps.config.baseBranch)
+				)
+			);
+	const reused =
+		progress.portable && resumeChecks ? await services.portable.reusableChecks(jiraKey, commands) : undefined;
+	const results = reused?.results ?? (await services.deps.verifyService.run(commands));
+	if (progress.portable) await services.portable.recordChecks(jiraKey, 'verify', results, undefined, reused);
 	const reportPath = await services.deps.taskStore.writeReport(
 		jiraKey,
 		'verify-report.md',
@@ -58,38 +66,44 @@ export async function verifyTask(services: WorkflowServices, jiraKey: string): P
 		throw new AppError('VERIFY_FAILED', failed.lastError);
 	}
 
-	const waitsForAcceptance = progress.portable?.strict?.acceptanceTraceVersion || plan.spec?.verificationMethods;
+	const waitsForAcceptance = progress.portable || plan.spec?.verificationMethods;
 	if (!waitsForAcceptance)
 		await services.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(verifying, 'pr_ready'));
 	const outcome = waitsForAcceptance ? 'command checks passed; waiting for the acceptance result' : 'passed';
 	await services.deps.taskStore.appendLog(jiraKey, 'verify.log', `Task verification ${outcome} for ${jiraKey}`);
 	return {
 		jiraKey,
+		reusedFrom: reused?.attemptId,
 		reportPath,
 		results,
 	};
 }
 
-export async function preparePR(services: WorkflowServices, jiraKey: string): Promise<PRResult> {
-	const issue = await requireIssue(services, jiraKey);
-	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
+/** Both PR drafts and learned lessons must be backed by current delivery evidence. */
+export async function requireDelivery(services: WorkflowServices, jiraKey: string, purpose: 'pr' | 'learn') {
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
 	requireDecisions(progress, plan);
-	assertAllStepsCommitted(jiraKey, plan);
+	// Preserve the PR's actionable step error and learn's pre-verification status error.
+	if (purpose === 'pr' || progress.status === 'pr_ready') assertAllStepsCommitted(jiraKey, plan);
 	if (progress.status !== 'pr_ready') {
 		throw new AppError(
 			'TASK_NOT_VERIFIED',
 			`Task ${jiraKey} is ${progress.status}, not pr_ready. Run \`vibe verify ${jiraKey}\` until it passes.`
 		);
 	}
-	let acceptance: PRBuildInput['acceptance'];
-	if (progress.portable) {
-		await services.portable.ensureIdle(jiraKey);
-		await services.portable.requirePass(jiraKey, 'branch-review');
-		const verification = await services.portable.requirePass(jiraKey, 'verify');
-		if (verification.role === 'verify') acceptance = verification.acceptance;
-	}
+	if (!progress.portable) return { plan, progress };
+	await services.portable.ensureIdle(jiraKey);
+	await services.portable.requirePass(jiraKey, 'branch-review');
+	const verified = await services.portable.requirePass(jiraKey, 'verify');
+	return { plan, progress, verified };
+}
+
+export async function preparePR(services: WorkflowServices, jiraKey: string): Promise<PRResult> {
+	const issue = await requireIssue(services, jiraKey);
+	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
+	const { plan, progress, verified } = await requireDelivery(services, jiraKey, 'pr');
+	const acceptance = verified?.role === 'verify' ? verified.acceptance : undefined;
 	const prContext =
 		!progress.portable && services.deps.config.github.repository
 			? await services.deps.tools.github.preparePRContext(services.deps.config.github.repository, progress.branch)

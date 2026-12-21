@@ -2,14 +2,17 @@ import { Option, type Command } from 'commander';
 import type { StepType } from '../../core/shared/types.js';
 import { collect, readFileList, STEP_TYPES } from '../file-list.js';
 import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { printAfterWrite } from '../runtime.js';
+import { readTodos } from './todo.js';
 
 interface StepOptions {
 	message: string;
+	dev?: string;
+	todo?: string;
 	file: string[];
 	acceptance: string[];
 	filesFrom?: string;
-	fromDiff?: boolean;
+
 	type?: StepType;
 	description?: string;
 }
@@ -19,30 +22,40 @@ function addStepOptions(command: Command, defaultType: StepType): Command {
 		.requiredOption('--message <text>', 'Commit message body for the new step')
 		.option('--file <path>', 'File or glob the step may change (repeat for several)', collect, [] as string[])
 		.option('--files-from <path>', 'Text file listing one file or glob per line')
-		.option('--from-diff', 'Add every file currently changed in the worktree')
 		.option(
 			'--acceptance <id>',
-			'Acceptance criterion assigned to this strict repair step (repeatable)',
+			'Acceptance criterion assigned to this repair step (repeatable)',
 			collect,
 			[] as string[]
 		)
 		.addOption(new Option('--type <type>', 'Commit prefix of the step').choices(STEP_TYPES).default(defaultType))
+		.option('--dev <owner>', 'Assign infra, business or a named module')
 		.option('--description <text>', 'Step description for the brief and plan');
 }
 
 export function registerFixCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	addStepOptions(program.command('fix').argument('<jiraKey>'), 'fix')
+		.option('--todo <token>', 'Route an open TODO to its responsible developer')
 		.description('Append a follow-up step (fix, refactor or style) after all plan steps are committed')
 		.action(async (jiraKey: string, options: StepOptions) => {
 			const app = await getApp();
 			const files = [...options.file, ...(await readFileList(options.filesFrom))];
+			const todo =
+				options.todo !== undefined
+					? (await readTodos(app, jiraKey)).items.find((t) => t.token === options.todo && !t.completion)
+					: undefined;
+			if (options.todo !== undefined && !todo)
+				throw Error('TODO changed or completed. Read the current list again.');
 			const result = await app.orchestrator.addFixStep(jiraKey, options.message, files, {
 				type: options.type,
-				description: options.description,
+				dev: options.dev ?? todo?.dev,
+				todoToken: todo?.token,
+				description:
+					options.description ??
+					(todo ? [todo.observed, todo.expected, todo.disposition].join(' · ') : undefined),
 				acceptanceIds: options.acceptance,
-				fromDiff: options.fromDiff,
 			});
-			printValue('Add Step', result);
+			await printAfterWrite(app, jiraKey, 'Add Step', result);
 		});
 
 	addStepOptions(program.command('extend').argument('<jiraKey>'), 'feat')
@@ -54,29 +67,9 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 				type: options.type,
 				description: options.description,
 				acceptanceIds: options.acceptance,
-				fromDiff: options.fromDiff,
+				dev: options.dev,
 				replan: true,
 			});
-			printValue('Extend Plan', result);
-		});
-
-	program
-		.command('tweak')
-		.argument('<jiraKey>')
-		.requiredOption('--message <text>', 'Commit message body')
-		.addOption(new Option('--type <type>', 'Commit prefix').choices(STEP_TYPES).default('fix'))
-		.description('Lead commits a small worktree change (at most 3 files, 40 lines) as a checked step')
-		.action(async (jiraKey: string, options: { message: string; type: StepType }) => {
-			const app = await getApp();
-			printValue('Tweak', await app.orchestrator.tweakTask(jiraKey, options.message, { type: options.type }));
-		});
-
-	program
-		.command('sync')
-		.argument('<jiraKey>')
-		.description('Record commits made on the task branch outside vibe and reopen review and verification')
-		.action(async (jiraKey: string) => {
-			const app = await getApp();
-			printValue('Sync Task', await app.orchestrator.syncTask(jiraKey));
+			await printAfterWrite(app, jiraKey, 'Extend Plan', result);
 		});
 }

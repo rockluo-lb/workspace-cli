@@ -3,14 +3,15 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { shellQuote } from '../execution/files-placeholder.js';
-import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/strict.js';
+import { planVersion } from '../portable/artifacts.js';
+import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/checked-commit.js';
 import { AppError } from '../shared/errors.js';
 import type { CommitStepResult, ExecutionPlan, PlanStep, ProgressState } from '../shared/types.js';
 import { assertValidCommitMessage } from '../shared/validation.js';
 import { assertStepTransition } from '../state/state-machine.js';
 import { otherStepFiles } from './plan-state.js';
 import type { WorkflowServices } from './workflow-services.js';
-import { hasCurrentCheck, requirePlan, requireProgress } from './workflow-state.js';
+import { hasCurrentCheck, requirePlan, requireProgress, requireRepoContext } from './workflow-state.js';
 
 export async function commitStep(
 	services: WorkflowServices,
@@ -24,18 +25,49 @@ export async function commitStep(
 	if (!step) {
 		throw new AppError('STEP_NOT_FOUND', `Step ${stepId} not found for ${jiraKey}`);
 	}
-	const intentPath = progress.portable?.strict ? services.portable.commitIntentPath(jiraKey, progress) : undefined;
+	const intentPath = progress.portable ? services.portable.commitIntentPath(jiraKey, progress) : undefined;
 	const pending = intentPath && (await readCommitIntent(intentPath));
+	const runCommit = () => services.deps.gitService.commit(step.commitMessage);
+	const recheck = async (head: string, files: string[]) => {
+		const guard = services.deps.diffGuard.validate(step, files, otherStepFiles(plan, stepId));
+		if (!guard.ok) throw new AppError('DIFF_OUT_OF_SCOPE', guard.errors.join('; '));
+		const result = await services.deps.executor.execute({
+			jiraKey,
+			step,
+			repoContext: await requireRepoContext(services, jiraKey),
+			changedFiles: files,
+		});
+		const checks = result.verifyResults ?? [];
+		await services.deps.taskStore.appendLog(
+			jiraKey,
+			'step-' + stepId + '.log',
+			JSON.stringify({
+				postHookHead: head,
+				files,
+				checks: checks.map(({ command, code }) => ({ command, code })),
+			})
+		);
+		if (!checks.length || checks.some((c) => c.code !== 0))
+			throw new AppError(
+				'VERIFY_FAILED',
+				'Commit ' +
+					head +
+					' retained. Post-hook checks failed. Inspect the step log before retrying. Do not reset.'
+			);
+	};
 	if (pending) {
 		await services.portable.ensureIdle(jiraKey, true);
-		if (progress.status === 'aborted' || pending.step !== stepId || pending.message !== step.commitMessage)
+		if (
+			progress.status === 'aborted' ||
+			pending.planHash !== planVersion(plan) ||
+			pending.step !== stepId ||
+			pending.message !== step.commitMessage
+		)
 			throw new Error(
 				`Checked commit intent refers to step ${pending.step}; restore its reviewed plan before retrying`
 			);
-		const sha = await completeCheckedCommit(services.deps.rootDir, progress.branch, pending, () =>
-			services.deps.gitService.commit(step.commitMessage)
-		);
-		return recordStepCommit(services, jiraKey, progress, plan, step, sha, [], [], intentPath);
+		const sha = await completeCheckedCommit(services.deps.rootDir, progress.branch, pending, runCommit, recheck);
+		return recordStepCommit(services, jiraKey, progress, plan, step, sha, pending.files, [], intentPath);
 	}
 	if (step.status === 'committed') {
 		throw new AppError('STEP_ALREADY_COMMITTED', `Step ${stepId} is already committed.`);
@@ -72,17 +104,16 @@ export async function commitStep(
 		throw new AppError('DIFF_OUT_OF_SCOPE', `${guard.errors.join('; ')}${hint}`);
 	}
 
-	const git = progress.portable?.strict ? simpleGit(services.deps.rootDir) : undefined;
+	const git = progress.portable ? simpleGit(services.deps.rootDir) : undefined;
 	if (git) {
 		const staged = (await git.raw(['diff', '--cached', '--name-only', '--no-renames', '-z']))
 			.split('\0')
 			.filter(Boolean);
 		if (staged.some((file) => !changedFiles.includes(path.normalize(file))))
-			throw new Error('Strict commit found staged files outside the checked changes');
+			throw new Error('Vibe commit found staged files outside the checked changes');
 	}
 	await services.deps.gitService.addFiles(changedFiles);
 
-	const runCommit = () => services.deps.gitService.commit(step.commitMessage);
 	const sha = intentPath
 		? await completeCheckedCommit(
 				services.deps.rootDir,
@@ -92,9 +123,12 @@ export async function commitStep(
 					services.deps.rootDir,
 					stepId,
 					step.commitMessage,
-					progress.commits.at(-1)?.sha ?? progress.portable!.baseSha
+					progress.commits.at(-1)?.sha ?? progress.portable!.baseSha,
+					planVersion(plan),
+					changedFiles
 				),
-				runCommit
+				runCommit,
+				recheck
 			)
 		: await runCommit();
 	return recordStepCommit(services, jiraKey, progress, plan, step, sha, changedFiles, guard.warnings, intentPath);
@@ -115,9 +149,8 @@ async function recordStepCommit(
 	if (step.status !== 'committed') {
 		assertStepTransition(step.status, 'committed');
 		step.status = 'committed';
-		// Legacy plans collect actual paths. Strict plans retain the approved scope.
-		if (!progress.portable?.strict)
-			step.expectedFiles = [...new Set([...step.expectedFiles, ...changedFiles])].sort();
+		// Legacy plans collect actual paths. Vibe plans retain the approved scope.
+		if (!progress.portable) step.expectedFiles = [...new Set([...step.expectedFiles, ...changedFiles])].sort();
 		await services.deps.taskStore.savePlan(jiraKey, plan);
 	}
 	delete progress.checkedStep;

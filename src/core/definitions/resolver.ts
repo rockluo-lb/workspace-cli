@@ -50,7 +50,7 @@ interface SkillText extends DefinitionText {
 	optionalReferences?: DefinitionText[];
 }
 
-export async function resolveDefinitions(enabledSkills: readonly string[] = []) {
+export async function definitionsRoot() {
 	const here = path.dirname(fileURLToPath(import.meta.url));
 	const candidates = ['../../..', '../../../..'].map((relative) => path.resolve(here, relative, 'definitions'));
 	const exists = await Promise.all(
@@ -59,6 +59,10 @@ export async function resolveDefinitions(enabledSkills: readonly string[] = []) 
 	const root = candidates.find((_, index) => exists[index]);
 	if (!root) throw new AppError('CAPABILITY_UNAVAILABLE', 'The packaged Vibe workflow definitions are missing');
 
+	return root;
+}
+export async function resolveDefinitions(enabledSkills: readonly string[] = []) {
+	const root = await definitionsRoot();
 	const read = async (relative: string): Promise<DefinitionText> => ({
 		reference: `definitions/${relative}`,
 		content: await fs.readFile(path.join(root, relative), 'utf8'),

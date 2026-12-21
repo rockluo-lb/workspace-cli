@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import type { AIProvider, ExecuteStepInput, ExecuteStepResult, VerifyService } from '../shared/types.js';
+import { isScopeDirectory } from './scope-files.js';
 import { prepareCommands } from './test-scope.js';
 
 export class DefaultStepExecutor {
@@ -11,8 +12,9 @@ export class DefaultStepExecutor {
 	) {}
 
 	async execute(input: ExecuteStepInput): Promise<ExecuteStepResult> {
+		const expectedFiles = input.step.expectedFiles.filter((file) => !isScopeDirectory(this.rootDir, file));
 		const fileSummaries = await Promise.all(
-			input.step.expectedFiles.slice(0, input.maxFiles ?? 6).map(async (filePath) => {
+			expectedFiles.slice(0, input.maxFiles ?? 6).map(async (filePath) => {
 				const absolutePath = path.join(this.rootDir, filePath);
 				const exists = await fs.pathExists(absolutePath);
 				const excerpt = exists
@@ -27,7 +29,7 @@ export class DefaultStepExecutor {
 
 		const draft = await this.aiProvider.prepareStepExecution({
 			jiraKey: input.jiraKey,
-			step: input.step,
+			step: { ...input.step, expectedFiles },
 			repoContext: input.repoContext,
 			fileSummaries,
 			dryRun: input.dryRun,
@@ -42,7 +44,7 @@ export class DefaultStepExecutor {
 				);
 
 		return {
-			changedFiles: input.step.expectedFiles,
+			changedFiles: expectedFiles,
 			summary: draft.summary,
 			warnings: draft.warnings,
 			verifyResults,

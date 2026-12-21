@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { glob } from 'node:fs/promises';
 import path from 'node:path';
 import { AppError } from '../shared/errors.js';
@@ -12,6 +13,11 @@ function normalize(file: string): string {
 	return relative;
 }
 
+// Existing plans can include directories returned by recursive globs.
+export function isScopeDirectory(rootDir: string, file: string): boolean {
+	return file.endsWith('/') || !!statSync(path.join(rootDir, file), { throwIfNoEntry: false })?.isDirectory();
+}
+
 /**
  * Normalizes scope entries to repository-relative paths and expands glob patterns
  * (`src/feature/**`) against existing files. Plain paths may name files that do not exist yet.
@@ -21,18 +27,25 @@ export async function resolveScopeFiles(rootDir: string, entries: string[]): Pro
 	for (const entry of entries.map((item) => item.trim()).filter(Boolean)) {
 		const pattern = normalize(entry);
 		if (!GLOB_CHARS.test(pattern)) {
-			files.add(pattern);
+			if (!isScopeDirectory(rootDir, pattern)) files.add(pattern);
 			continue;
 		}
 		let matched = 0;
 		for await (const file of glob(pattern, {
 			cwd: rootDir,
-			exclude: (name) => ['node_modules', '.git'].includes(path.basename(String(name))),
+			withFileTypes: true,
+			exclude: (entry) => ['node_modules', '.git'].includes(entry.name),
 		})) {
-			files.add(normalize(String(file)));
+			if (!file.isFile()) continue;
+			files.add(normalize(path.relative(rootDir, path.join(file.parentPath, file.name))));
 			matched += 1;
 		}
 		if (matched === 0) throw new AppError('DIFF_OUT_OF_SCOPE', `Scope pattern matched no files: ${entry}`);
 	}
+	if (entries.length && !files.size)
+		throw new AppError(
+			'DIFF_OUT_OF_SCOPE',
+			'Scope requires files. Use a pattern such as src/feature/** for a directory.'
+		);
 	return [...files].sort();
 }

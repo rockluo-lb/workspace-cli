@@ -1,6 +1,7 @@
+import type { Command } from 'commander';
 import fs from 'fs-extra';
 import { resolveStateBaseDir, resolveWorkspaceStateDir } from '../../core/shared/state-paths.js';
-import type { Command } from 'commander';
+import { acquireWriteLock } from '../../core/state/write-lock.js';
 import { printValue } from '../runtime.js';
 
 export function registerCleanCommand(program: Command): void {
@@ -34,7 +35,12 @@ export function registerCleanCommand(program: Command): void {
 				return;
 			}
 
-			await fs.remove(stateRoot);
+			const release = await acquireWriteLock(stateRoot);
+			try {
+				await fs.remove(stateRoot);
+			} finally {
+				await release();
+			}
 			printValue('Clean Workspace', {
 				stateBase: resolveStateBaseDir(),
 				path: stateRoot,

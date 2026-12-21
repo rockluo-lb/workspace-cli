@@ -10,10 +10,38 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 	const progress = await requireProgress(services, jiraKey);
 	const plan = await services.deps.taskStore.loadPlan(jiraKey);
 	const pendingSteps = plan?.steps.filter((step) => step.status !== 'committed').map((step) => step.id) ?? [];
+	if (progress.awaitingBase && progress.status === 'initialized')
+		return {
+			jiraKey,
+			status: progress.status,
+			pendingSteps,
+			actionKind: 'base',
+			nextAction:
+				'Ask the user in Simplified Chinese for the base branch of ' +
+				progress.branch +
+				'. After the reply, run vibe base ' +
+				jiraKey +
+				' --base <branch>',
+		};
 	const pending = pendingDecision(progress, plan);
 	if (pending)
 		return { jiraKey, status: progress.status, nextAction: pending.nextAction, pendingSteps, decision: pending };
 	const currentStepStatus = plan?.steps.find((step) => step.id === progress.currentStep)?.status;
+	if (
+		!progress.portable &&
+		progress.status === 'coding' &&
+		progress.currentStep &&
+		pendingSteps.includes(progress.currentStep) &&
+		(progress.codeReviewIteration ?? 0) > 0 &&
+		(progress.lastRiskScore ?? 0) > services.deps.config.codeReview.riskThreshold
+	) {
+		return {
+			jiraKey,
+			status: progress.status,
+			pendingSteps,
+			nextAction: `Resolve the remaining findings in step-${progress.currentStep}-code-review.md, then rerun vibe code ${jiraKey} --step ${progress.currentStep}`,
+		};
+	}
 	const canCommit =
 		!progress.portable &&
 		progress.status === 'coding' &&
@@ -23,48 +51,51 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 		['coded', 'verified', 'reviewed'].includes(currentStepStatus) &&
 		(await hasCurrentCheck(services, progress, plan, progress.currentStep));
 	const portableNext =
-		progress.portable &&
-		!['initialized', 'context_ready', 'aborted'].includes(progress.status) &&
-		(progress.portable.strict || !['planned', 'reviewing'].includes(progress.status))
+		progress.portable && !['initialized', 'context_ready', 'aborted'].includes(progress.status)
 			? await services.portable.nextAction(jiraKey)
 			: undefined;
-	const nextAction =
-		portableNext ??
-		(() => {
-			switch (progress.status) {
-				case 'initialized':
-					return `vibe context ${jiraKey}`;
-				case 'context_ready':
-					return progress.portable ? `vibe plan ${jiraKey} --from <plan.json>` : `vibe plan ${jiraKey}`;
-				case 'planned':
-					return `vibe review ${jiraKey}`;
-				case 'reviewing':
-					return `Resolve the open questions in review.md with the user, then rerun \`vibe plan ${jiraKey}\` and \`vibe review ${jiraKey}\`.`;
-				case 'plan_approved':
-					return `vibe code ${jiraKey} --step ${pendingSteps[0] ?? 1}`;
-				case 'coding':
-					if (canCommit) return `vibe commit ${jiraKey} --step ${progress.currentStep}`;
-					if (progress.currentStep && pendingSteps.includes(progress.currentStep))
-						return `vibe code ${jiraKey} --step ${progress.currentStep}`;
-					return pendingSteps.length > 0
-						? `vibe code ${jiraKey} --step ${pendingSteps[0]}`
-						: `vibe verify ${jiraKey}`;
-				case 'code_review':
-					return `vibe code-review ${jiraKey} --step ${progress.currentStep ?? pendingSteps[0] ?? 1}`;
-				case 'verifying':
-					return `vibe verify ${jiraKey}`;
-				case 'pr_ready':
-					return `vibe pr ${jiraKey}`;
-				case 'failed':
-					return `Inspect logs under ${path.join(services.deps.stateRoot, 'tasks', jiraKey, 'logs')} and rerun the last safe command.`;
-				case 'aborted':
-					return `Task ${jiraKey} is aborted. Re-run vibe start if you want a fresh task.`;
-			}
-		})();
+	if (portableNext) {
+		const worker = await services.portable.reviewWorker(jiraKey, progress, portableNext.actionKind);
+		return { jiraKey, status: progress.status, pendingSteps, ...portableNext, ...(worker && { worker }) };
+	}
+	const nextAction = (() => {
+		switch (progress.status) {
+			case 'initialized':
+				return `vibe context ${jiraKey}`;
+			case 'context_ready':
+				return progress.portable ? `vibe plan ${jiraKey} --from <plan.json>` : `vibe plan ${jiraKey}`;
+			case 'planned':
+				return `vibe review ${jiraKey}`;
+			case 'reviewing':
+				return `Resolve the open questions in review.md with the user, then rerun \`vibe plan ${jiraKey}\` and \`vibe review ${jiraKey}\`.`;
+			case 'plan_approved':
+				return pendingSteps.length
+					? `vibe code ${jiraKey} --step ${pendingSteps[0]}`
+					: `vibe verify ${jiraKey}`;
+			case 'coding':
+				if (canCommit) return `vibe commit ${jiraKey} --step ${progress.currentStep}`;
+				if (progress.currentStep && pendingSteps.includes(progress.currentStep))
+					return `vibe code ${jiraKey} --step ${progress.currentStep}`;
+				return pendingSteps.length > 0
+					? `vibe code ${jiraKey} --step ${pendingSteps[0]}`
+					: `vibe verify ${jiraKey}`;
+			case 'code_review':
+				return `vibe code-review ${jiraKey} --step ${progress.currentStep ?? pendingSteps[0] ?? 1}`;
+			case 'verifying':
+				return `vibe verify ${jiraKey}`;
+			case 'pr_ready':
+				return `vibe pr ${jiraKey}`;
+			case 'failed':
+				return `Inspect logs under ${path.join(services.deps.stateRoot, 'tasks', jiraKey, 'logs')} and rerun the last safe command.`;
+			case 'aborted':
+				return `Task ${jiraKey} is aborted. Re-run vibe start if you want a fresh task.`;
+		}
+	})();
 
 	return {
 		jiraKey,
 		status: progress.status,
+		...(progress.status === 'pr_ready' && { actionKind: 'pr' as const }),
 		nextAction,
 		pendingSteps,
 	};
@@ -72,7 +103,7 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 
 export async function abortTask(services: WorkflowServices, jiraKey: string): Promise<AbortTaskResult> {
 	const progress = await requireProgress(services, jiraKey);
-	if (progress.portable?.strict) await services.portable.ensureIdle(jiraKey);
+	if (progress.portable) await services.portable.ensureIdle(jiraKey);
 	const aborted = updateTaskStatus(progress, 'aborted');
 	await services.deps.taskStore.saveProgress(jiraKey, aborted);
 	const commitLine =

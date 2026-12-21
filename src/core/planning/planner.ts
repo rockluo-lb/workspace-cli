@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { devSchema } from '../contracts/dev.js';
 import { planTraceFields } from '../contracts/plan-trace-schema.js';
 import { taskSpecSchema } from '../contracts/task-spec.js';
 import { AppError } from '../shared/errors.js';
@@ -15,6 +16,7 @@ import { commitBody, renderBranchName, renderCommitMessage } from '../shared/val
 import { renderPlanMarkdown } from '../templates/plan-template.js';
 
 const planStepDraftSchema = z.object({
+	dev: devSchema.optional(),
 	title: z.string().min(1),
 	description: z.string().optional(),
 	rationale: z.string().optional(),
@@ -25,6 +27,7 @@ const planStepDraftSchema = z.object({
 });
 
 const planDraftSchema = z.object({
+	infraSession: z.string().trim().min(1).optional(),
 	...planTraceFields,
 	spec: taskSpecSchema.optional(),
 	summary: z.string().optional(),
@@ -68,6 +71,7 @@ function normalizeStep(jiraKey: string, config: VibeConfig, step: Partial<PlanSt
 	const body = commitBody(step.commitMessage, title.toLowerCase());
 	return {
 		id: index + 1,
+		...(step.dev && { dev: devSchema.parse(step.dev) }),
 		title,
 		description: step.description?.trim() || `Implement ${title}.`,
 		rationale: step.rationale,

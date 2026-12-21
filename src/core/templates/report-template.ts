@@ -77,7 +77,7 @@ ${
 	review.needsDecision
 		? '- 等待人工决策。运行 `vibe decision <JIRA_KEY>` 查看待确认事项。'
 		: review.approved
-			? '- 计划检查通过。运行 `vibe resume <JIRA_KEY>` 查看下一步，Strict 模式仍需独立审核。'
+			? '- 计划检查通过。运行 `vibe resume <JIRA_KEY>` 查看下一步，仍需独立审核。'
 			: '- 请携带上述未决问题询问用户，补充信息后重新运行 `vibe plan` 完善计划，再次 `vibe review`。'
 }
 `;
@@ -120,7 +120,9 @@ ${review.signals.map((signal) => `- ${signal}`).join('\n') || '- None'}
 ${
 	review.passed
 		? '- 风险足够低，可以提交该步骤 (`vibe commit <JIRA_KEY> --step N`)。'
-		: '- 请先按上述发现精简/修正代码（优先消除过度设计），再重新运行 `vibe code-review <JIRA_KEY> --step N`。'
+		: review.retryExhausted
+			? '- 已达到重试上限，风险仍超标。停止自动重试，处理剩余风险并重新执行步骤检查后再评审。'
+			: '- 请先按上述发现精简/修正代码（优先消除过度设计），再重新运行 `vibe code-review <JIRA_KEY> --step N`。'
 }
 `;
 }

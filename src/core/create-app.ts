@@ -8,17 +8,26 @@ import { MockAIProvider } from './planning/mock-ai-provider.js';
 import { HeuristicPlanReviewer } from './planning/plan-reviewer.js';
 import { DefaultPlanner } from './planning/planner.js';
 import { DefaultRepoContextAnalyzer } from './repo/repo-context-analyzer.js';
-import { loadOrCreateConfig } from './shared/config.js';
+import { loadOrCreateConfig, readConfig } from './shared/config.js';
 import { createLogger } from './shared/logger.js';
-import { ensureStateBaseDir, resolveWorkspaceStateDir } from './shared/state-paths.js';
+import { ensureStateBaseDir, resolveWorkspaceStateDir, type StateBaseInit } from './shared/state-paths.js';
 import { FileTaskStore } from './state/task-store.js';
 import { MarkdownPrBuilder } from './templates/pr-builder.js';
 import { createExternalToolAdapter } from './tools/tool-factory.js';
 
-export async function createApp(rootDir: string) {
-	const stateBase = await ensureStateBaseDir();
+export async function createApp(rootDir: string, initialized?: StateBaseInit) {
+	const stateBase = initialized ?? (await ensureStateBaseDir());
 	const stateRoot = resolveWorkspaceStateDir(rootDir, stateBase.baseDir);
 	const config = await loadOrCreateConfig(rootDir, stateRoot);
+	return { stateBase, ...assembleApp(rootDir, stateRoot, config) };
+}
+
+export async function createQueryApp(rootDir: string) {
+	const stateRoot = resolveWorkspaceStateDir(rootDir);
+	return assembleApp(rootDir, stateRoot, await readConfig(rootDir, stateRoot));
+}
+
+function assembleApp(rootDir: string, stateRoot: string, config: Awaited<ReturnType<typeof readConfig>>) {
 	const logger = createLogger();
 	const tools = createExternalToolAdapter(config);
 	const aiProvider = new MockAIProvider();
@@ -43,12 +52,11 @@ export async function createApp(rootDir: string) {
 		verifyService,
 		taskStore,
 		aiProvider,
-		diffGuard: new DefaultDiffGuard(),
+		diffGuard: new DefaultDiffGuard(rootDir),
 		prBuilder: new MarkdownPrBuilder(),
 	});
 
 	return {
-		stateBase,
 		stateRoot,
 		config,
 		logger,

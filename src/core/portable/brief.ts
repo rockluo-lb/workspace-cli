@@ -1,14 +1,21 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { briefSchema, CONTRACT_VERSION, type ContextSource, type RoleBrief } from '../contracts/brief-schema.js';
+import { devOwner } from '../contracts/dev.js';
 import { resolveDefinitions } from '../definitions/resolver.js';
-import { approvedForBrief, latestHandoffByStep, loadLessons } from '../memory/lessons.js';
+import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
+import { latestHandoffByStep } from '../memory/lessons.js';
 import { activeRequirements, renderPlanTrace } from '../planning/plan-trace.js';
 import { loadProjectRules } from '../repo/project-rules.js';
-import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
-import type { BriefOptions, ExecutionPlan, JiraIssueContext, ProgressState } from '../shared/types.js';
+import type {
+	BriefOptions,
+	ExecutionPlan,
+	JiraIssueContext,
+	PortableDefinitions,
+	ProgressState,
+} from '../shared/types.js';
 import { acceptanceMapping, renderAcceptanceMapping } from './acceptance.js';
-import { hash, sharedSource, type Snapshot } from './artifacts.js';
+import { sharedSource, type Snapshot } from './artifacts.js';
 
 export async function assembleBrief(input: {
 	root: string;
@@ -22,7 +29,7 @@ export async function assembleBrief(input: {
 	snapshot: Snapshot;
 	commands: string[];
 	reviewBaseSha?: string;
-	strict?: NonNullable<RoleBrief['strict']> & { history: string };
+	reviewContext: NonNullable<RoleBrief['reviewContext']> & { history: string };
 	planPath?: string;
 	checkReportPath?: string;
 }): Promise<RoleBrief> {
@@ -31,25 +38,21 @@ export async function assembleBrief(input: {
 	const sources: ContextSource[] = [];
 	async function source(kind: ContextSource['kind'], reference: string, content: string) {
 		const id = `source-${sources.length + 1}`;
-		const snapshot = input.strict
-			? await sharedSource(input.strict.history, reference, content)
-			: { reference, snapshotPath: path.join(attemptDir, `${id}.txt`), contentHash: hash(content) };
-		if (!input.strict) await fs.writeFile(snapshot.snapshotPath, content, { flag: 'wx' });
+		const snapshot = await sharedSource(input.reviewContext.history, reference, content);
 		sources.push({ id, kind, ...snapshot });
 		return id;
 	}
 	const rules: RoleBrief['rules'] = [];
-	if (portable.definitions || portable.strict?.skills) {
-		const pinned = portable.definitions
-			? [
-					...portable.definitions.documents,
-					...portable.definitions.skills.filter((skill) => skill.roles.includes(options.role)),
-				]
-			: (portable.strict?.skills ?? []);
-		for (const { reference, snapshotPath, contentHash } of pinned) {
+	if (portable.definitions) {
+		const pinned: PortableDefinitions['documents'] = [
+			...portable.definitions.documents,
+			...portable.definitions.skills.filter((skill) => skill.roles.includes(options.role)),
+		];
+		for (const { reference, snapshotPath, contentHash, requiredFor } of pinned) {
+			const required = requiredFor?.includes(options.role) ?? true;
 			const id = `source-${sources.length + 1}`;
 			sources.push({ id, kind: 'rule', reference, snapshotPath, contentHash });
-			rules.push({ sourceId: id, required: true });
+			rules.push({ sourceId: id, required });
 		}
 		for (const skill of portable.definitions?.skills ?? []) {
 			if (!skill.roles.includes(options.role)) continue;
@@ -74,23 +77,23 @@ export async function assembleBrief(input: {
 	if (projectRules.agentsMd)
 		rules.push({
 			sourceId: await source('rule', 'AGENTS.md', projectRules.agentsMd),
-			content: input.strict ? undefined : projectRules.agentsMd,
 			required: true,
 		});
 	for (const rule of [...projectRules.applied, ...projectRules.onDemand]) {
 		rules.push({
 			sourceId: await source('rule', rule.file, rule.content),
-			content: input.strict ? undefined : rule.content,
 			required: projectRules.applied.includes(rule),
 		});
 	}
 	const lessons = [];
-	for (const lesson of approvedForBrief(await loadLessons(resolveStateBaseDir()), workspaceId(root))) {
+	const memory = await selectMemory(root, issue, progress, options, plan);
+	for (const lesson of memory.lessons) {
 		lessons.push({
 			id: lesson.id,
 			sourceId: await source('lesson', lesson.id, JSON.stringify(lesson)),
 			text: lesson.text,
 			scope: lesson.scope,
+			...('version' in lesson && { version: lesson.version, reason: lesson.reason }),
 		});
 	}
 	const decisions = [];
@@ -110,8 +113,12 @@ export async function assembleBrief(input: {
 			summary: entry.text,
 		});
 	}
-	const previousReviewSource = input.strict?.previousReviewPath
-		? await source('handoff', 'Prior review receipt', await fs.readFile(input.strict.previousReviewPath, 'utf8'))
+	const previousReviewSource = input.reviewContext?.previousReviewPath
+		? await source(
+				'handoff',
+				'Prior review receipt',
+				await fs.readFile(input.reviewContext.previousReviewPath, 'utf8')
+			)
 		: undefined;
 	const planSource = input.planPath
 		? await source('decision', 'Current plan revision', await fs.readFile(input.planPath, 'utf8'))
@@ -147,17 +154,29 @@ export async function assembleBrief(input: {
 		diffRange: `${options.role === 'branch-review' ? (input.reviewBaseSha ?? portable.baseSha) : portable.baseSha}..${input.snapshot.headSha}`,
 		rules,
 		lessons,
+		...(memory.selection && { memory: memory.selection.summary }),
 		decisions,
-		notes: options.notes ?? [],
+		notes: [
+			'Write human-readable replies, handoffs, questions, review feedback, observations and blockers directly in Simplified Chinese. Preserve raw evidence, identifiers, commands, paths and enum values.',
+			'Report implementation deviations and missing designs in deviations with stable id, kind (implementation or design-gap), expected, observed and disposition. Use priority blocking for unresolved delivery blockers, important by default or advisory for suggestions. Include source and evidence when available. Reviewers and verifiers should name the responsible dev. Reuse IDs on follow-up and flag unresolved blockers.',
+			...(options.role === 'coding'
+				? [
+						devOwner(selectedStep!).startsWith('infra')
+							? 'Infrastructure Dev: inspect existing components and callers. Prefer reuse, composition and configuration. Build shared capabilities only for demonstrated needs and hand off compatibility constraints.'
+							: 'Business Dev: use agreed shared capabilities for pages, logic, APIs, permissions and failure states. Consult Lead before changing a shared contract.',
+					]
+				: []),
+			...(options.notes ?? []),
+		],
 		handoff,
 		contextSources: sources,
 	};
-	const strict = input.strict && {
-		contextVersion: input.strict.contextVersion,
-		issueVersion: input.strict.issueVersion,
-		reviewerSessionId: input.strict.reviewerSessionId,
-		previousReviewAttemptId: input.strict.previousReviewAttemptId,
-		previousReviewPath: input.strict.previousReviewPath
+	const reviewContext = {
+		contextVersion: input.reviewContext.contextVersion,
+		issueVersion: input.reviewContext.issueVersion,
+		reviewerSessionId: input.reviewContext.reviewerSessionId,
+		previousReviewAttemptId: input.reviewContext.previousReviewAttemptId,
+		previousReviewPath: input.reviewContext.previousReviewPath
 			? sources.find((item) => item.id === previousReviewSource)?.snapshotPath
 			: undefined,
 	};
@@ -177,16 +196,29 @@ export async function assembleBrief(input: {
 								checkReportPath: sources.find((item) => item.id === checkSource)?.snapshotPath,
 							}
 						: { step: null, steps };
-	return briefSchema.parse({ ...base, strict, role: options.role, ...extra });
+	return briefSchema.parse({ ...base, reviewContext, role: options.role, ...extra });
+}
+
+// Leave decisions blank. A template must never assert a passing result or invent evidence.
+export function resultTemplate(brief: RoleBrief) {
+	if (brief.role === 'lead') return;
+	const base = { attemptId: brief.attemptId, verdict: '', summary: '', openQuestions: [] };
+	if (brief.role === 'coding') return base;
+	const acceptance = brief.acceptanceTrace?.map(({ id }) => ({ id, status: '', evidence: [] }));
+	if (brief.role === 'verify') return { ...base, acceptance, missingCommands: [] };
+	return {
+		...base,
+		acceptance,
+		findings: [],
+		resolvedFindingIds: [],
+		...(brief.role === 'branch-review' && { checked: [], unreviewed: [] }),
+	};
 }
 
 export function renderPortableBrief(brief: RoleBrief): string {
-	const reusableRules =
-		brief.strict || brief.contextSources.some((source) => source.reference.startsWith('definitions/'));
-	const sourceInstructions = reusableRules
-		? 'Read the required rule and skill snapshots the first time their content hashes appear. Reuse unchanged snapshots in later rounds.'
-		: 'Read the role contract snapshot in contextSources first.';
-	const reviewInstructions = brief.strict?.previousReviewPath
+	const sourceInstructions =
+		'Read required sources once per content hash. Apply the shared contract and your assigned role card. Open optional sources only when relevant.';
+	const reviewInstructions = brief.reviewContext?.previousReviewPath
 		? ' Read the prior review receipt and explicitly close or carry forward its findings.'
 		: '';
 	const attachmentInstructions = brief.contextSources.some((source) => source.kind === 'attachment')
@@ -200,7 +232,7 @@ export function renderPortableBrief(brief: RoleBrief): string {
 		: brief.role === 'plan-review' || brief.role === 'branch-review'
 			? ' Return one acceptance outcome per criterion as covered, failed, blocked or not-covered. Covered requires evidence with a reference and observation, and other outcomes require a reason.'
 			: brief.role === 'verify'
-				? ' Return one acceptance outcome per criterion as passed, failed, blocked or not-covered. Passed requires evidence with a reference and observation. If verificationMethods are specified, include a matching evidence.kind, and other outcomes require a reason.'
+				? ' For visual checks, capture and inspect only the final UI state. Run vibe screenshot KEY --from FILE --name STATE [--mock] and use its reference with kind visual and a Chinese observation. Return one acceptance outcome per criterion as passed, failed, blocked or not-covered. Passed requires evidence with a reference and observation. If verificationMethods are specified, include a matching evidence.kind, and other outcomes require a reason.'
 				: '';
 	const trace = renderPlanTrace(brief);
 	const traceInstructions = brief.requirementRevisions?.length
@@ -210,5 +242,5 @@ export function renderPortableBrief(brief: RoleBrief): string {
 		brief.acceptanceTrace && brief.role === 'branch-review'
 			? ' Include the trigger, impact, and concrete evidence for must-fix findings. When passing, give checked evidence and list any unreviewed scope explicitly.'
 			: '';
-	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions}${attachmentInstructions}${acceptanceInstructions}${traceInstructions}${findingInstructions} Use this brief and its referenced materials. Return open questions to lead. Write the report to ${brief.reportPath}; return role-result JSON separately.\n\n## Acceptance criteria\n${acceptance}\n\n${trace ? `${trace}\n\n` : ''}## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
+	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions}${attachmentInstructions}${acceptanceInstructions}${traceInstructions}${findingInstructions} Use this brief and its referenced materials. ${brief.lessons.length ? memoryNotice + ' ' : ''}Return open questions to lead. Return compact JSON only. Fill resultTemplate with a pass, fail or blocked verdict and a Chinese summary. Supply actual evidence for positive outcomes and a reason for each other outcome. Never write report.md or edit attempt files. The CLI generates the report.\n\n## Acceptance criteria\n${acceptance}\n\n${trace ? `${trace}\n\n` : ''}## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
 }

@@ -1,5 +1,8 @@
+import { requireDecisions } from '../approval/decision.js';
+import { devOwner, devSchema } from '../contracts/dev.js';
 import { resolveScopeFiles } from '../execution/scope-files.js';
-import { validateAcceptanceIds } from '../portable/acceptance.js';
+import { repairFiles, validateAcceptanceIds } from '../portable/acceptance.js';
+import { dispatchAction } from '../portable/next-action.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
 import type { AddStepOptions, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';
@@ -18,9 +21,9 @@ export async function addStepScope(
 ): Promise<ScopeStepResult> {
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await services.deps.taskStore.loadProgress(jiraKey);
-	if (progress?.portable) await services.portable.ensureIdle(jiraKey);
-	if (progress?.portable?.strict) {
-		if (options?.fromDiff) throw new Error('Strict scope requires explicit files; --from-diff is disabled');
+	if (progress?.portable) {
+		await services.portable.ensureIdle(jiraKey);
+		if (options?.fromDiff) throw new Error('Vibe scope requires explicit files; --from-diff is disabled');
 		await services.deps.gitService.ensureCleanWorktree();
 	}
 	const step = plan.steps.find((item) => item.id === stepId);
@@ -32,7 +35,7 @@ export async function addStepScope(
 	}
 	const requested = [...files, ...(options?.fromDiff ? await services.deps.gitService.getDiffFiles() : [])];
 	if (requested.length === 0 && verifyCommands.length === 0) {
-		throw new AppError('PLAN_INVALID', 'Pass at least one --file, --files-from, --from-diff or --verify.');
+		throw new AppError('PLAN_INVALID', 'Pass at least one --file, --files-from or --verify.');
 	}
 	const missing = await findMissingScripts(services.deps.rootDir, verifyCommands);
 	if (missing.length > 0) {
@@ -48,7 +51,7 @@ export async function addStepScope(
 		step.verifyCommands = verifyCommands;
 	}
 	await services.deps.taskStore.savePlan(jiraKey, plan);
-	if (progress?.portable?.strict) {
+	if (progress?.portable) {
 		await savePlanReport(services, jiraKey, progress, plan);
 		if (progress.status !== 'planned')
 			await services.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(progress, 'planned'));
@@ -84,9 +87,9 @@ export async function addFixStep(
 ): Promise<FixStepResult> {
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
-	if (progress.portable) await services.portable.ensureIdle(jiraKey);
-	if (progress.portable?.strict) {
-		if (options.fromDiff) throw new Error('Strict tasks require explicit files; --from-diff is disabled');
+	if (progress.portable) {
+		await services.portable.ensureIdle(jiraKey);
+		if (options.fromDiff) throw new Error('Vibe tasks require explicit files; --from-diff is disabled');
 		await services.deps.gitService.ensureCleanWorktree();
 	}
 	if (progress.status === 'aborted') {
@@ -112,12 +115,43 @@ export async function addFixStep(
 		...(options.fromDiff ? await services.deps.gitService.getDiffFiles() : []),
 	]);
 	if (expectedFiles.length === 0) {
-		throw new AppError('PLAN_INVALID', 'Pass at least one --file, --files-from or --from-diff.');
+		throw new AppError('PLAN_INVALID', 'Pass at least one --file or --files-from.');
 	}
 	const stepId = Math.max(0, ...plan.steps.map((item) => item.id)) + 1;
 	const acceptanceIds = options.acceptanceIds ?? [];
 	validateAcceptanceIds(acceptanceIds, plan.acceptanceCriteria ?? [], `Step ${stepId}`);
+	const repair = options.feedback;
+	if (repair) {
+		const feedback = progress.acceptanceFeedback?.find((item) => item.request.requestId === repair.id);
+		if (
+			!feedback ||
+			feedback.fix ||
+			feedback.runId !== progress.portable?.runId ||
+			acceptanceIds.length !== 1 ||
+			acceptanceIds[0] !== feedback.acceptanceId ||
+			type !== 'fix' ||
+			options.replan ||
+			options.fromDiff
+		)
+			throw new AppError('PLAN_INVALID', 'Invalid acceptance feedback for this repair.');
+		requireDecisions(progress, plan);
+		const allowed = repairFiles(plan, feedback.acceptanceId);
+		if (expectedFiles.some((file) => !allowed.includes(file)))
+			throw new AppError('DIFF_OUT_OF_SCOPE', 'Repair exceeds acceptance scope.');
+		feedback.fix = {
+			stepId,
+			request: repair.request,
+			author: repair.author,
+			at: new Date().toISOString(),
+		};
+	}
+	const owners = new Set(
+		plan.steps.filter((s) => s.expectedFiles.some((f) => expectedFiles.includes(f))).map(devOwner)
+	);
+	const owner = options.dev ?? (!options.replan && owners.size === 1 ? [...owners][0] : undefined);
 	const step: PlanStep = {
+		...(owner && { dev: devSchema.parse(owner) }),
+		...(options.todoToken && { todoToken: options.todoToken }),
 		id: stepId,
 		title: `${label}: ${body}`,
 		description:
@@ -130,12 +164,8 @@ export async function addFixStep(
 		origin: options.replan ? 'extend' : 'fix',
 		...(acceptanceIds.length > 0 && { acceptanceIds }),
 	};
-	plan.steps = [...plan.steps, step];
-	await services.deps.taskStore.savePlan(jiraKey, plan);
-	await savePlanReport(services, jiraKey, progress, plan);
-
 	// Extending the scope changes the plan itself, so it goes back through plan review.
-	const replan = options.replan || Boolean(progress.portable?.strict);
+	const replan = options.replan || Boolean(progress.portable);
 	const reopened =
 		progress.status === 'planned' && replan
 			? { ...progress }
@@ -144,6 +174,10 @@ export async function addFixStep(
 	reopened.codeReviewIteration = 0;
 	reopened.lastError = undefined;
 	if (options.replan) reopened.reviewIteration = 0;
+	plan.steps = [...plan.steps, step];
+	await services.deps.taskStore.savePlan(jiraKey, plan);
+	await savePlanReport(services, jiraKey, progress, plan);
+
 	await services.deps.taskStore.saveProgress(jiraKey, reopened);
 	await services.deps.taskStore.appendLog(
 		jiraKey,
@@ -155,8 +189,8 @@ export async function addFixStep(
 		stepId,
 		commitMessage,
 		expectedFiles: step.expectedFiles,
-		nextAction: progress.portable?.strict
-			? `vibe brief ${jiraKey} --role plan-review`
+		nextAction: progress.portable
+			? dispatchAction(jiraKey, 'plan-review').nextAction
 			: options.replan
 				? `vibe review ${jiraKey}`
 				: `vibe code ${jiraKey} --step ${stepId}`,

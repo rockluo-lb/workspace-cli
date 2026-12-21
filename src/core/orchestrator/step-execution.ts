@@ -1,4 +1,5 @@
 import { requireDecisions } from '../approval/decision.js';
+import { expandFilesPlaceholder } from '../execution/files-placeholder.js';
 import { sameSnapshot, snapshot } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
 import type { CodeReviewResult, ExecuteStepResult, PlanStep } from '../shared/types.js';
@@ -35,13 +36,32 @@ export async function executeStep(
 	if (progress.portable && !options?.dryRun) await services.portable.requireActive(jiraKey, 'coding', stepId);
 	const beforeCheck =
 		!progress.portable && !options?.dryRun ? await snapshot(services.deps.rootDir, progress, plan) : undefined;
+	let changedFiles = options?.dryRun ? [] : await services.deps.gitService.getDiffFiles();
+	const formats = services.deps.config.verify.formatCommands;
+	if (progress.portable && formats?.length && changedFiles.length && !options?.dryRun) {
+		const scope = services.deps.diffGuard.validate(step, changedFiles, otherStepFiles(plan, stepId));
+		if (!scope.ok) throw new AppError('DIFF_OUT_OF_SCOPE', scope.errors.join('; '));
+		const results = await services.deps.verifyService.run(
+			await expandFilesPlaceholder(services.deps.rootDir, formats, changedFiles)
+		);
+		if (results.some((r) => r.code !== 0))
+			throw new AppError(
+				'VERIFY_FAILED',
+				'Formatting failed before checks: ' +
+					results
+						.filter((r) => r.code !== 0)
+						.map((r) => r.command)
+						.join(', ')
+			);
+		changedFiles = await services.deps.gitService.getDiffFiles();
+	}
 	const result = await services.deps.executor.execute({
 		jiraKey,
 		step,
 		repoContext,
 		dryRun: options?.dryRun,
 		maxFiles: services.deps.config.planning.maxFilesPerStep,
-		changedFiles: options?.dryRun ? [] : await services.deps.gitService.getDiffFiles(),
+		changedFiles,
 	});
 
 	if (progress.portable && !options?.dryRun)
@@ -78,6 +98,7 @@ export async function executeStep(
 		return result;
 	}
 
+	result.changedFiles = changedFiles;
 	const nextStatus = nextStatusForExecution(result);
 	assertStepTransition(step.status, nextStatus);
 	step.status = nextStatus;
@@ -119,7 +140,7 @@ export async function reviewCode(
 	const changedFiles = await services.deps.gitService.getDiffFiles();
 	const diffStats = await services.deps.gitService.getDiffStat();
 	const scopeResult = services.deps.diffGuard.validate(step, changedFiles, otherStepFiles(plan, stepId));
-	const iteration = (progress.codeReviewIteration ?? 0) + 1;
+	const iteration = progress.currentStep === stepId ? (progress.codeReviewIteration ?? 0) + 1 : 1;
 	const review = services.deps.codeReviewer.review({
 		jiraKey,
 		step,
@@ -159,7 +180,9 @@ export async function reviewCode(
 
 	const nextAction = review.passed
 		? `vibe commit ${jiraKey} --step ${stepId}`
-		: `Fix the ${review.findings.length} finding(s) in the code review report (remove over-engineering first), then rerun \`vibe code-review ${jiraKey} --step ${stepId}\`.`;
+		: review.retryExhausted
+			? `Stop automatic retries. Resolve the remaining risk in step-${stepId}-code-review.md and rerun step checks before review.`
+			: `Fix the ${review.findings.length} finding(s) in the code review report (remove over-engineering first), then rerun \`vibe code-review ${jiraKey} --step ${stepId}\`.`;
 
 	return {
 		jiraKey,
@@ -171,8 +194,8 @@ export async function reviewCode(
 }
 
 export async function requireLegacyCodeReview(services: WorkflowServices, key: string) {
-	if ((await services.deps.taskStore.loadProgress(key))?.portable?.strict)
-		throw new Error('Strict tasks require the delegated reviewer; use vibe brief --role branch-review');
+	if ((await services.deps.taskStore.loadProgress(key))?.portable)
+		throw new Error('Vibe tasks require the delegated reviewer; use vibe brief --role branch-review');
 }
 
 function nextStatusForExecution(result: ExecuteStepResult): PlanStep['status'] {

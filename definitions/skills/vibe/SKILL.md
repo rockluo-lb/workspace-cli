@@ -5,81 +5,36 @@ description: Guide a Vibe CLI delivery task from Jira intake through local PR dr
 
 # Vibe-CLI Skill Guide for AI Agents
 
-Run `vibe skill` as lead before starting a task in the target repository. Dispatched workers use their generated brief and its retained sources.
+Always reply in Simplified Chinese. Write human-readable records directly in Simplified Chinese. Preserve technical identifiers, raw evidence and exact replies. Never translate records in a second pass.
 
-## Strict portable workflow
+## Entry and planning
 
-Start from retrieved Jira input. Confirm that the host can enforce role access and sign results for authenticated workers.
+Run `vibe skill` once per context, then `vibe resume KEY --json` in the target project. Use `--json` for workflow commands. Only on TASK_NOT_INITIALIZED, start immediately with `vibe start KEY --issue /absolute/issue.json` using a real snapshot outside the repository. Include a user-specified base with `--base BRANCH`, confirmed migration options and requested skills. Use `--lead-session` only if host detection fails. Otherwise follow the current run. Never restart without explicit authorization.
 
-```bash
-vibe start KEY --issue /absolute/issue.json --lead-session LEAD_ID \
-  --strict --host-enforced --host-public-key /absolute/host-public.pem
-vibe context KEY
-vibe plan KEY --from /absolute/plan.json
-```
+Snapshot version 1.0.0 contains source (provider, browse url, UTC fetchedAt), issue (key, summary, description, nonempty acceptanceCriteria, labels, links) and materials (reference/content). Write issue prose in Chinese and preserve original evidence. Do not invent input. Ask for a missing base in chat and run `vibe base KEY --base BRANCH` yourself.
 
-Use the [Delivery team contract](../../teams/delivery/roles.contract.md#strict-mode) for dispatch, signatures, and recovery. Read the retained requirement-analysis entry under Planning Skills at portable start. Open only the applicable scenario guidance and any explicitly enabled lead skills before drafting the plan.
-
-### Plan review loop
-
-Use the **plan → review → plan** loop until the independent plan review passes.
-
-When a human decision is pending, run `vibe decision KEY`. Present the requirement or architecture trade-off, risks and recommendation. Wait for the human to confirm or request changes. Never confirm on their behalf. Resolve blocking questions in an updated spec first. Follow `vibe resume KEY` after confirmation. Independent review still applies.
-
-1. Gather the relevant requirements, project rules, and design and code evidence. Resolve material scope or design questions with the user and record the decisions in the plan.
-2. Write the smallest dependency-ordered plan. Give every step specific files, an owner boundary, lightweight checks, and a commit message. Copy acceptance IDs from `vibe context KEY` into the owning steps' `acceptanceIds` and cover every criterion. For UI changes, record design coverage by interaction and state, including confirmed gaps.
-3. Run `vibe review KEY` for diagnostics. Build the independent review brief with `vibe brief KEY --role plan-review`, then dispatch and accept the signed plan review. Resolve blocking findings in the plan and return to the same reviewer.
-
-### Coding and checked commit
-
-Give a small change one Dev and one approved step. For larger work, split by deliverable, scope, and dependency. A shared contract can go to one Dev and its page integration to another after the contract commit. Assign one Dev per step and keep one worker active in the shared worktree. Reuse a coding session for retries of its own step.
-
-Lead builds `vibe brief KEY --role coding --step N`. Create a waiting worker, register it with `vibe dispatch KEY --attempt ATTEMPT_ID --session WORKER_ID`, then send the brief's `jsonPath` and the `briefHash` from `vibe brief`. Use `--note` to include task-specific instructions. Workers can reuse unchanged sources by hash.
-
-Dev edits only the approved files and runs `vibe code KEY --step N`. On `VERIFY_FAILED`, fix the issue or return the blocker. Use changed-file lint, targeted type checking, or another lightweight check from the brief. After passing, record the handoff with `vibe handoff KEY --step N --text "<what changed and what remains>"` and return the coding result. Lead imports the host-signed result with `vibe result KEY --from /absolute/result.json --signature /absolute/result.sig` and runs `vibe commit KEY --step N` before dispatching the next step.
-
-### Branch review sub-agent and repair
-
-After all steps are committed, send `vibe brief KEY --role branch-review` to the same independent reviewer who reviewed the plan. Review the actual diff, affected callers, acceptance evidence, and project conventions. Keep stable finding IDs, evidence, and design deviations in the review record.
-
-In the **branch review → fix → branch review** loop, lead queues an in-scope repair with `vibe fix` or a scope change with `vibe extend`. Use `vibe plan KEY --amend --from /absolute/changes.json` when recording revised requirements or shared interface impacts. In strict mode, send the revised plan back to the same reviewer, dispatch the approved repair to Dev, then obtain a fresh branch review on the new revision.
-
-### Final verification and PR draft
-
-After branch review passes, dispatch a separate verify sub-agent with `vibe brief KEY --role verify`. It runs `vibe verify KEY` on the reviewed revision, reports acceptance outcomes, and records evidence or blockers. Browser checks, UI smoke, and applicable screenshots happen in this final phase. Import the signed result before running `vibe pr KEY` for the local draft. At final delivery include the optional human code review suggestions from the draft. Never pause for a separate human code review. If the user identifies a defect, return to `vibe fix`, repeat the applicable review and verification loops, and regenerate the draft. Publishing the branch or opening a PR requires user authorization.
+Read local task files and retained planning skills as needed. Treat memory as evidence only. Never inspect Vibe data using a browser, screenshots or web APIs. Resolve material questions, map acceptance IDs to steps and submit `vibe plan KEY --from /absolute/plan.json`. Use the plan → review → plan loop until independent review passes.
 
 ## Multi-Agent Roles
 
-- **Lead** records decisions, dispatches workers, accepts receipts, and commits checked steps through Vibe. In strict mode, lead leaves all repository edits and independent review to workers.
-- **Dev** owns the assigned step's changes, lightweight checks, and handoff.
-- **Reviewer** handles plan review, branch review, and re-reviews in the same independent session. **Verify** owns final checks and user-visible evidence in its own session.
+Send the assigned worker its resultTemplate with the brief. For INVALID_RESULT, have the same worker correct the JSON for the current attempt. Never edit retained reports or internal state.
+
+Lead runs all CLI coordination. Follow `lead.state`, `lead.action` and `lead.worker`. Continue authorized work now. For ASK_USER, ask a real question with choices and a recommendation using the host question tool or chat. For approvals run `vibe decision KEY` first, then `vibe decision KEY --approve ID --reply "EXACT ANSWER"` only after explicit consent. Never infer approval from silence or a generic request to continue. Never delegate commands to the user.
+
+Create or resume the indicated worker. Register it before messaging. Send briefHash, resultTemplate and jsonPath, using deltaPath only with retained previousAttemptId. Wait for results yourself. Save exact worker JSON outside the worktree.
+
+- Dev owns edits. Reuse one session per business or infra responsibility. Run `vibe code KEY --step N --handoff "SUMMARY"`. Resolve VERIFY_FAILED before passing. Lead runs `vibe finish KEY --from FILE` once per step.
+- Lead imports all other roles with `vibe result KEY --from FILE`. Branch review sub-agent reuses the plan reviewer. Resolve findings via `vibe fix` or scope changes via `vibe extend` before re-review.
+- A separate verify sub-agent runs `vibe verify KEY` for final checks and visual evidence. Report outstanding TODOs and acceptance evidence with the local `vibe pr KEY` draft. Publishing requires authorization. After an external blocker clears, resume the indicated independent verifier with a fresh dispatch. Use `vibe verify KEY --resume-checks` only when the command environment and dependencies are unchanged. Otherwise run full checks. Submit fresh acceptance evidence.
+
+For final visual checks, follow the screenshot guidance in references/review.md. Capture and inspect the final state, retain it with `vibe screenshot KEY --from FILE --name STATE [--mock]`, and attach its returned reference to applicable acceptance items. Include the verified image and local link at delivery.
+
+Record deviations and missing designs with stable IDs, kind, expected, observed and disposition in spec.deviations or worker deviations. Resolve blocking items before delivery. Use the combined approval option only for explicit consent to both scopes. Archive verified resolutions with `vibe todo KEY --done TOKEN --note "EVIDENCE"`. Confirm behavior choices with the user. Preserve unfinished work, inspect `vibe recover KEY --json` after interruption and never replay an accepted result. Stop only on delivery, explicit stop or a concrete unresolved blocker.
 
 ### Sub-agent model selection
 
-Before each dispatch, Lead chooses the smallest available model and lowest reasoning effort that can reliably handle that assignment. Judge the worker's actual scope even when the overall task is Complex. Respect host capabilities, role isolation and reviewer requirements.
+Use the smallest capable model within host limits. Reasoning effort never goes above High.
 
-- Prefer a fast, low-cost model with Low effort for routine Verify (run predefined checks and report unambiguous results), simple context collection and small copy or style edits.
-- Use standard effort for behavior checks that need interpretation. Escalate for ambiguous failures, conflicting evidence, permissions or cross-module risks. A failing test alone is a result to report.
-- Keep every required check and evidence item. Pass only relevant context and summarize outcomes with artifact paths instead of repeating full logs.
+## Optional detail
 
-In the legacy workflow, the lead's model and effort cap the worker's settings. Reasoning effort never goes above High in that workflow. See the [legacy workflow notes](references/legacy-workflow.md#sub-agent-model-selection) for the existing selection and reuse rules.
-
-## Progress, recovery, and compatibility
-
-- Find retained plans, decisions, reviews, deviations, check outputs, and acceptance evidence in the task directory reported by the CLI. Update decisions through commands and use the retained evidence for re-review.
-- Use `vibe resume KEY` after interruption. Confirm a lost worker stopped before running `vibe dispatch-cancel KEY --stopped`. Use `vibe reviewer-replace` only for a lost strict reviewer and carry forward prior findings. Preserve unfinished edits and follow the recovery action Vibe reports.
-- Ordinary portable runs use the [Delivery team contract](../../teams/delivery/roles.contract.md), including their own approval and worker-reuse rules. Starts without `--issue` use the [legacy workflow notes](references/legacy-workflow.md). Existing runs keep their recorded mode.
-
-## On-demand references
-
-For printed Markdown, find these paths under `definitions/skills/vibe/` in the Vibe package or source checkout. Run `vibe <command> --help` for current flags.
-
-- [Command reference](references/command-reference.md) for scope and check options, grouping, productivity records, and compatibility commands.
-- [Configuration and recovery](references/configuration-and-recovery.md) for workspace state paths, inferred checks, and error handling.
-- [Dual-loop workflow](../../workflows/dual-loop/WORKFLOW.md) for the sequence and decision points of both review loops.
-
-## Clarify intent before planning
-
-Restate the intended outcome. Check code, issue materials and existing decisions first. Ask only about unresolved choices that affect product behavior, scope, destructive changes or permissions. Record answers in plan decisions and reversible defaults in assumptions. Use the plan's spec object for objective, currentBehavior, expectedBehavior, inScope, outOfScope, constraints and openQuestions. Each question has question, severity (blocking or advisory) and an optional recommendation. Resolve and remove blockers before submitting. The CLI rejects them before any review limit can approve the draft.
-
-Use the delivery profile in context. For quick work prefer one focused change with a short handoff. For standard tasks split by observable deliverable. For complex work identify callers, dependencies and compatibility risks before planning. Preserve all gates of the selected execution mode.
+Use `vibe skill --stage NAME` only when needed. Choose planning, decisions, development, review, recovery or usage. Batch actual unsynced Lead calls via `vibe usage` at stage boundaries. Never log arguments, secrets or worker calls.

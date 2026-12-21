@@ -1,28 +1,128 @@
 import type { Command } from 'commander';
-import type { AppContext } from '../runtime.js';
+import { learningAction } from '../../contracts/learning.js';
+import { operationSchema } from '../../contracts/palace.js';
+import { choices } from '../../contracts/preferences.js';
+import { roleSchema } from '../../core/contracts/brief-schema.js';
+import { learning, listLessons, reviseLearning, setLessonStatus } from '../../core/memory/backend.js';
+import { managePalace, palaceStatus } from '../../core/memory/palace.js';
+import { preferences, propose, resolveProposal, undoPreference } from '../../core/memory/preferences.js';
+import { recall } from '../../core/memory/retrieval.js';
+import { profileSchema } from '../../core/routing/profile.js';
 import { printValue } from '../runtime.js';
 
-export function registerMemoryCommand(program: Command, getApp: () => Promise<AppContext>): void {
-	const memory = program.command('memory').description('List or review repo lessons suggested after a finished task');
+export function registerMemoryCommand(program: Command): void {
+	const memory = program
+		.command('memory')
+		.description('List or review local lessons suggested after a finished task');
 
+	const output = async (result: Promise<unknown>) => {
+		console.log(JSON.stringify(await result, null, 2));
+	};
+	memory
+		.command('recall')
+		.description('Explain a local role-specific memory selection')
+		.requiredOption('--role <role>', roleSchema.options.join(', '))
+		.requiredOption('--query <text>')
+		.option('--files <paths...>')
+		.option('--profile <profile>', 'quick, standard or complex', 'standard')
+		.action(async ({ role, query, files, profile }) => {
+			const result = await recall(process.cwd(), {
+				role: roleSchema.parse(role),
+				query,
+				files: files ?? [],
+				profile: profileSchema.parse(profile),
+			});
+			if (!result) throw Error('Enable this local library before previewing retrieval.');
+			await output(Promise.resolve(result));
+		});
+	memory
+		.command('learning')
+		.description('Inspect independent findings, verified fixes and review history')
+		.option('--check', 'Persist missing-file and dependency warnings')
+		.action(({ check }) => output(learning(process.cwd(), check)));
+	memory
+		.command('revise')
+		.description('Review a correction or report a counterexample')
+		.requiredOption('--revision <digest>')
+		.requiredOption('--action <action>', learningAction.options.join(', '))
+		.option('--source <ref>', 'Local file, dependency name or confirmed counterexample reference')
+		.action(({ revision, action, source }) => output(reviseLearning(process.cwd(), revision, action, source)));
+	memory
+		.command('preferences')
+		.description('Inspect scoped preferences, pending decisions and history')
+		.option('--topic <key>')
+		.action(async ({ topic }: { topic?: string }) => {
+			const view = await preferences(process.cwd());
+			console.log(
+				JSON.stringify(
+					topic
+						? Object.fromEntries(
+								Object.entries(view).map(([key, items]) => [
+									key,
+									items.filter((item) => item.topic === topic),
+								])
+							)
+						: view,
+					null,
+					2
+				)
+			);
+		});
+	memory
+		.command('propose')
+		.description('Propose a local preference for review')
+		.requiredOption('--topic <key>')
+		.requiredOption('--value <value>')
+		.requiredOption('--source <event>')
+		.option('--role <role>')
+		.option('--task <key>')
+		.action((options) => output(propose(process.cwd(), options)));
+	memory
+		.command('resolve')
+		.description('Confirm one preference decision')
+		.requiredOption('--revision <digest>')
+		.requiredOption('--choice <choice>', choices.options.join(', '))
+		.action(({ revision, choice }) => output(resolveProposal(process.cwd(), revision, choice)));
+	memory
+		.command('undo')
+		.description('Restore the previous preference version or archive the first')
+		.requiredOption('--revision <digest>')
+		.action(({ revision }) => output(undoPreference(process.cwd(), revision)));
+	const preview = async () => {
+		console.log(JSON.stringify(await palaceStatus(process.cwd()), null, 2));
+	};
+	memory.command('status').description('Preview the current binding, libraries and legacy migration').action(preview);
+	for (const action of operationSchema.options) {
+		const cmd = memory.command(action).description(
+			{
+				bind: 'Confirm the project identity',
+				migrate: 'Preview legacy import, or apply with --revision',
+				enable: 'Switch lesson management to the verified library',
+				rollback: 'Export changes and restore legacy management',
+			}[action]
+		);
+		if (action === 'migrate') cmd.option('--revision <digest>', 'Apply this preview');
+		else cmd.requiredOption('--revision <digest>', 'Revision from the latest memory status');
+		cmd.action(async ({ revision }: { revision?: string }) => {
+			if (!revision) return preview();
+			console.log(JSON.stringify(await managePalace(process.cwd(), action, revision), null, 2));
+		});
+	}
 	memory.action(async () => {
-		const app = await getApp();
-		printValue('Lessons', await app.orchestrator.listLessons());
+		printValue('Lessons', await listLessons(process.cwd()));
 	});
 
 	memory
 		.command('approve')
 		.requiredOption('--id <id>', 'Lesson id')
 		.action(async (options: { id: string }) => {
-			const app = await getApp();
-			printValue('Approve Lesson', await app.orchestrator.setLessonStatus(options.id, 'approved'));
+			printValue('Approve Lesson', await setLessonStatus(process.cwd(), options.id, 'approved'));
 		});
 
 	memory
 		.command('reject')
 		.requiredOption('--id <id>', 'Lesson id')
 		.action(async (options: { id: string }) => {
-			const app = await getApp();
-			printValue('Reject Lesson', await app.orchestrator.setLessonStatus(options.id, 'rejected'));
+			printValue('Reject Lesson', await setLessonStatus(process.cwd(), options.id, 'rejected'));
 		});
 }

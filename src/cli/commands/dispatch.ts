@@ -1,38 +1,122 @@
-import type { Command } from 'commander';
+import { InvalidArgumentError, Option, type Command } from 'commander';
 import fs from 'fs-extra';
+import type { BriefRole } from '../../core/shared/types.js';
 import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { guideLead, printAfterWrite, printValue } from '../runtime.js';
 
 export function registerDispatchCommands(program: Command, getApp: () => Promise<AppContext>) {
 	program
 		.command('dispatch')
 		.argument('<jiraKey>')
-		.requiredOption('--attempt <id>', 'Attempt returned by vibe brief')
+		.addOption(
+			new Option('--attempt <id>', 'Existing attempt returned by vibe brief').conflicts([
+				'role',
+				'step',
+				'note',
+				'takeover',
+			])
+		)
+		.addOption(
+			new Option('--role <role>', 'Build a fresh brief before registration').choices([
+				'coding',
+				'plan-review',
+				'branch-review',
+				'verify',
+			])
+		)
+		.option('--step <number>', 'Step number for --role coding', Number)
+		.option(
+			'--note <text>',
+			'Lead instruction for a new brief (repeatable)',
+			(value: string, previous: string[] = []) => [...previous, value]
+		)
+		.option('--takeover <attempt>', 'Continue inspected in-scope edits from a stopped coding attempt')
 		.requiredOption('--session <id>', 'Session or agent ID of the host-created worker')
-		.description('Register a worker created by the host (any agent runtime); this command does not spawn it')
-		.action(async (key: string, options: { attempt: string; session: string }) => {
-			printValue(
-				'Register Dispatch',
-				await (await getApp()).orchestrator.portable.dispatch(key, options.attempt, options.session)
-			);
+		.description('Register a waiting worker using an existing attempt or a new role brief')
+		.action(
+			async (
+				key: string,
+				options: {
+					attempt?: string;
+					takeover?: string;
+					role?: Exclude<BriefRole, 'lead'>;
+					step?: number;
+					note?: string[];
+					session: string;
+				}
+			) => {
+				if (!options.session.trim()) throw new InvalidArgumentError('A waiting session is required');
+				const { portable } = (await getApp()).orchestrator;
+				if (options.attempt) {
+					await portable.dispatch(key, options.attempt, options.session);
+					printValue('Register Dispatch', await portable.activeBrief(key));
+					guideLead(
+						'wait',
+						'Send resultTemplate and deltaPath (continuous context) or jsonPath (full brief). The worker returns compact JSON only. CLI owns report.md.'
+					);
+					return;
+				}
+				if (!options.role) throw new InvalidArgumentError('Supply --attempt or --role');
+				if (
+					options.role === 'coding'
+						? options.step === undefined || !Number.isSafeInteger(options.step) || options.step < 1
+						: options.step !== undefined
+				)
+					throw new InvalidArgumentError('Only --role coding requires a positive --step');
+				const brief = await portable.buildBrief(key, {
+					role: options.role,
+					stepId: options.step,
+					notes: options.note,
+					takeover: options.takeover,
+				});
+				const dispatch = await portable.dispatch(key, brief.attemptId, options.session).catch((error) => {
+					console.error(
+						`Brief ${brief.attemptId} retained. Check vibe resume ${key} before sending any work.`
+					);
+					throw error;
+				});
+				printValue('Register Dispatch', { ...brief, ...dispatch });
+				guideLead(
+					'wait',
+					'Send resultTemplate and deltaPath (continuous context) or jsonPath (full brief). The worker returns compact JSON only. CLI owns report.md.'
+				);
+			}
+		);
+	program
+		.command('finish <key>')
+		.requiredOption('--from <path>', 'Coding result JSON returned by the assigned Dev')
+		.description('Accept a coding result and commit only a passing checked step')
+		.action(async (key: string, options: { from: string }) => {
+			const app = await getApp();
+			const { portable } = app.orchestrator;
+			const active = await portable.activeBrief(key);
+			if (!active?.step)
+				throw Error('Finish needs an active coding dispatch. Check vibe resume ' + key + ' before retrying.');
+			const receipt = await portable.acceptFile(key, await fs.readFile(options.from));
+			if (receipt.verdict !== 'pass') return printAfterWrite(app, key, 'Accept Result', receipt);
+			printValue('Accept Result', receipt);
+			try {
+				const commit = await app.orchestrator.commitStep(key, active.step);
+				await printAfterWrite(app, key, 'Commit Step ' + active.step, commit);
+			} catch (error) {
+				guideLead(
+					'recover',
+					'Result accepted. Do not resubmit it. Inspect vibe recover ' +
+						key +
+						' --json and retry only the pending commit when safe.'
+				);
+				throw error;
+			}
 		});
 	program
 		.command('result')
 		.argument('<jiraKey>')
 		.requiredOption('--from <path>', 'Role-result JSON returned by the worker')
-		.option('--signature <path>', 'Binary Ed25519 host signature of exact result JSON bytes')
 		.description('Validate and retain the active role result')
-		.action(async (key: string, options: { from: string; signature?: string }) => {
-			printValue(
-				'Accept Result',
-				await (
-					await getApp()
-				).orchestrator.portable.acceptFile(
-					key,
-					await fs.readFile(options.from),
-					options.signature ? await fs.readFile(options.signature) : undefined
-				)
-			);
+		.action(async (key: string, options: { from: string }) => {
+			const app = await getApp();
+			const receipt = await app.orchestrator.portable.acceptFile(key, await fs.readFile(options.from));
+			await printAfterWrite(app, key, 'Accept Result', receipt);
 		});
 	program
 		.command('dispatch-cancel')
@@ -41,9 +125,12 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 		.option('--reason <text>', 'Reason retained with the cancelled attempt')
 		.description('Release a stopped worker so a fresh attempt can be dispatched')
 		.action(async (key: string, options: { stopped?: boolean; reason?: string }) => {
-			printValue(
+			const app = await getApp();
+			await printAfterWrite(
+				app,
+				key,
 				'Cancel Dispatch',
-				await (await getApp()).orchestrator.portable.cancel(key, options.stopped ?? false, options.reason)
+				await app.orchestrator.portable.cancel(key, options.stopped ?? false, options.reason)
 			);
 		});
 	program
@@ -52,13 +139,19 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 		.requiredOption('--session <id>', 'Replacement native reviewer session')
 		.requiredOption('--reason <text>', 'Reason the current reviewer cannot continue')
 		.option('--stopped', 'Confirm the old reviewer has stopped')
-		.description('Record an explicit reviewer handoff for a strict task')
+		.description('Record an explicit reviewer handoff')
 		.action(async (key: string, options: { session: string; reason: string; stopped?: boolean }) => {
-			printValue(
+			const app = await getApp();
+			await printAfterWrite(
+				app,
+				key,
 				'Replace Reviewer',
-				await (
-					await getApp()
-				).orchestrator.portable.replaceReviewer(key, options.session, options.reason, options.stopped ?? false)
+				await app.orchestrator.portable.replaceReviewer(
+					key,
+					options.session,
+					options.reason,
+					options.stopped ?? false
+				)
 			);
 		});
 }

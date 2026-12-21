@@ -8,7 +8,6 @@ import { resolveBaseRef } from '../git/base-ref.js';
 import { assertGroupId } from '../group/task-group.js';
 import { hash } from '../portable/artifacts.js';
 import { readIssueImport } from '../portable/issue-import.js';
-import { configureStrict } from '../portable/strict.js';
 import { classify } from '../routing/profile.js';
 import { AppError } from '../shared/errors.js';
 import { slimIssue } from '../shared/issue-text.js';
@@ -36,21 +35,20 @@ export async function startTask(
 	const enabledDefinitions = options?.enabledSkills?.length
 		? await resolveDefinitions(options.enabledSkills)
 		: undefined;
-	await services.deps.gitService.ensureCleanWorktree();
+	const awaitingBase = !!options?.issueFile && !options.base;
+	if (!awaitingBase) await services.deps.gitService.ensureCleanWorktree();
 	const initialBranch = await services.deps.gitService.getCurrentBranch();
 	const fallbackBaseBranch = services.deps.config.baseBranch;
 	// Resolve an explicit base before any Jira call, so a wrong base fails fast with candidates.
 	const resolvedBase = options?.base ? await resolveBaseRef(services.deps.rootDir, options.base) : undefined;
-	const baseBranch = resolvedBase?.ref ?? (initialBranch || fallbackBaseBranch);
+	const baseBranch = awaitingBase ? '待确认' : (resolvedBase?.ref ?? (initialBranch || fallbackBaseBranch));
 	if (options?.group) assertGroupId(options.group);
 
-	const existing = await services.deps.taskStore.loadProgress(jiraKey);
-	if (existing?.portable?.strict && existing.status !== 'aborted')
-		throw new Error('Resume the current strict task or abort it before starting again');
-	const strict = await configureStrict(options);
 	const imported = options?.issueFile ? await readIssueImport(options.issueFile, jiraKey) : undefined;
-	if (imported && !options?.leadSessionId?.trim()) throw new Error('Portable start requires --lead-session');
-	const issue = imported ? imported.issue : slimIssue(await services.deps.tools.jira.getIssue(jiraKey));
+	if (imported && !options?.leadSessionId?.trim()) throw new Error('Supply the host session ID with --lead-session');
+	const issue = imported
+		? structuredClone(imported.issue)
+		: slimIssue(await services.deps.tools.jira.getIssue(jiraKey));
 	if (isMigrationText(issuePlainText(issue)) && !options?.confirmTarget) {
 		throw new AppError(
 			'TARGET_NOT_CONFIRMED',
@@ -62,7 +60,7 @@ export async function startTask(
 			].join('\n')
 		);
 	}
-	const directLinks = imported ? imported.issue.links : await services.deps.tools.jira.getIssueLinks(jiraKey);
+	const directLinks = imported ? issue.links : await services.deps.tools.jira.getIssueLinks(jiraKey);
 	const comments = imported ? [] : await services.deps.tools.jira.getIssueComments(jiraKey);
 	const commentLinks = comments.flatMap((comment) => commentBodyLinks(comment.body));
 	const links = mergeLinks(issue, directLinks, commentLinks);
@@ -86,13 +84,15 @@ export async function startTask(
 		}
 	}
 
-	if (!initialBranch && !resolvedBase) {
+	if (!awaitingBase && !initialBranch && !resolvedBase) {
 		await services.deps.gitService.checkoutBaseBranch(baseBranch);
 		await services.deps.gitService.pullBaseBranch(baseBranch);
 	}
-	const baseSha = imported
-		? (resolvedBase?.sha ?? (await simpleGit(services.deps.rootDir).revparse(['HEAD'])))
-		: undefined;
+	const baseSha = awaitingBase
+		? ''
+		: imported
+			? (resolvedBase?.sha ?? (await simpleGit(services.deps.rootDir).revparse(['HEAD'])))
+			: undefined;
 	const branch = renderBranchName(jiraKey, services.deps.config.branchPattern);
 	const { currentBranch, definitions } = await services.deps.taskStore.startRun(jiraKey, async () => {
 		const store = services.deps.taskStore;
@@ -108,13 +108,15 @@ export async function startTask(
 				)
 			: undefined;
 
-		await services.deps.gitService.createBranch(branch, resolvedBase?.ref);
+		if (!awaitingBase) await services.deps.gitService.createBranch(branch, resolvedBase?.sha);
 		const currentBranch = await services.deps.gitService.getCurrentBranch();
 
 		await store.saveIssue(jiraKey, issue);
 		await store.saveLinks(jiraKey, links);
 		if (imported) await store.writeTaskFile(jiraKey, 'issue-import.json', JSON.stringify(imported, null, 2));
 		const progress: ProgressState = {
+			awaitingBase,
+			runId,
 			requirementsHash: hash(JSON.stringify(imported ?? issue)),
 			sensitiveRequirements: requirementRisks(issue, classification.signals.includes('permissionChange')),
 			classification,
@@ -125,7 +127,6 @@ export async function startTask(
 							baseSha: baseSha!,
 							leadSessionId: options!.leadSessionId!,
 							definitions,
-							...(strict && { strict }),
 						},
 					}
 				: {}),
@@ -174,6 +175,7 @@ export async function startTask(
 	);
 
 	return {
+		awaitingBase,
 		jiraKey,
 		classification,
 		initialBranch,
@@ -188,6 +190,27 @@ export async function startTask(
 		...(options?.group && { group: options.group }),
 		...(planningSkills?.length && { planningSkills }),
 	};
+}
+
+export async function selectBase(services: WorkflowServices, key: string, base: string) {
+	const { taskStore, gitService, rootDir } = services.deps;
+	const p = await taskStore.loadProgress(key);
+	if (!p?.awaitingBase || !p.portable || p.status !== 'initialized' || p.targetRoot !== rootDir)
+		throw new AppError('PLAN_INVALID', 'Only a registered task awaiting a base can create its branch.');
+	const resolved = await resolveBaseRef(rootDir, base);
+	await gitService.ensureCleanWorktree();
+	await gitService.createBranch(p.branch, resolved.sha);
+	p.portable.baseSha = resolved.sha;
+	p.baseRef = resolved.ref;
+	p.baseRemoteBranch = resolved.remoteBranch;
+	delete p.awaitingBase;
+	await taskStore.saveProgress(key, p);
+	await taskStore.appendLog(
+		key,
+		'start.log',
+		'Created ' + p.branch + ' from ' + resolved.ref + ' at ' + resolved.sha
+	);
+	return { jiraKey: key, branch: p.branch, base: resolved.ref, sha: resolved.sha, warnings: resolved.warnings };
 }
 
 function mergeLinks(issue: JiraIssueContext, links: ExternalLink[], commentLinks: ExternalLink[]): ExternalLink[] {

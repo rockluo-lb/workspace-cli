@@ -1,0 +1,2276 @@
+{
+  "verdict": "attention",
+  "counts": {
+    "findings": 69,
+    "error": 0,
+    "warning": 26,
+    "info": 43,
+    "accepted": 0,
+    "acceptedErrors": 0,
+    "offDiagram": 2
+  },
+  "review": {
+    "baseline": null,
+    "comparison": {
+      "comparable": false,
+      "reasons": [
+        {
+          "code": "typescript-project-scope-changed",
+          "message": "The TypeScript project ownership, configuration or Program scope changed."
+        }
+      ],
+      "new": [],
+      "notDetected": [
+        {
+          "id": "COMP-6385c710010f",
+          "code": "complexity/function",
+          "severity": "warning",
+          "message": "dashboardQueries.<locals>.snapshot in src/application/queries/dashboard.ts has cyclomatic complexity 99 (235 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+        },
+        {
+          "id": "COMP-8e2345e567fd",
+          "code": "complexity/function",
+          "severity": "warning",
+          "message": "PortableWorkflow.accept in src/core/portable/workflow.ts has cyclomatic complexity 66 (144 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+        },
+        {
+          "id": "COUP-b44cbfc0bb3c",
+          "code": "coupling/cycle",
+          "severity": "error",
+          "message": "2 modules depend on each other at package level: src/contracts → src/core → src/contracts. See coupling/import-cycle for whether any file actually cycles."
+        }
+      ],
+      "fixed": [
+        {
+          "id": "COMP-6385c710010f",
+          "code": "complexity/function",
+          "severity": "warning",
+          "message": "dashboardQueries.<locals>.snapshot in src/application/queries/dashboard.ts has cyclomatic complexity 99 (235 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+        },
+        {
+          "id": "COMP-8e2345e567fd",
+          "code": "complexity/function",
+          "severity": "warning",
+          "message": "PortableWorkflow.accept in src/core/portable/workflow.ts has cyclomatic complexity 66 (144 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+        },
+        {
+          "id": "COUP-b44cbfc0bb3c",
+          "code": "coupling/cycle",
+          "severity": "error",
+          "message": "2 modules depend on each other at package level: src/contracts → src/core → src/contracts. See coupling/import-cycle for whether any file actually cycles."
+        }
+      ],
+      "evidenceChanged": [
+        "COUP-1b0f943eb930",
+        "COUP-5a8cbd5368ab",
+        "COUP-a435e1248d3f",
+        "COUP-c383aa551b72",
+        "COUP-ef47d5bb12bf"
+      ],
+      "unchanged": 64
+    }
+  },
+  "groups": [
+    {
+      "code": "complexity/function",
+      "severity": "warning",
+      "count": 64,
+      "ids": [
+        "COMP-7fa9f6f40a1f",
+        "COMP-6e53cdea0d63",
+        "COMP-8ecaad515e26",
+        "COMP-74ccdfb48a89",
+        "COMP-13bb6b168a6b",
+        "COMP-eada906b9bf2",
+        "COMP-1835f599ca67",
+        "COMP-2e765282278f",
+        "COMP-9230c4c9db95",
+        "COMP-8d0539ce38de",
+        "COMP-38a081a3c1eb",
+        "COMP-1e6685aeb499",
+        "COMP-131ab01dd205",
+        "COMP-cd951eafcd05",
+        "COMP-281ffc61e60f",
+        "COMP-57d7f1f001a6",
+        "COMP-cf5916c00913",
+        "COMP-f90ac511d558",
+        "COMP-9483ab6a838f",
+        "COMP-df71bc668af7",
+        "COMP-79dda1f90138",
+        "COMP-2e917c3362b4",
+        "COMP-3d426e636fa7",
+        "COMP-84b09c1069f1",
+        "COMP-1af15320e2a2",
+        "COMP-0458229f4aa5",
+        "COMP-39b72b9f67cc",
+        "COMP-480722c7b519",
+        "COMP-53ffeb38af85",
+        "COMP-6fefe5669b62",
+        "COMP-0464415edfb5",
+        "COMP-06c095fe9be9",
+        "COMP-1cbf6b4304c7",
+        "COMP-388cb3f79f05",
+        "COMP-145ef4d29b61",
+        "COMP-0b39b645ed32",
+        "COMP-0897ae9b679a",
+        "COMP-8895c0371c8f",
+        "COMP-b4f4ffadd1ca",
+        "COMP-49c99d505df3",
+        "COMP-56a06a5332c6",
+        "COMP-696859ad1986",
+        "COMP-840a5e7b5b45",
+        "COMP-93f6a5bfd354",
+        "COMP-f1d63270866a",
+        "COMP-05d692b0981b",
+        "COMP-a629ec35f18d",
+        "COMP-48b460a027f5",
+        "COMP-558fa6aa8f12",
+        "COMP-5b099d2d46b1",
+        "COMP-c590fe068b38",
+        "COMP-dfa330270f41",
+        "COMP-e1e7fd52455f",
+        "COMP-3c1448f7d954",
+        "COMP-9f6e8e324f57",
+        "COMP-01b534ac7854",
+        "COMP-c3cb6f11c58f",
+        "COMP-e0b3b0877815",
+        "COMP-049ef9280901",
+        "COMP-2af37297e745",
+        "COMP-f788123c1fdf",
+        "COMP-c35d0aad6401",
+        "COMP-ccdf87baec30",
+        "COMP-541653f5bc80"
+      ]
+    },
+    {
+      "code": "coupling/concentration",
+      "severity": "warning",
+      "count": 2,
+      "ids": [
+        "COUP-ef47d5bb12bf",
+        "COUP-c383aa551b72"
+      ]
+    },
+    {
+      "code": "coupling/internal-leak",
+      "severity": "info",
+      "count": 3,
+      "ids": [
+        "COUP-5a8cbd5368ab",
+        "COUP-a435e1248d3f",
+        "COUP-1b0f943eb930"
+      ]
+    }
+  ],
+  "priorities": [
+    "COMP-7fa9f6f40a1f",
+    "COUP-ef47d5bb12bf",
+    "COMP-6e53cdea0d63"
+  ],
+  "investigation": {
+    "leads": [
+      {
+        "id": "COMP-7fa9f6f40a1f",
+        "code": "complexity/function",
+        "severity": "warning",
+        "message": "createDashboardServer in src/server/index.ts has cyclomatic complexity 65 (293 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+        "where": "src/server/index.ts:67",
+        "symbol": "createDashboardServer",
+        "impact": {
+          "modules": 1,
+          "size": 65,
+          "fanIn": 1,
+          "files": 2
+        }
+      },
+      {
+        "id": "COUP-ef47d5bb12bf",
+        "code": "coupling/concentration",
+        "severity": "warning",
+        "message": "src/core: 5 of the other 9 modules depend on it directly or through other modules (56%); it holds 64% of the analyzed source lines (12918 of 20243, in 108 files). This is a static fact about where the project is concentrated, not proof that the module should be split.",
+        "where": "module src-core",
+        "symbol": null,
+        "impact": {
+          "modules": 1,
+          "size": 0,
+          "fanIn": 5,
+          "files": 108
+        }
+      },
+      {
+        "id": "COMP-6e53cdea0d63",
+        "code": "complexity/function",
+        "severity": "warning",
+        "message": "startTask in src/core/orchestrator/task-start.ts has cyclomatic complexity 53 (168 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+        "where": "src/core/orchestrator/task-start.ts:26",
+        "symbol": "startTask",
+        "impact": {
+          "modules": 1,
+          "size": 53,
+          "fanIn": 5,
+          "files": 108
+        }
+      }
+    ],
+    "architecture": {
+      "modules": 10,
+      "edges": 13,
+      "hotspots": [
+        {
+          "id": "src-core",
+          "path": "src/core",
+          "files": 108,
+          "loc": 12918,
+          "fanIn": 5,
+          "fanOut": 1,
+          "instability": 0.167,
+          "entry": [
+            "src/core/shared/types.ts",
+            "src/core/shared/errors.ts",
+            "src/core/create-app.ts"
+          ],
+          "readingWeight": 46310.546
+        },
+        {
+          "id": "src-application",
+          "path": "src/application",
+          "files": 9,
+          "loc": 1176,
+          "fanIn": 2,
+          "fanOut": 2,
+          "instability": 0.5,
+          "entry": [
+            "src/application/commands/decision.ts",
+            "src/application/queries/files.ts",
+            "src/application/commands/change-todo.ts"
+          ],
+          "readingWeight": 3039.916
+        },
+        {
+          "id": "src-cli",
+          "path": "src/cli",
+          "files": 53,
+          "loc": 2600,
+          "fanIn": 0,
+          "fanOut": 4,
+          "instability": 1,
+          "entry": [
+            "src/cli/index.ts",
+            "src/cli/render/index.tsx",
+            "src/cli/command-context.ts"
+          ],
+          "readingWeight": 2600
+        },
+        {
+          "id": "dashboard-src",
+          "path": "dashboard/src",
+          "files": 15,
+          "loc": 2596,
+          "fanIn": 0,
+          "fanOut": 2,
+          "instability": 1,
+          "entry": [
+            "dashboard/src/main.tsx",
+            "dashboard/src/App.tsx",
+            "dashboard/src/Detail.tsx"
+          ],
+          "readingWeight": 2596
+        },
+        {
+          "id": "src-contracts",
+          "path": "src/contracts",
+          "files": 7,
+          "loc": 405,
+          "fanIn": 5,
+          "fanOut": 0,
+          "instability": 0,
+          "entry": [
+            "src/contracts/dashboard.ts",
+            "src/contracts/learning.ts",
+            "src/contracts/user-skills.ts"
+          ],
+          "readingWeight": 1451.91
+        }
+      ],
+      "hotspotRanking": "Connected modules ordered by loc * (1 + log2(1 + fanIn)), then fanIn, fanOut and id. A bounded reading order, not inferred business importance, defect severity or refactoring advice.",
+      "strongestEdges": [
+        {
+          "from": "src-cli",
+          "to": "src-core",
+          "weight": 53,
+          "sample": "src/cli/command-context.ts:1"
+        },
+        {
+          "from": "src-application",
+          "to": "src-core",
+          "weight": 28,
+          "sample": "src/application/commands/change-todo.ts:5"
+        },
+        {
+          "from": "dashboard-src",
+          "to": "src-contracts",
+          "weight": 17,
+          "sample": "dashboard/src/Detail.tsx:6"
+        },
+        {
+          "from": "src-application",
+          "to": "src-contracts",
+          "weight": 8,
+          "sample": "src/application/commands/change-todo.ts:4"
+        },
+        {
+          "from": "src-core",
+          "to": "src-contracts",
+          "weight": 7,
+          "sample": "src/core/memory/learning-events.ts:1"
+        }
+      ],
+      "structuralSignals": [
+        {
+          "id": "COUP-5a8cbd5368ab",
+          "code": "coupling/internal-leak",
+          "severity": "info",
+          "message": "src/core has no entry file: 5 modules import 28 of its 108 files directly (91 imports).",
+          "where": "dashboard/src/Detail.tsx:7",
+          "impact": {
+            "modules": 1,
+            "size": 0,
+            "fanIn": 5,
+            "files": 108
+          }
+        },
+        {
+          "id": "COUP-c383aa551b72",
+          "code": "coupling/concentration",
+          "severity": "info",
+          "message": "src/contracts: 6 of the other 9 modules depend on it directly or through other modules (67%). It depends on no other module, the usual shape of a shared kernel: keep it small and stable.",
+          "where": "module src-contracts",
+          "impact": {
+            "modules": 1,
+            "size": 0,
+            "fanIn": 5,
+            "files": 7
+          }
+        },
+        {
+          "id": "COUP-a435e1248d3f",
+          "code": "coupling/internal-leak",
+          "severity": "info",
+          "message": "src/contracts has no entry file: 5 modules import 7 of its 7 files directly (39 imports).",
+          "where": "dashboard/src/Detail.tsx:6",
+          "impact": {
+            "modules": 1,
+            "size": 0,
+            "fanIn": 5,
+            "files": 7
+          }
+        },
+        {
+          "id": "COUP-1b0f943eb930",
+          "code": "coupling/internal-leak",
+          "severity": "info",
+          "message": "src/application has no entry file: 2 modules import 9 of its 9 files directly (11 imports).",
+          "where": "src/cli/commands/todo.ts:3",
+          "impact": {
+            "modules": 1,
+            "size": 0,
+            "fanIn": 2,
+            "files": 9
+          }
+        }
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "COMP-7fa9f6f40a1f",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "server"
+      ],
+      "moduleIds": [
+        "src-server"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 65,
+        "fanIn": 1,
+        "files": 2
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-6e53cdea0d63",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 53,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-8ecaad515e26",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "webui"
+      ],
+      "moduleIds": [
+        "dashboard-src"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 52,
+        "fanIn": 0,
+        "files": 15
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-74ccdfb48a89",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 46,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-13bb6b168a6b",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 45,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-eada906b9bf2",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 43,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-1835f599ca67",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 40,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-2e765282278f",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "applayer"
+      ],
+      "moduleIds": [
+        "src-application"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 39,
+        "fanIn": 2,
+        "files": 9
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-9230c4c9db95",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 38,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-8d0539ce38de",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "applayer"
+      ],
+      "moduleIds": [
+        "src-application"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 33,
+        "fanIn": 2,
+        "files": 9
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-38a081a3c1eb",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "user",
+        "cli",
+        "gates",
+        "server"
+      ],
+      "moduleIds": [
+        "src-cli"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 33,
+        "fanIn": 0,
+        "files": 53
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-1e6685aeb499",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 32,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-131ab01dd205",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "user",
+        "cli",
+        "gates",
+        "server"
+      ],
+      "moduleIds": [
+        "src-cli"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 32,
+        "fanIn": 0,
+        "files": 53
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-cd951eafcd05",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 30,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-281ffc61e60f",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 29,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-57d7f1f001a6",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 29,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-cf5916c00913",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 29,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-f90ac511d558",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 29,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-9483ab6a838f",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 28,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-df71bc668af7",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 28,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-79dda1f90138",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "webui"
+      ],
+      "moduleIds": [
+        "dashboard-src"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 28,
+        "fanIn": 0,
+        "files": 15
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-2e917c3362b4",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 26,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-3d426e636fa7",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 26,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-84b09c1069f1",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 26,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-1af15320e2a2",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [
+        "webui"
+      ],
+      "moduleIds": [
+        "dashboard-src"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 25,
+        "fanIn": 0,
+        "files": 15
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COUP-ef47d5bb12bf",
+      "code": "coupling/concentration",
+      "severity": "warning",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 0,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "evidence-changed"
+    },
+    {
+      "id": "COMP-0458229f4aa5",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 24,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-39b72b9f67cc",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 23,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-480722c7b519",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 23,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-53ffeb38af85",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 23,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-6fefe5669b62",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 23,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-0464415edfb5",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 21,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-06c095fe9be9",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 21,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-1cbf6b4304c7",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 21,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-388cb3f79f05",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 21,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-145ef4d29b61",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "user",
+        "cli",
+        "gates",
+        "server"
+      ],
+      "moduleIds": [
+        "src-cli"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 20,
+        "fanIn": 0,
+        "files": 53
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-0b39b645ed32",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "webui"
+      ],
+      "moduleIds": [
+        "dashboard-src"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 20,
+        "fanIn": 0,
+        "files": 15
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-0897ae9b679a",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 19,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-8895c0371c8f",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 19,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-b4f4ffadd1ca",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 19,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-49c99d505df3",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "user",
+        "cli",
+        "gates",
+        "server"
+      ],
+      "moduleIds": [
+        "src-cli"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 19,
+        "fanIn": 0,
+        "files": 53
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-56a06a5332c6",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "webui"
+      ],
+      "moduleIds": [
+        "dashboard-src"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 19,
+        "fanIn": 0,
+        "files": 15
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-696859ad1986",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 18,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-840a5e7b5b45",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 18,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-93f6a5bfd354",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 18,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-f1d63270866a",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 18,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-05d692b0981b",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "applayer"
+      ],
+      "moduleIds": [
+        "src-application"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 18,
+        "fanIn": 2,
+        "files": 9
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-a629ec35f18d",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "applayer"
+      ],
+      "moduleIds": [
+        "src-application"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 18,
+        "fanIn": 2,
+        "files": 9
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-48b460a027f5",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 17,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-558fa6aa8f12",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 17,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-5b099d2d46b1",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 17,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-c590fe068b38",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 17,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-dfa330270f41",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 17,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-e1e7fd52455f",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 17,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-3c1448f7d954",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "user",
+        "cli",
+        "gates",
+        "server"
+      ],
+      "moduleIds": [
+        "src-cli"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 17,
+        "fanIn": 0,
+        "files": 53
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-9f6e8e324f57",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "user",
+        "cli",
+        "gates",
+        "server"
+      ],
+      "moduleIds": [
+        "src-cli"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 17,
+        "fanIn": 0,
+        "files": 53
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-01b534ac7854",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-c3cb6f11c58f",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-e0b3b0877815",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-049ef9280901",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "applayer"
+      ],
+      "moduleIds": [
+        "src-application"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 2,
+        "files": 9
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-2af37297e745",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "webui"
+      ],
+      "moduleIds": [
+        "dashboard-src"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 0,
+        "files": 15
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-f788123c1fdf",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "webui"
+      ],
+      "moduleIds": [
+        "dashboard-src"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 0,
+        "files": 15
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-c35d0aad6401",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 15,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-ccdf87baec30",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 15,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COMP-541653f5bc80",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [
+        "webui"
+      ],
+      "moduleIds": [
+        "dashboard-src"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 15,
+        "fanIn": 0,
+        "files": 15
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "unchanged"
+    },
+    {
+      "id": "COUP-5a8cbd5368ab",
+      "code": "coupling/internal-leak",
+      "severity": "info",
+      "componentIds": [
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools",
+        "state",
+        "memory",
+        "external"
+      ],
+      "moduleIds": [
+        "src-core"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 0,
+        "fanIn": 5,
+        "files": 108
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "evidence-changed"
+    },
+    {
+      "id": "COUP-a435e1248d3f",
+      "code": "coupling/internal-leak",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "src-contracts"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 0,
+        "fanIn": 5,
+        "files": 7
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "evidence-changed"
+    },
+    {
+      "id": "COUP-c383aa551b72",
+      "code": "coupling/concentration",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "src-contracts"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 0,
+        "fanIn": 5,
+        "files": 7
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "evidence-changed"
+    },
+    {
+      "id": "COUP-1b0f943eb930",
+      "code": "coupling/internal-leak",
+      "severity": "info",
+      "componentIds": [
+        "applayer"
+      ],
+      "moduleIds": [
+        "src-application"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 0,
+        "fanIn": 2,
+        "files": 9
+      },
+      "relatedIds": [],
+      "status": "open",
+      "since": "evidence-changed"
+    }
+  ],
+  "coverage": {
+    "language": "ts",
+    "adapter": "typescript@5.9.3",
+    "files": {
+      "analyzed": 198,
+      "excludedByRole": 46,
+      "excludedRoles": [
+        "generated",
+        "test"
+      ],
+      "excludePatterns": [
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/build/**",
+        "**/target/**/*.java",
+        "**/coverage/**",
+        "**/*.d.ts",
+        "**/venv/**",
+        "**/venv-*/**",
+        "**/.venv/**",
+        "**/site-packages/**",
+        "**/__pycache__/**",
+        "**/.pytest_cache/**",
+        "**/.git/**",
+        "**/_archive/**"
+      ],
+      "parseErrors": []
+    },
+    "otherLanguages": [],
+    "unresolved": {
+      "external": 380,
+      "outside": 0,
+      "unknown": 12,
+      "opaque": 0
+    },
+    "rules": {
+      "run": [
+        "coupling/import-cycle",
+        "coupling/cycle",
+        "coupling/hub",
+        "coupling/concentration",
+        "coupling/internal-leak",
+        "complexity/function"
+      ],
+      "suppressed": []
+    },
+    "unmappedModules": [
+      "archify-architecture-vibe-flow-20261211-110816",
+      "dashboard",
+      "eslint-config",
+      "src",
+      "src-contracts"
+    ],
+    "ambiguousModules": [
+      {
+        "id": "src-cli",
+        "components": [
+          "cli",
+          "gates",
+          "server",
+          "user"
+        ]
+      },
+      {
+        "id": "src-core",
+        "components": [
+          "external",
+          "gates",
+          "git",
+          "memory",
+          "orchestrator",
+          "portable",
+          "services",
+          "state",
+          "tools",
+          "workflow"
+        ]
+      }
+    ],
+    "boundaries": null,
+    "duplicates": null
+  }
+}

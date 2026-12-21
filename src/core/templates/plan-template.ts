@@ -1,3 +1,4 @@
+import { devLabel, devOwner } from '../contracts/dev.js';
 import { renderSpec } from '../contracts/task-spec.js';
 import { renderPlanTrace } from '../planning/plan-trace.js';
 import { acceptanceMapping, renderAcceptanceMapping } from '../portable/acceptance.js';
@@ -14,6 +15,8 @@ export function renderPlanMarkdown(plan: ExecutionPlan): string {
 			return `## Step ${step.id}: ${step.title}
 
 ${step.description}
+
+负责人 · ${devLabel(devOwner(step))}
 
 Status: \`${step.status}\`
 

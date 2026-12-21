@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { devSchema } from '../contracts/dev.js';
 import { classificationSchema } from '../routing/profile.js';
 import { planTraceFields } from './plan-trace-schema.js';
 import { evidenceKind, taskSpecSchema } from './task-spec.js';
@@ -26,6 +27,11 @@ export const contextSourceSchema = z.strictObject({
 });
 
 const stepSchema = z.strictObject({
+	dev: devSchema.optional(),
+	todoToken: z
+		.string()
+		.regex(/^[a-f0-9]{64}$/)
+		.optional(),
 	id: z.number().int().positive(),
 	title: text,
 	description: text,
@@ -64,22 +70,41 @@ const briefBase = runIdentitySchema.extend({
 	}),
 	diffRange: text,
 	rules: z.array(z.strictObject({ sourceId: text, content: text.optional(), required: z.boolean() })),
-	lessons: z.array(z.strictObject({ id: text, sourceId: text, text, scope: text })),
+	lessons: z.array(
+		z.strictObject({
+			id: text,
+			sourceId: text,
+			text,
+			scope: text,
+			version: z.number().int().positive().optional(),
+			reason: text.optional(),
+		})
+	),
+	memory: z
+		.strictObject({
+			policy: text,
+			role: roleSchema,
+			profile: z.enum(['quick', 'standard', 'complex']),
+			indexed: z.boolean(),
+			max: z.strictObject({ items: z.number(), tokens: z.number() }),
+			used: z.number(),
+			count: z.number(),
+			omitted: z.record(z.string(), z.number()),
+		})
+		.optional(),
 	decisions: z.array(
 		z.strictObject({ question: text, answer: text, source: z.enum(['user', 'lead']), sourceId: text })
 	),
 	notes: z.array(text),
 	/** Structured handoff summaries, never an entire agent conversation. */
 	handoff: z.array(z.strictObject({ from: roleSchema, sourceId: text, summary: text })),
-	strict: z
-		.strictObject({
-			contextVersion: text,
-			issueVersion: text,
-			reviewerSessionId: text.optional(),
-			previousReviewPath: text.optional(),
-			previousReviewAttemptId: text.optional(),
-		})
-		.optional(),
+	reviewContext: z.strictObject({
+		contextVersion: text,
+		issueVersion: text,
+		reviewerSessionId: text.optional(),
+		previousReviewPath: text.optional(),
+		previousReviewAttemptId: text.optional(),
+	}),
 	contextSources: z.array(contextSourceSchema),
 });
 

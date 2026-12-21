@@ -64,6 +64,8 @@ async function remoteBranches(root: string, remote: string): Promise<string[]> {
  */
 export async function resolveBaseRef(root: string, requested: string, remote = 'origin'): Promise<ResolvedBase> {
 	const git = simpleGit(root);
+	if (!requested.trim() || requested.startsWith('-') || requested.startsWith('origin/-'))
+		throw new AppError('BASE_NOT_FOUND', 'Supply a branch name.');
 	const wantsRemote = requested.startsWith(`${remote}/`);
 	const name = wantsRemote ? requested.slice(remote.length + 1) : requested;
 	const hasRemote = (await git.getRemotes()).some((item) => item.name === remote);
@@ -99,6 +101,7 @@ export async function resolveBaseRef(root: string, requested: string, remote = '
 	}
 
 	try {
+		if (wantsRemote || !(await git.branchLocal()).all.includes(name)) throw Error('Unknown local branch');
 		return { ref: name, sha: (await git.revparse([name])).trim(), warnings: [] };
 	} catch {
 		throw new AppError('BASE_NOT_FOUND', `Base branch ${name} does not exist in this repository.`);

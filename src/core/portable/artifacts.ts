@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
+import { AppError } from '../shared/errors.js';
 import type { ExecutionPlan, ProgressState } from '../shared/types.js';
 
 export function hash(content: string | Buffer): string {
@@ -21,10 +22,16 @@ export function planVersion(plan: ExecutionPlan) {
 export async function snapshot(root: string, progress: ProgressState, plan: ExecutionPlan, contextHash?: string) {
 	const git = simpleGit(root);
 	const branch = (await git.branchLocal()).current;
-	if (branch !== progress.branch) throw new Error(`Expected branch ${progress.branch}, got ${branch}`);
+	if (branch !== progress.branch)
+		throw new AppError('BASE_BRANCH_CHANGED', `Expected branch ${progress.branch}, got ${branch}`);
 	const headSha = await git.revparse(['HEAD']);
-	if (progress.portable?.strict && headSha !== (progress.commits.at(-1)?.sha ?? progress.portable.baseSha))
-		throw new Error('Strict workflow detected an unmanaged HEAD; restore the last Vibe commit using the host');
+	if (progress.portable && headSha !== (progress.commits.at(-1)?.sha ?? progress.portable.baseSha))
+		throw new AppError(
+			'BASE_BRANCH_CHANGED',
+			'Unexpected HEAD. Preserve all work and inspect vibe recover ' +
+				progress.jiraKey +
+				' --json before changing Git.'
+		);
 	const status = await git.status();
 	const changes = await git.raw(['diff', 'HEAD', '--binary']);
 	const untracked = await Promise.all(

@@ -1,5 +1,6 @@
 import fs from 'fs-extra';
 import path from 'node:path';
+import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
 import { identifyCriteria } from '../portable/acceptance.js';
 import { hash } from '../portable/artifacts.js';
 import { issueImportSchema, materialSchema, readIssueImport } from '../portable/issue-import.js';
@@ -15,11 +16,19 @@ export async function buildContext(
 	jiraKey: string,
 	options?: ContextOptions
 ): Promise<ContextResult> {
-	if (options?.materialsFile) await addMaterials(services, jiraKey, options.materialsFile);
+	let progress = await requireProgress(services, jiraKey);
+	if (progress.awaitingBase)
+		throw new AppError(
+			'BASE_NOT_FOUND',
+			'Confirm the base before context: vibe base ' + jiraKey + ' --base <branch>'
+		);
+	if (options?.materialsFile) {
+		await addMaterials(services, jiraKey, options.materialsFile);
+		progress = await requireProgress(services, jiraKey);
+	}
 	const issue = await requireIssue(services, jiraKey);
 	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
-	const progress = await requireProgress(services, jiraKey);
-	if (progress.portable?.strict) await services.portable.ensureIdle(jiraKey);
+	if (progress.portable) await services.portable.ensureIdle(jiraKey);
 	const confluencePages = [];
 	const figmaContexts = [];
 	const warnings: string[] = [];
@@ -96,7 +105,9 @@ export async function buildContext(
 	await services.deps.taskStore.saveProgress(jiraKey, nextProgress);
 	await services.deps.taskStore.appendLog(jiraKey, 'context.log', `Built context for ${jiraKey}`);
 
+	const { selection } = await selectMemory(services.deps.rootDir, issue, progress, { role: 'lead' });
 	return {
+		...(selection && { leadMemory: { notice: memoryNotice, ...selection } }),
 		jiraKey,
 		reportPath,
 		repoContext,

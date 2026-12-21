@@ -1,16 +1,139 @@
+import { lstat } from 'node:fs/promises';
+import path from 'node:path';
 import { createApp } from '../core/create-app.js';
+import type { StateBaseInit } from '../core/shared/state-paths.js';
+import type { ResumeResult, ReviewResult } from '../core/shared/types.js';
+import { output } from './output.js';
 import { renderValueScreen } from './render.js';
 
+export type QueryContext = Omit<AppContext, 'stateBase'>;
 export type AppContext = Awaited<ReturnType<typeof createApp>>;
 
 export function createAppLoader(rootDir: string) {
 	let cached: Promise<AppContext> | null = null;
-	return async (): Promise<AppContext> => {
-		cached ??= createApp(rootDir);
+	return async (stateBase?: StateBaseInit): Promise<AppContext> => {
+		cached ??= createApp(rootDir, stateBase);
 		return cached;
 	};
 }
 
 export function printValue(title: string, value: unknown): void {
-	process.stdout.write(renderValueScreen(title, value));
+	if (output.json) output.records.push({ title, value });
+	else process.stdout.write(renderValueScreen(title, value));
+}
+export async function taskFiles(app: QueryContext, key: string) {
+	const dir = app.taskStore.taskDir(key);
+	const files: Record<string, string> = {};
+	for (const name of ['issue.json', 'plan.json', 'progress.json', 'reports/context.md']) {
+		const file = path.join(dir, name);
+		const stat = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+			if (error.code !== 'ENOENT') throw error;
+		});
+		if (stat?.isFile()) files[name] = file;
+	}
+	return files;
+}
+
+export async function printTaskFiles(app: QueryContext, key: string) {
+	const files = await taskFiles(app, key);
+	if (output.json) return printValue('Task Files', files);
+	process.stdout.write(
+		'Task files: read local files directly. Never inspect workflow state through a browser, screenshots or web APIs.\n' +
+			JSON.stringify(files, null, 2) +
+			'\n'
+	);
+}
+
+const guidance = {
+	create: ['CREATE_WORKER', 'Prepare a waiting worker for this assignment and dispatch it.'],
+	resume: ['RESUME_WORKER', 'Continue the assigned native session with the new brief.'],
+	fix: ['FIX', 'Inspect the findings and assign the repair to the responsible Dev.'],
+	base: ['ASK_USER', 'Ask the user for the base branch. Never assume the current branch.'],
+	context: [
+		'CONTINUE',
+		'Check acceptance criteria and prepare a plan. If the user only requested initialization, report the result and stop.',
+	],
+	decision: [
+		'ASK_USER',
+		'Read the pending decision, then ask about scope, risks and the recommendation using the host question tool. Wait for an explicit answer and run the command yourself.',
+	],
+	target: [
+		'ASK_USER',
+		'Confirm the only writable project and the read-only reference. Use --confirm-target only after explicit confirmation.',
+	],
+	revise: ['CONTINUE', 'Revise and resubmit the plan as requested. Do not approve the old plan.'],
+	clarify: [
+		'ASK_USER',
+		'Ask about unresolved questions and give recommendations. Update the spec and plan after the reply, then repeat review.',
+	],
+	advance: [
+		'CONTINUE',
+		'Continue the authorized next action in this turn. Do not pause after a progress update or wait for a continue message.',
+	],
+	wait: [
+		'WAIT_WORKER',
+		'Wait for the assigned worker and accept its result. Avoid duplicate dispatches or asking the user to intervene.',
+	],
+	recover: [
+		'RECOVER',
+		'Preserve existing work and try safe recovery. Ask a specific question only if user input is required.',
+	],
+	stopped: ['STOP', 'The task was aborted. Restart only with explicit authorization.'],
+	delivery: [
+		'DELIVER',
+		'Report the delivery, acceptance evidence and outstanding issues. Publishing requires explicit authorization.',
+	],
+} as const;
+
+export function guideLead(stage: keyof typeof guidance, action?: string, worker?: ResumeResult['devSession']) {
+	const [state, guidanceText] = guidance[stage];
+	const instruction = 'Always reply to the user in Simplified Chinese. ' + guidanceText;
+	if (output.json) {
+		output.lead = { state, instruction, action, requiresUser: state === 'ASK_USER', worker };
+		return;
+	}
+	process.stdout.write(`Lead · ${state} · ${instruction}${action ? ' ' + action : ''}\n`);
+}
+
+export function guideDecision(decision: NonNullable<ResumeResult['decision']>) {
+	if (decision.action === 'revise') return guideLead('revise', decision.nextAction);
+	if (decision.action === 'clarify') return guideLead('clarify', decision.reasons.join(' / '));
+	guideLead('decision', decision.nextAction);
+}
+
+export function guideResume(result: ResumeResult) {
+	if (result.actionKind === 'ask') return guideLead('clarify', result.nextAction, result.worker);
+	if (result.actionKind === 'revise') return guideLead('revise', result.nextAction);
+	if (result.actionKind === 'fix') return guideLead('fix', result.nextAction);
+	if (result.actionKind === 'retry') return guideLead('recover', result.nextAction, result.worker);
+	const worker = result.devSession ?? result.worker;
+	if (worker) {
+		if (!output.json) printValue('Worker', worker);
+		return guideLead(worker.action === 'RESUME' ? 'resume' : 'create', result.nextAction, worker);
+	}
+	if (result.actionKind === 'base') return guideLead('base', result.nextAction);
+	if (result.status === 'aborted') return guideLead('stopped');
+	if (result.decision) return guideDecision(result.decision);
+	if (result.actionKind === 'wait') return guideLead('wait', result.nextAction);
+	if (result.actionKind === 'recover' || (result.status === 'failed' && !result.actionKind))
+		return guideLead('recover', result.nextAction, result.worker);
+	guideLead(result.status === 'context_ready' ? 'context' : 'advance', result.nextAction);
+}
+
+export async function guideReview(app: QueryContext, { jiraKey, review, nextAction }: ReviewResult) {
+	if (review.needsDecision) return guideLead('decision', nextAction);
+	if (!review.approved && review.openQuestions.length)
+		return guideLead('clarify', review.openQuestions.map((q) => q.prompt).join(' / '));
+	await guideNext(app, jiraKey);
+}
+
+// Reading guidance after a successful write must never trigger a replay.
+export async function printAfterWrite(app: QueryContext, key: string, title: string, value: object) {
+	return guideNext(app, key, title, value);
+}
+export async function guideNext(app: QueryContext, key: string, title?: string, value?: object) {
+	const next = await app.orchestrator.resumeTask(key).catch(() => undefined);
+	if (title) printValue(title, { ...value, nextAction: next?.nextAction ?? `vibe resume ${key}` });
+	if (next) guideResume(next);
+	else guideLead('recover', `The write succeeded. Retry only vibe resume ${key}.`);
 }

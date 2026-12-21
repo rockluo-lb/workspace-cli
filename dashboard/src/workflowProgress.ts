@@ -1,0 +1,65 @@
+import type { Task } from '../../src/contracts/dashboard';
+
+export const stages = ['需求分析', '方案规划', '计划评审', '编码开发', '分支评审', '最终验证', '交付'] as const;
+const roles = new Map([
+	['plan-review', 2],
+	['coding', 3],
+	['branch-review', 4],
+	['verify', 5],
+]);
+function locate(task: Task) {
+	if (task.pendingDecision) return task.pendingDecision.stage === 'requirement' ? 0 : 1;
+	if (task.displayStatus === 'Ready') return 6;
+	if (task.role && roles.has(task.role)) return roles.get(task.role)!;
+	if (task.displayStatus === 'Blocked' || task.status === 'aborted') {
+		const last = task.attempts.find((a) => a.current !== false);
+		if (last && roles.has(last.role)) return roles.get(last.role)!;
+	}
+	if (task.actionKind === 'review') return 2;
+	if (task.actionKind === 'revise') return 1;
+	if (task.actionKind && roles.has(task.actionKind)) return roles.get(task.actionKind)!;
+	if (task.status === 'initialized') return 0;
+	if (!task.plan || task.status === 'context_ready') return 1;
+	if (task.status === 'planned' || task.status === 'reviewing') return 2;
+	if (task.status === 'verifying' || task.status === 'pr_ready') return 5;
+	if (task.status === 'code_review' || (task.steps.total > 0 && task.steps.committed === task.steps.total)) return 4;
+	return 3;
+}
+
+export function workflowProgress(task: Task, syncing = false) {
+	const index = locate(task);
+	const active = task.attempts.find(
+		(a) => a.active && a.role === task.role && a.dispatchedAt && !a.acceptedAt && !a.stoppedAt
+	);
+	const last = task.attempts[0];
+	function status() {
+		if (syncing) return 'sync';
+		if (task.status === 'aborted') return 'stopped';
+		if (task.pendingDecision) return 'decision';
+		if (task.displayStatus === 'Blocked')
+			return last?.current !== false && last?.verdict === 'fail' ? 'failed' : 'blocked';
+		if (index === 6) return 'ready';
+		return active ? 'running' : 'waiting';
+	}
+	return { index, state: status(), active } as const;
+}
+
+// Attempts are newest first. A failed result alone does not prove work resumed.
+export function returnsFor(task: Task) {
+	const returns = [];
+	for (const [i, a] of task.attempts.entries()) {
+		if (a.verdict !== 'fail' || !a.acceptedAt) continue;
+		const from = roles.get(a.role);
+		if (!from || from === 3) continue;
+		const next = task.attempts[i - 1];
+		const to = from === 2 ? 1 : 3;
+		if (
+			next?.role !== (to === 1 ? 'plan-review' : 'coding') ||
+			!next.dispatchedAt ||
+			next.dispatchedAt < a.acceptedAt
+		)
+			continue;
+		returns.push({ from, to, id: a.id, note: a.notes[0] });
+	}
+	return returns;
+}

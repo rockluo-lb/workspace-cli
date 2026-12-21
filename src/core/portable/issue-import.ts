@@ -1,5 +1,6 @@
 import fs from 'fs-extra';
 import { z } from 'zod';
+import { AppError } from '../shared/errors.js';
 
 const text = z.string().trim().min(1);
 export const materialSchema = z.strictObject({ reference: text, content: text });
@@ -41,7 +42,18 @@ export const issueImportSchema = z
 	});
 
 export async function readIssueImport(file: string, jiraKey: string) {
-	const imported = issueImportSchema.parse(await fs.readJson(file));
-	if (imported.issue.key !== jiraKey) throw new Error('Imported Jira key does not match the task');
+	const result = issueImportSchema.safeParse(
+		await fs.readJson(file).catch(() => {
+			throw new AppError('INVALID_ISSUE_INPUT', 'Issue snapshot must be readable JSON.');
+		})
+	);
+	if (!result.success)
+		throw new AppError(
+			'INVALID_ISSUE_INPUT',
+			result.error.issues.map((i) => i.path.join('.') + ' ' + i.message).join('\n')
+		);
+	const imported = result.data;
+	if (imported.issue.key !== jiraKey)
+		throw new AppError('INVALID_ISSUE_INPUT', 'Imported Jira key does not match the task');
 	return imported;
 }

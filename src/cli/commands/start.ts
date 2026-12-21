@@ -1,10 +1,31 @@
 import type { Command } from 'commander';
 import { profileSchema, signalSchema } from '../../core/routing/profile.js';
+import { AppError } from '../../core/shared/errors.js';
 import { collect } from '../file-list.js';
+import { plain } from '../output.js';
 import type { AppContext } from '../runtime.js';
-import { printValue } from '../runtime.js';
+import { guideLead, guideResume, printValue } from '../runtime.js';
+import { taskEntry } from '../task-entry.js';
 
 export function registerStartCommand(program: Command, getApp: () => Promise<AppContext>): void {
+	program
+		.command('base <jiraKey>')
+		.requiredOption('--base <branch>', 'Confirmed branch')
+		.description('Create the task branch after base confirmation')
+		.action(async (key: string, { base }: { base: string }) => {
+			const app = await getApp();
+			printValue('Task Branch', await app.orchestrator.selectBase(key, base));
+			await context(app, key);
+		});
+	async function context(app: AppContext, key: string) {
+		try {
+			printValue('Build Context', await app.orchestrator.buildContext(key));
+			guideLead('context', `vibe plan ${key} --from <plan.json>`);
+		} catch (error) {
+			console.error('Task already started. Retry with vibe context ' + key + ' without restarting.');
+			throw error;
+		}
+	}
 	program
 		.command('start')
 		.argument('<jiraKey>')
@@ -15,7 +36,9 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 			collect,
 			[] as string[]
 		)
-		.option('--issue <path>', 'Start a portable task from a retrieved Jira snapshot')
+		.option('--restart', 'Replace an existing run only on explicit restart')
+		.option('--no-context', 'Defer automatic context collection for an imported issue')
+		.requiredOption('--issue <path>', 'Start a task from a retrieved Jira snapshot')
 		.option(
 			'--base <branch>',
 			'Branch to cut the task branch from, e.g. origin/feat/X; checked on the remote, with candidates when missing'
@@ -24,28 +47,15 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 			'--group <id>',
 			'Group repositories that work on the same ticket: shared decisions, one estimate, one report'
 		)
-		.option('--strict', 'Require delegated plan and branch review, signed results, and a managed branch')
-		.option('--host-enforced', 'Confirm the host isolates worker identities, signing, state, and write permissions')
-		.option('--host-public-key <path>', 'Host Ed25519 public key in PEM format for strict role results')
-		.option(
-			'--enable-skill <id>',
-			'Enable an optional packaged skill for a portable run (repeatable)',
-			collect,
-			[] as string[]
-		)
-		.option(
-			'--skill <path>',
-			'Absolute shared skill file to retain for a strict run (repeatable)',
-			collect,
-			[] as string[]
-		)
+		.option('--enable-skill <id>', 'Enable an optional packaged skill (repeatable)', collect, [] as string[])
+		.option('--skill <path>', 'Absolute shared skill file to retain (repeatable)', collect, [] as string[])
 		.option(
 			'--verify-skill <path>',
-			'Absolute skill file for final verification only in a strict run (repeatable)',
+			'Absolute skill file for final verification only (repeatable)',
 			collect,
 			[] as string[]
 		)
-		.option('--lead-session <id>', 'Host main session ID for a portable task')
+		.option('--lead-session <id>', 'Host main session ID for a task')
 		.option('--source <path>', 'Read-only source repository for a migration')
 		.option('--confirm-target', 'Confirm the current directory is the only repository to modify')
 		.description('Initialize a Jira-driven task workflow')
@@ -59,17 +69,22 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					group?: string;
 					source?: string;
 					confirmTarget?: boolean;
-					issue?: string;
+					issue: string;
+					restart?: boolean;
+					context: boolean;
 					leadSession?: string;
-					strict?: boolean;
-					hostEnforced?: boolean;
-					hostPublicKey?: string;
 					enableSkill: string[];
 					skill: string[];
 					verifySkill: string[];
 				}
 			) => {
 				const app = await getApp();
+				const existing = await taskEntry(app, jiraKey);
+				if (existing && existing.status !== 'aborted' && !options.restart)
+					throw new AppError(
+						'CAPABILITY_UNAVAILABLE',
+						`${jiraKey} is already initialized. Run vibe resume ${jiraKey}. Use --restart only when explicitly requested.`
+					);
 				const result = await app.orchestrator.startTask(jiraKey, {
 					profile: profileSchema.optional().parse(options.profile),
 					signals: signalSchema.array().parse(options.signal),
@@ -77,15 +92,23 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					group: options.group,
 					sourceRoot: options.source,
 					issueFile: options.issue,
-					leadSessionId: options.leadSession,
+					leadSessionId:
+						options.leadSession ??
+						process.env.CODEX_THREAD_ID ??
+						process.env.CODEX_SESSION_ID ??
+						process.env.CLAUDE_CODE_SESSION_ID,
 					confirmTarget: options.confirmTarget,
-					strict: options.strict,
-					hostEnforced: options.hostEnforced,
-					hostPublicKey: options.hostPublicKey,
 					enabledSkills: options.enableSkill,
 					skillFiles: options.skill,
 					verifySkillFiles: options.verifySkill,
 				});
+				const initialized = await taskEntry(app, jiraKey);
+				if (!initialized || initialized.status !== 'initialized' || !initialized.runId)
+					throw new AppError(
+						'STATE_CORRUPTED',
+						'Could not verify initialization. Check the local task state first.'
+					);
+				plain(`Initialized · ${jiraKey} · run ${initialized.runId}\n`);
 				printValue('Start Task', {
 					...result,
 					stateRoot: app.stateBase.baseDir,
@@ -93,6 +116,9 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 						? 'created on this first start; every later start reuses it'
 						: `already present; kept its ${app.stateBase.existingWorkspaces.length} workspace director(ies) untouched`,
 				});
+				if (result.awaitingBase) return guideResume(await app.orchestrator.resumeTask(jiraKey));
+				if (options.context) await context(app, jiraKey);
+				else guideLead('advance', `vibe context ${jiraKey}`);
 			}
 		);
 }

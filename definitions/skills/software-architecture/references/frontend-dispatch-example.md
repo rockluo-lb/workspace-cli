@@ -4,7 +4,7 @@ Use this example when a frontend task crosses a shared contract and a feature bo
 
 ## Worked example
 
-The plan and receipts below use an existing strict run with acceptance tracing.
+The plan and receipts below use a Vibe run with acceptance tracing.
 
 A task adds a status filter to an orders list. The existing `FilterSelect` is also used by the invoices list, and its `onChange` signature already accepts `undefined`. Lead inspects both callers and chooses an additive reset option that keeps the callback signature. Orders owns the selected status and applies it to the list. The control receives the current value and emits changes through its existing callback. The invoices caller keeps its current behavior when it omits the new option.
 

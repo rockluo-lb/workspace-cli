@@ -5,7 +5,10 @@ export default defineConfig({
 		environment: 'node',
 		include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
 		coverage: {
-			enabled: false,
+			provider: 'v8',
+			include: ['src/**/*.{ts,tsx}', 'dashboard/src/**/*.{ts,tsx}'],
+			exclude: ['**/*.d.ts'],
+			reporter: ['text-summary', 'json-summary', 'html'],
 		},
 	},
 });
