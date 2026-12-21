@@ -47,6 +47,7 @@ import {
 	type NextAction,
 	type WorkerRole,
 } from './next-action.js';
+import { assertCurrentChecks, assertFindings, readChecks } from './result-evidence.js';
 import { assertSessionAvailable, codingDelta, isReview, readAssignments, reviewWorker, selectDev } from './sessions.js';
 import { verificationCommands } from './verification.js';
 
@@ -526,18 +527,10 @@ export class PortableWorkflow {
 		if (brief.role === 'branch-review') metadata.baseSha = brief.reviewBaseSha;
 		if (brief.role === 'branch-review' || brief.role === 'verify') metadata.headSha = brief.repository.headSha;
 		if (brief.role === 'coding' || brief.role === 'verify') {
-			let checks: CommandResult[] = [];
-			const latest = path.join(dir, 'latest-check.json');
-			if (await fs.pathExists(latest)) {
-				const { file } = await fs.readJson(latest);
-				if (!/^checks-[a-f0-9-]{36}\.json$/.test(file))
-					throw new AppError('CHECKS_OUTDATED', 'Invalid check record');
-				checks = (await fs.readJson(path.join(dir, file))).results.map(({ command, code }: CommandResult) => ({
-					command,
-					code,
-				}));
-			} else if ('verdict' in payload && payload.verdict === 'pass')
+			const saved = await readChecks(dir);
+			if (!saved && 'verdict' in payload && payload.verdict === 'pass')
 				throw new AppError('CHECKS_OUTDATED', 'Run the assigned CLI checks before returning pass.');
+			const checks = saved?.results.map(({ command, code }) => ({ command, code })) ?? [];
 			if (brief.role === 'coding')
 				Object.assign(metadata, {
 					step: brief.step.id,
@@ -597,19 +590,7 @@ export class PortableWorkflow {
 				throw new Error('Review evidence changed during the attempt');
 			const previous = await this.latestReview(key, progress, result.role, result.attemptId);
 			const previousFindings = previous?.result.role === result.role ? previous.result.findings : [];
-			const ids = result.findings.map((finding) => finding.id);
-			const resolved = result.resolvedFindingIds ?? [];
-			const prior = new Set(previousFindings.map((finding) => finding.id));
-			if (
-				ids.some((id) => !id) ||
-				new Set(ids).size !== ids.length ||
-				new Set(resolved).size !== resolved.length ||
-				resolved.some((id) => !prior.has(id) || ids.includes(id)) ||
-				[...prior].some((id) => id && !ids.includes(id) && !resolved.includes(id))
-			)
-				throw new Error(
-					'Review must identify each finding and explicitly carry forward or resolve prior open findings'
-				);
+			assertFindings(previousFindings, result.findings, result.resolvedFindingIds);
 		}
 		const trace = this.validateTrace(brief, result);
 		if (result.role === 'branch-review') {
@@ -627,17 +608,8 @@ export class PortableWorkflow {
 		if (result.role === 'verify' && result.headSha !== current.headSha)
 			throw new Error('Verification HEAD mismatch');
 		if (result.verdict === 'pass' && (result.role === 'coding' || result.role === 'verify')) {
-			const latest = (await fs.readJson(path.join(dir, 'latest-check.json'))) as { file: string };
-			const checked = (await fs.readJson(path.join(dir, latest.file))) as {
-				results: CommandResult[];
-				snapshot: Snapshot;
-			};
 			const reported = result.role === 'coding' ? result.checks : result.commands;
-			// Workers report command and exit code only; the CLI retains the full output in checks-*.json.
-			const outcome = (items: Array<{ command: string; code: number }>) =>
-				JSON.stringify(items.map(({ command, code }) => ({ command, code })));
-			if (!sameSnapshot(current, checked.snapshot) || outcome(checked.results) !== outcome(reported))
-				throw new AppError('CHECKS_OUTDATED', 'Result must match current CLI-executed checks');
+			assertCurrentChecks(current, await readChecks(dir), reported);
 			if (result.role === 'verify') {
 				await this.requirePass(key, 'branch-review');
 				const expected = await this.commands(key);

@@ -1,7 +1,9 @@
 import fs from 'fs-extra';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import type { RoleBrief } from '../../src/core/contracts/brief-schema.js';
+import { createQueryApp } from '../../src/core/create-app.js';
 import { hash } from '../../src/core/portable/artifacts.js';
 import {
 	assertSessionAvailable,
@@ -96,9 +98,7 @@ it('allows same-owner follow-ups and independent re-review but blocks cross-role
 	expect(reviewWorker('verify', 'r')).toEqual({ owner: 'verify', action: 'CREATE' });
 	expect(reviewWorker('fix')).toBeUndefined();
 });
-it('loads only dispatched attempts in this run, newest first, and rejects modified briefs', async ({
-	onTestFinished,
-}) => {
+it('loads only dispatched attempts in this run, newest first, and rejects modified briefs', async () => {
 	const dir = await createTempDir('session-history-');
 	onTestFinished(() => fs.remove(dir));
 	for (const [id, runId] of [
@@ -147,4 +147,66 @@ it('sends changed sources and handoffs and explicitly removes stale entries', ()
 		updatedHandoffs: current.handoff,
 	});
 	expect(delta).not.toHaveProperty('repository');
+});
+
+async function activeWorker() {
+	const dir = await createTempDir('active-worker-');
+	vi.stubEnv('VIBE_STATE_ROOT', dir);
+	onTestFinished(async () => {
+		vi.unstubAllEnvs();
+		await fs.remove(dir);
+	});
+	const {
+		taskStore,
+		orchestrator: { portable },
+	} = await createQueryApp(dir);
+	const key = base.jiraKey;
+	const progress = {
+		jiraKey: key,
+		branch: 'feat',
+		commits: [],
+		completedSteps: [],
+		status: 'coding' as const,
+		portable: { runId: base.runId, baseSha: 'base', leadSessionId: 'lead' },
+	};
+	await taskStore.saveProgress(key, progress);
+	const attemptId = randomUUID();
+	const task = taskStore.taskDir(key);
+	const attempt = path.join(task, 'attempts', attemptId);
+	const raw = JSON.stringify({ ...coding(), attemptId });
+	await fs.outputFile(path.join(attempt, 'brief.json'), raw);
+	await fs.writeJson(path.join(attempt, 'envelope.json'), { briefHash: hash(raw) });
+	await fs.outputJson(path.join(task, 'active-dispatch.json'), { attemptId, sessionId: 'worker' });
+	return { key, portable, progress, attempt, attemptId };
+}
+
+it('prioritizes an interrupted commit over dispatch and an active dispatch over new work', async () => {
+	const { key, portable, progress, attemptId } = await activeWorker();
+	expect(await portable.activeBrief(key)).toMatchObject({ role: 'coding', step: 1, attemptId });
+	expect(await portable.nextAction(key)).toMatchObject({
+		actionKind: 'wait',
+		nextAction: expect.stringContaining('vibe finish PJ-1'),
+	});
+	await expect(portable.ensureIdle(key)).rejects.toThrow(/active worker/);
+	await fs.outputJson(portable.commitIntentPath(key, progress), { step: 1 });
+	expect(await portable.nextAction(key)).toEqual({ actionKind: 'commit', nextAction: 'vibe commit PJ-1 --step 1' });
+});
+it('rejects malformed, stale and unchecked worker results without releasing the current assignment', async () => {
+	const { key, portable, attemptId } = await activeWorker();
+	const accept = (data: object) => portable.acceptFile(key, Buffer.from(JSON.stringify(data)));
+	const result = { attemptId, summary: '完成', verdict: 'pass' };
+	await expect(portable.acceptFile(key, Buffer.from('{'))).rejects.toMatchObject({ code: 'INVALID_RESULT' });
+	await expect(accept({ ...result, summary: ' ' })).rejects.toMatchObject({ code: 'INVALID_RESULT' });
+	await expect(accept({ ...result, attemptId: 'stale' })).rejects.toMatchObject({ code: 'DISPATCH_MISMATCH' });
+	await expect(accept(result)).rejects.toMatchObject({ code: 'CHECKS_OUTDATED' });
+	expect(await portable.activeBrief(key)).toMatchObject({ attemptId });
+});
+it('blocks a modified brief on resume and records cancellation only after the worker stops', async () => {
+	const { key, portable, attempt, attemptId } = await activeWorker();
+	await fs.appendFile(path.join(attempt, 'brief.json'), ' ');
+	await expect(portable.nextAction(key)).rejects.toThrow(/content changed/);
+	await expect(portable.cancel(key, false)).rejects.toThrow(/Stop/);
+	expect(await portable.cancel(key, true, 'interrupted')).toEqual({ cancelled: attemptId });
+	expect(await fs.readJson(path.join(attempt, 'cancelled.json'))).toMatchObject({ attemptId, reason: 'interrupted' });
+	expect(await portable.activeBrief(key)).toBeUndefined();
 });
