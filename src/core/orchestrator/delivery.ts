@@ -14,7 +14,11 @@ import {
 	updateTaskStatus,
 } from './workflow-state.js';
 
-export async function verifyTask(services: WorkflowServices, jiraKey: string): Promise<VerifyResult> {
+export async function verifyTask(
+	services: WorkflowServices,
+	jiraKey: string,
+	resumeChecks = false
+): Promise<VerifyResult> {
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
 	requireDecisions(progress, plan);
@@ -33,15 +37,19 @@ export async function verifyTask(services: WorkflowServices, jiraKey: string): P
 	);
 	await services.deps.taskStore.saveProgress(jiraKey, verifying);
 
-	const branchFiles = await services.deps.gitService.listChangedFiles(
-		branchDiffRange(progress, progress.baseRef ?? services.deps.config.baseBranch)
-	);
-	const results = await services.deps.verifyService.run(
-		progress.portable
-			? await services.portable.commands(jiraKey)
-			: await prepareCommands(services.deps.rootDir, services.deps.config.verify.taskCommands, branchFiles)
-	);
-	if (progress.portable) await services.portable.recordChecks(jiraKey, 'verify', results);
+	const commands = progress.portable
+		? await services.portable.commands(jiraKey)
+		: await prepareCommands(
+				services.deps.rootDir,
+				services.deps.config.verify.taskCommands,
+				await services.deps.gitService.listChangedFiles(
+					branchDiffRange(progress, progress.baseRef ?? services.deps.config.baseBranch)
+				)
+			);
+	const reused =
+		progress.portable && resumeChecks ? await services.portable.reusableChecks(jiraKey, commands) : undefined;
+	const results = reused?.results ?? (await services.deps.verifyService.run(commands));
+	if (progress.portable) await services.portable.recordChecks(jiraKey, 'verify', results, undefined, reused);
 	const reportPath = await services.deps.taskStore.writeReport(
 		jiraKey,
 		'verify-report.md',
@@ -65,6 +73,7 @@ export async function verifyTask(services: WorkflowServices, jiraKey: string): P
 	await services.deps.taskStore.appendLog(jiraKey, 'verify.log', `Task verification ${outcome} for ${jiraKey}`);
 	return {
 		jiraKey,
+		reusedFrom: reused?.attemptId,
 		reportPath,
 		results,
 	};

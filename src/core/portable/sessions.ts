@@ -48,6 +48,7 @@ export function assertSessionAvailable(
 		const { brief } = entry;
 		if (next?.role === 'coding' && brief.role === 'coding' && devOwner(next.step) === devOwner(brief.step))
 			continue;
+		if (next?.role === 'verify' && brief.role === 'verify' && !entry.cancelled) continue;
 		if (next && isReview(next.role) && isReview(brief.role)) continue;
 		throw Error('Use a fresh worker session; cannot share a session across roles');
 	}

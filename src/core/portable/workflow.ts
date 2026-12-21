@@ -451,6 +451,16 @@ export class PortableWorkflow {
 	private async ensureSessionAvailable(key: string, progress: ProgressState, sessionId: string, next?: RoleBrief) {
 		const assignments = await this.assignments(key, progress);
 		assertSessionAvailable(assignments, sessionId, progress.portable?.infraSession, next);
+		if (next?.role === 'verify' && assignments.some((a) => a.sessionId === sessionId)) {
+			const last = assignments[0];
+			const previous = await this.checkedReceipt(key, 'verify', undefined, false);
+			if (
+				last?.brief.attemptId !== previous.attemptId ||
+				previous.sessionId !== sessionId ||
+				previous.verdict !== 'blocked'
+			)
+				throw new Error('Only the latest blocked verifier can resume. Use a fresh verifier.');
+		}
 		return assignments;
 	}
 	async replaceReviewer(key: string, sessionId: string, reason: string, stopped: boolean) {
@@ -501,12 +511,49 @@ export class PortableWorkflow {
 			throw new Error('Verification commands changed; build a fresh brief');
 		return { active, envelope };
 	}
-	async recordChecks(key: string, role: 'coding' | 'verify', results: CommandResult[], step?: number) {
+	// Explicit retry only. A new attempt still needs its own acceptance evidence.
+	async reusableChecks(key: string, commands: string[]) {
+		const { active, envelope } = await this.requireActive(key, 'verify');
+		const { current, progress } = await this.context(key);
+		if (!current.clean || !sameSnapshot(current, envelope.snapshot)) return;
+		const prior = (await this.assignments(key, progress)).find((a) => a.brief.attemptId !== active.attemptId);
+		if (!prior || prior.cancelled || prior.brief.role !== 'verify' || prior.sessionId !== active.sessionId) return;
+		const dir = this.attemptDir(key, active.attemptId);
+		if (await readChecks(dir)) return;
+		const result = await this.checkedReceipt(key, 'verify', undefined, false);
+		if (
+			result.role !== 'verify' ||
+			result.attemptId !== prior.brief.attemptId ||
+			result.verdict !== 'blocked' ||
+			result.missingCommands.length
+		)
+			return;
+		const saved = await readChecks(this.attemptDir(key, result.attemptId));
+		if (
+			!saved ||
+			!saved.results.length ||
+			!sameSnapshot(current, saved.snapshot) ||
+			saved.results.length !== commands.length ||
+			saved.results.some((r, i) => r.code !== 0 || r.command !== commands[i])
+		)
+			return;
+		assertCurrentChecks(current, saved, result.commands);
+		return { results: saved.results, attemptId: result.attemptId, snapshot: current };
+	}
+	async recordChecks(
+		key: string,
+		role: 'coding' | 'verify',
+		results: CommandResult[],
+		step?: number,
+		reused?: { attemptId: string; snapshot: Snapshot }
+	) {
 		const { active } = await this.requireActive(key, role, step);
 		const { current } = await this.context(key);
 		const dir = this.attemptDir(key, active.attemptId);
 		const file = `checks-${randomUUID()}.json`;
-		await writeOnce(path.join(dir, file), { results, snapshot: current });
+		if (reused && !sameSnapshot(current, reused.snapshot))
+			throw new AppError('CHECKS_OUTDATED', 'Workspace changed during verification retry');
+		await writeOnce(path.join(dir, file), { results, snapshot: current, reusedFrom: reused?.attemptId });
 		await fs.writeJson(path.join(dir, 'latest-check.json'), { file });
 	}
 	async acceptFile(key: string, bytes: Buffer) {
@@ -880,6 +927,12 @@ export class PortableWorkflow {
 				const { brief } = await this.envelope(key, result.attemptId);
 				if (brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan))) return;
 				return {
+					verifier:
+						role === 'verify' &&
+						result.verdict === 'blocked' &&
+						(await this.assignments(key, progress))[0]?.brief.attemptId === result.attemptId
+							? result.sessionId
+							: undefined,
 					blocked: result.verdict === 'blocked',
 					questions: result.openQuestions,
 					evidence: path.join(this.attemptDir(key, result.attemptId), 'receipt.json'),

@@ -21,11 +21,11 @@ Send the assigned worker its resultTemplate with the brief. For INVALID_RESULT, 
 
 Lead runs all CLI coordination. Follow `lead.state`, `lead.action` and `lead.worker`. Continue authorized work now. For ASK_USER, ask a real question with choices and a recommendation using the host question tool or chat. For approvals run `vibe decision KEY` first, then `vibe decision KEY --approve ID --reply "EXACT ANSWER"` only after explicit consent. Never infer approval from silence or a generic request to continue. Never delegate commands to the user.
 
-Create or resume the indicated worker. Register it before messaging. Send briefHash, resultReportPath and jsonPath, using deltaPath only with retained previousAttemptId. Wait for results yourself. Save exact worker JSON outside the worktree.
+Create or resume the indicated worker. Register it before messaging. Send briefHash, resultTemplate and jsonPath, using deltaPath only with retained previousAttemptId. Wait for results yourself. Save exact worker JSON outside the worktree.
 
 - Dev owns edits. Reuse one session per business or infra responsibility. Run `vibe code KEY --step N --handoff "SUMMARY"`. Resolve VERIFY_FAILED before passing. Lead runs `vibe finish KEY --from FILE` once per step.
 - Lead imports all other roles with `vibe result KEY --from FILE`. Branch review sub-agent reuses the plan reviewer. Resolve findings via `vibe fix` or scope changes via `vibe extend` before re-review.
-- A separate verify sub-agent runs `vibe verify KEY` for final checks and visual evidence. Report outstanding TODOs and acceptance evidence with the local `vibe pr KEY` draft. Publishing requires authorization.
+- A separate verify sub-agent runs `vibe verify KEY` for final checks and visual evidence. Report outstanding TODOs and acceptance evidence with the local `vibe pr KEY` draft. Publishing requires authorization. After an external blocker clears, resume the indicated independent verifier with a fresh dispatch. Use `vibe verify KEY --resume-checks` only when the command environment and dependencies are unchanged. Otherwise run full checks. Submit fresh acceptance evidence.
 
 Record deviations and missing designs with stable IDs, kind, expected, observed and disposition in spec.deviations or worker deviations. Resolve blocking items before delivery. Use the combined approval option only for explicit consent to both scopes. Archive verified resolutions with `vibe todo KEY --done TOKEN --note "EVIDENCE"`. Confirm behavior choices with the user. Preserve unfinished work, inspect `vibe recover KEY --json` after interruption and never replay an accepted result. Stop only on delivery, explicit stop or a concrete unresolved blocker.
 

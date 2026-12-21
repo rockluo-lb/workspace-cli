@@ -1,14 +1,14 @@
 import { AppError } from '../shared/errors.js';
 import type { BriefRole, DevSession, ExecutionPlan, PlanStep, ProgressState, ResumeResult } from '../shared/types.js';
 
-export type NextAction = Pick<ResumeResult, 'nextAction' | 'actionKind' | 'devSession'>;
+export type NextAction = Pick<ResumeResult, 'nextAction' | 'actionKind' | 'devSession' | 'worker'>;
 export type WorkerRole = Exclude<BriefRole, 'lead'>;
 interface Evidence {
 	check(role: WorkerRole, step?: number): Promise<void>;
 	failure(
 		role: WorkerRole,
 		step?: number
-	): Promise<{ blocked: boolean; questions: string[]; evidence: string } | undefined>;
+	): Promise<{ verifier?: string; blocked: boolean; questions: string[]; evidence: string } | undefined>;
 	takeover(): Promise<{ dir: string; id: string; step: Pick<PlanStep, 'id'>; questions?: string[] } | undefined>;
 	devSession(step: PlanStep): Promise<DevSession>;
 }
@@ -49,7 +49,21 @@ async function failureAction(
 ): Promise<NextAction | undefined> {
 	const failed = await source.failure(role, step);
 	if (!failed) return;
-	const { blocked, questions, evidence } = failed;
+	const { blocked, questions, evidence, verifier } = failed;
+	if (verifier && role === 'verify' && blocked) {
+		const prompt = questions.length
+			? 'Ask the user in Simplified Chinese: ' + questions.join(' / ')
+			: 'Resolve the blocker in ' + evidence;
+		return {
+			actionKind: questions.length ? 'ask' : 'retry',
+			worker: { owner: 'verify', action: 'RESUME', sessionId: verifier },
+			nextAction:
+				prompt +
+				'. Once resolved, ' +
+				dispatchAction(key, 'verify').nextAction +
+				'. Resume this verifier with a new brief. Use --resume-checks only for unchanged check environments.',
+		};
+	}
 	if (questions.length)
 		return {
 			actionKind: 'ask',

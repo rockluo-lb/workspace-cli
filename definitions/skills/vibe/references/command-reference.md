@@ -20,7 +20,7 @@ Create or resume a waiting worker before `vibe dispatch KEY --role ROLE --sessio
 | `plan-review` | Check scope, requirements and acceptance coverage. Return unresolved findings to Lead for revision. |
 | `coding` | Edit only the approved step. Run `vibe code KEY --step N --handoff "Summary"`. With `--manual-handoff` run `vibe handoff KEY --step N --text "Summary"` separately. Recover interrupted commits via `vibe commit KEY --step N`. |
 | `branch-review` | Reuse the plan reviewer. Check the committed diff range and report findings, coverage and unreviewed areas. |
-| `verify` | A separate worker runs `vibe verify KEY` and returns results and acceptance evidence. Lead prepares the local draft with `vibe pr KEY` after acceptance. |
+| `verify` | A separate worker runs `vibe verify KEY` and returns results and acceptance evidence. Lead prepares the local draft with `vibe pr KEY` after acceptance. After an external blocker clears, resume the indicated independent verifier with a fresh dispatch. Use `vibe verify KEY --resume-checks` only when the command environment and dependencies are unchanged. Otherwise run full checks. Submit fresh acceptance evidence. |
 
 After a lost worker stops, cancel its active dispatch with `vibe dispatch-cancel KEY --stopped`. Replace a lost reviewer with `vibe reviewer-replace KEY --session ID --reason TEXT --stopped`. Preserve unfinished edits. Follow `vibe resume KEY`.
 

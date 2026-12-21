@@ -102,10 +102,10 @@ export function guideDecision(decision: NonNullable<ResumeResult['decision']>) {
 }
 
 export function guideResume(result: ResumeResult) {
-	if (result.actionKind === 'ask') return guideLead('clarify', result.nextAction);
+	if (result.actionKind === 'ask') return guideLead('clarify', result.nextAction, result.worker);
 	if (result.actionKind === 'revise') return guideLead('revise', result.nextAction);
 	if (result.actionKind === 'fix') return guideLead('fix', result.nextAction);
-	if (result.actionKind === 'retry') return guideLead('recover', result.nextAction);
+	if (result.actionKind === 'retry') return guideLead('recover', result.nextAction, result.worker);
 	const worker = result.devSession ?? result.worker;
 	if (worker) {
 		if (!output.json) printValue('Worker', worker);
@@ -116,7 +116,7 @@ export function guideResume(result: ResumeResult) {
 	if (result.decision) return guideDecision(result.decision);
 	if (result.actionKind === 'wait') return guideLead('wait', result.nextAction);
 	if (result.actionKind === 'recover' || (result.status === 'failed' && !result.actionKind))
-		return guideLead('recover', result.nextAction);
+		return guideLead('recover', result.nextAction, result.worker);
 	guideLead(result.status === 'context_ready' ? 'context' : 'advance', result.nextAction);
 }
 

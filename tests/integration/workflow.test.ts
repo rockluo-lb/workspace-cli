@@ -429,8 +429,36 @@ describe('workflow integration', () => {
 		await app.orchestrator.portable.accept('PJ-1', secondResult);
 		await app.orchestrator.portable.requirePass('PJ-1', 'branch-review');
 
+		// A browser blocker can be cleared without rerunning successful checks or accepting stale evidence.
+		const blocked = await app.orchestrator.buildBrief('PJ-1', { role: 'verify' });
+		await app.orchestrator.portable.dispatch('PJ-1', blocked.attemptId!, 'verify-2');
+		const firstChecks = await app.orchestrator.verifyTask('PJ-1', true);
+		expect(firstChecks.reusedFrom).toBeUndefined();
+		const active = await app.orchestrator.portable.activeBrief('PJ-1');
+		expect(active?.resultTemplate).toMatchObject({
+			attemptId: blocked.attemptId,
+			acceptance: [{ id, status: '' }],
+		});
+		await app.orchestrator.portable.acceptFile(
+			'PJ-1',
+			Buffer.from(
+				JSON.stringify({
+					...active?.resultTemplate,
+					summary: '等待登录',
+					verdict: 'blocked',
+					openQuestions: ['请确认登录'],
+					acceptance: [{ id, status: 'blocked', reason: '等待登录' }],
+				})
+			)
+		);
+		expect(await app.orchestrator.resumeTask('PJ-1')).toMatchObject({
+			actionKind: 'ask',
+			worker: { action: 'RESUME', sessionId: 'verify-2' },
+		});
 		const finalVerify = await makeBrief('verify', 'verify-2');
-		const checks = await app.orchestrator.verifyTask('PJ-1');
+		const checks = await app.orchestrator.verifyTask('PJ-1', true);
+		expect(checks.reusedFrom).toBe(blocked.attemptId);
+		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toThrow(/verifying, not pr_ready/);
 		await app.orchestrator.portable.accept('PJ-1', {
 			...finalVerify.base,
 			headSha: finalVerify.brief.repository.headSha,
@@ -474,7 +502,7 @@ describe('workflow integration', () => {
 		// Worker time is taken from dispatch to acceptance or cancellation, not from human hours.
 		const record = await app.orchestrator.productivity.build('PJ-1');
 		const retro = await app.orchestrator.retroTask('PJ-1');
-		expect(retro.counts).toMatchObject({ repairSteps: 1, branchReviews: 2, blockedAttempts: 0 });
+		expect(retro.counts).toMatchObject({ repairSteps: 1, branchReviews: 2, blockedAttempts: 1 });
 		expect(record.agentExecution.source).toBe('recorded');
 		expect(record.rework).toMatchObject({ followUpSteps: 1, branchReviewRounds: 2, failedBranchReviews: 0 });
 	}, 60_000);

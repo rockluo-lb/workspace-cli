@@ -563,6 +563,7 @@ export interface BriefResult {
 	attemptId?: string;
 	briefHash?: string;
 	resultReportPath?: string;
+	resultTemplate?: Record<string, unknown>;
 	jiraKey: string;
 	role: BriefRole;
 	stepId?: number;
@@ -764,6 +765,7 @@ export interface CommitStepResult {
 }
 
 export interface VerifyResult {
+	reusedFrom?: string;
 	jiraKey: string;
 	reportPath: string;
 	results: CommandResult[];
@@ -965,7 +967,7 @@ export interface WorkflowOrchestrator {
 	executeStep(jiraKey: string, stepId: number, options?: { dryRun?: boolean }): Promise<ExecuteStepResult>;
 	reviewCode(jiraKey: string, stepId: number): Promise<CodeReviewResult>;
 	commitStep(jiraKey: string, stepId: number): Promise<CommitStepResult>;
-	verifyTask(jiraKey: string): Promise<VerifyResult>;
+	verifyTask(jiraKey: string, resumeChecks?: boolean): Promise<VerifyResult>;
 	preparePR(jiraKey: string): Promise<PRResult>;
 	resumeTask(jiraKey: string): Promise<ResumeResult>;
 	abortTask(jiraKey: string): Promise<AbortTaskResult>;

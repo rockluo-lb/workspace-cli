@@ -106,8 +106,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		return commitStep(this.services, jiraKey, stepId);
 	}
 
-	verifyTask(jiraKey: string): Promise<VerifyResult> {
-		return verifyTask(this.services, jiraKey);
+	verifyTask(jiraKey: string, resumeChecks?: boolean): Promise<VerifyResult> {
+		return verifyTask(this.services, jiraKey, resumeChecks);
 	}
 
 	preparePR(jiraKey: string): Promise<PRResult> {
