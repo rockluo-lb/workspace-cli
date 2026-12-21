@@ -45,17 +45,19 @@ export function taskEvents(dir: string, run: (key: string) => Promise<string | n
 				const runId = await run(key);
 				const id = ++sequence;
 				const data = JSON.stringify({ id, jiraKey: key, runId, at: new Date().toISOString() });
-				for (const client of connections)
-					client.write('id: ' + id + '\nevent: task.updated\ndata: ' + data + '\n\n');
+				broadcast('id: ' + id + '\nevent: task.updated\ndata: ' + data + '\n\n');
 			}, 300)
 		);
 	}
-	const heartbeat = setInterval(() => {
+	function broadcast(message: string) {
 		for (const client of connections) {
-			if (Date.now() >= expires()) client.end();
-			else client.write(': keepalive\n\n');
+			if (Date.now() >= expires()) {
+				connections.delete(client);
+				client.end();
+			} else client.write(message);
 		}
-	}, 15000);
+	}
+	const heartbeat = setInterval(() => broadcast(': keepalive\n\n'), 15000);
 	return {
 		connect(client: ServerResponse) {
 			client.writeHead(200, {
@@ -72,6 +74,7 @@ export function taskEvents(dir: string, run: (key: string) => Promise<string | n
 			clearInterval(heartbeat);
 			for (const timer of timers.values()) clearTimeout(timer);
 			for (const client of connections) client.end();
+			connections.clear();
 			await watcher?.close();
 		},
 	};
