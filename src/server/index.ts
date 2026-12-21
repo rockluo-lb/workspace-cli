@@ -43,15 +43,39 @@ export async function startDashboard(
 	port: number,
 	key?: string,
 	confirm?: Confirmation,
+	permissions?: { approvals: boolean; feedback: boolean },
+	workspace?: string
+) {
+	const dist = fileURLToPath(
+		new URL(import.meta.url.endsWith('.ts') ? '../../dist/dashboard/' : '../../dashboard/', import.meta.url)
+	);
+	const { app, url, close } = await createDashboardServer(cwd, port, dist, key, confirm, permissions, workspace);
+	try {
+		await app.listen({ host: '127.0.0.1', port });
+	} catch (error) {
+		await close();
+		if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE')
+			throw new AppError(
+				'CAPABILITY_UNAVAILABLE',
+				'Port ' + port + ' is in use. Try vibe dashboard --port ' + (port === 65535 ? 8787 : port + 1)
+			);
+		throw error;
+	}
+	return { url, close };
+}
+
+export async function createDashboardServer(
+	cwd: string,
+	port: number,
+	dist: string,
+	key?: string,
+	confirm?: Confirmation,
 	permissions = { approvals: !!confirm, feedback: false },
 	workspace?: string
 ) {
 	const root = await dashboardRoot(cwd, key, workspace);
 	const host = '127.0.0.1:' + port;
 	const queries = await dashboardQueries(root, !!confirm && permissions.approvals, !!confirm && permissions.feedback);
-	const dist = fileURLToPath(
-		new URL(import.meta.url.endsWith('.ts') ? '../../dist/dashboard/' : '../../dashboard/', import.meta.url)
-	);
 	const html = await readFile(path.join(dist, 'index.html')).catch(() => {
 		throw new AppError('CAPABILITY_UNAVAILABLE', 'Missing dashboard. Run pnpm build:dashboard.');
 	});
@@ -331,16 +355,5 @@ export async function startDashboard(
 		await events.close();
 		await app.close();
 	}
-	try {
-		await app.listen({ host: '127.0.0.1', port });
-	} catch (error) {
-		await close();
-		if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE')
-			throw new AppError(
-				'CAPABILITY_UNAVAILABLE',
-				'Port ' + port + ' is in use. Try vibe dashboard --port ' + (port === 65535 ? 8787 : port + 1)
-			);
-		throw error;
-	}
-	return { url: 'http://' + host + (key ? '/tasks/' + key : '/') + '#' + token, close };
+	return { app, url: 'http://' + host + (key ? '/tasks/' + key : '/') + '#' + token, close };
 }
