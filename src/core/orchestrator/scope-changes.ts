@@ -6,7 +6,7 @@ import { dispatchAction } from '../portable/next-action.js';
 import { coversFile } from '../portable/repair.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
-import type { AddStepOptions, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';
+import type { AddStepOptions, ExecutionPlan, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';
 import { assertValidCommitMessage, commitBody } from '../shared/validation.js';
 import { savePlanReport, STEP_LABELS } from './plan-state.js';
 import type { WorkflowServices } from './workflow-services.js';
@@ -79,6 +79,30 @@ export async function addStepScope(
 	};
 }
 
+async function reviewRepair(services: WorkflowServices, key: string, plan: ExecutionPlan, ids: string[]) {
+	const review = (await services.portable.currentOutcomes(key))['branch-review'];
+	if (review?.role !== 'branch-review' || review.verdict !== 'fail' || new Set(ids).size !== ids.length)
+		throw new AppError('PLAN_INVALID', 'Use distinct finding IDs from the current failed branch review.');
+	const items = ids.map((id) => {
+		const item = review.findings.find((f) => f.id === id);
+		const step = plan.steps.find((s) => s.id === item?.step);
+		if (!item || !step || !coversFile(step, item.file))
+			throw new AppError(
+				'PLAN_INVALID',
+				'Finding ' +
+					id +
+					' is stale or outside its source step. Inspect the review and specify the repair scope.'
+			);
+		return { item, step };
+	});
+	return {
+		source: { attemptId: review.attemptId, findingIds: ids },
+		files: items.map(({ item }) => item.file),
+		acceptanceIds: [...new Set(items.flatMap(({ step }) => step.acceptanceIds ?? []))],
+		description: items.map(({ item }) => item.id + ' · ' + item.problem + ' → ' + item.suggestedChange).join('\n'),
+	};
+}
+
 export async function addFixStep(
 	services: WorkflowServices,
 	jiraKey: string,
@@ -111,7 +135,11 @@ export async function addFixStep(
 	const label = STEP_LABELS[type];
 	const commitMessage = `${type}(${jiraKey}): ${body}`;
 	assertValidCommitMessage(commitMessage, services.deps.config.jira.allowedPrefixes);
+	const linked = options.findingIds?.length
+		? await reviewRepair(services, jiraKey, plan, options.findingIds)
+		: undefined;
 	const expectedFiles = await resolveScopeFiles(services.deps.rootDir, [
+		...(linked?.files ?? []),
 		...files,
 		...(options.fromDiff ? await services.deps.gitService.getDiffFiles() : []),
 	]);
@@ -121,11 +149,13 @@ export async function addFixStep(
 	const stepId = Math.max(0, ...plan.steps.map((item) => item.id)) + 1;
 	const sources = plan.steps.filter((s) => expectedFiles.some((file) => coversFile(s, file)));
 	const inferred = new Set(sources.flatMap((s) => s.acceptanceIds ?? []));
-	const acceptanceIds = options.acceptanceIds?.length
-		? options.acceptanceIds
-		: progress.portable && !options.replan && inferred.size === 1
-			? [...inferred]
-			: [];
+	const acceptanceIds = linked
+		? [...new Set([...linked.acceptanceIds, ...(options.acceptanceIds ?? [])])]
+		: options.acceptanceIds?.length
+			? options.acceptanceIds
+			: progress.portable && !options.replan && inferred.size === 1
+				? [...inferred]
+				: [];
 	validateAcceptanceIds(acceptanceIds, plan.acceptanceCriteria ?? [], `Step ${stepId}`);
 	const repair = options.feedback;
 	if (repair) {
@@ -156,11 +186,12 @@ export async function addFixStep(
 	const owner = options.dev ?? (!options.replan && owners.size === 1 ? [...owners][0] : undefined);
 	const step: PlanStep = {
 		...(owner && { dev: devSchema.parse(owner) }),
-		...(options.todoToken && { todoToken: options.todoToken }),
+		...(options.todoToken && { todoToken: options.todoToken, todoId: options.todoId }),
+		...(linked && { reviewSource: linked.source }),
 		id: stepId,
 		title: `${label}: ${body}`,
 		description:
-			options.description ??
+			[options.description, linked?.description].filter(Boolean).join('\n') ||
 			(progress.lastError && type === 'fix' ? `Fix after failure: ${progress.lastError}` : `${label}: ${body}`),
 		expectedFiles,
 		verifyCommands: services.deps.config.verify.stepCommands,

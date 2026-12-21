@@ -86,7 +86,7 @@ async function failureAction(
 		};
 	return {
 		actionKind: 'fix',
-		nextAction: `Inspect ${evidence} and queue vibe fix ${key} for defects. Retry only after resolving the failure.`,
+		nextAction: `Inspect ${evidence} and queue vibe fix ${key} for defects. ${role === 'branch-review' ? 'Use --finding ID for each linked finding. ' : ''}Retry only after resolving the failure.`,
 	};
 }
 

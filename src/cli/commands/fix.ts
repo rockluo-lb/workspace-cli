@@ -9,6 +9,7 @@ interface StepOptions {
 	message: string;
 	dev?: string;
 	todo?: string;
+	finding?: string[];
 	file: string[];
 	acceptance: string[];
 	filesFrom?: string;
@@ -35,6 +36,12 @@ function addStepOptions(command: Command, defaultType: StepType): Command {
 
 export function registerFixCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	addStepOptions(program.command('fix').argument('<jiraKey>'), 'fix')
+		.option(
+			'--finding <id>',
+			'Link an open branch finding and infer its file and acceptance scope (repeatable)',
+			collect,
+			[] as string[]
+		)
 		.option('--todo <token>', 'Route an open TODO to its responsible developer')
 		.description('Append a follow-up step (fix, refactor or style) after all plan steps are committed')
 		.action(async (jiraKey: string, options: StepOptions) => {
@@ -50,6 +57,8 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 				type: options.type,
 				dev: options.dev ?? todo?.dev,
 				todoToken: todo?.token,
+				todoId: todo?.id,
+				findingIds: options.finding,
 				description:
 					options.description ??
 					(todo ? [todo.observed, todo.expected, todo.disposition].join(' · ') : undefined),

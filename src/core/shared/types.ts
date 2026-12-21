@@ -228,6 +228,8 @@ export interface AcceptanceOutcome {
 }
 
 export interface PlanStep {
+	reviewSource?: { attemptId: string; findingIds: string[] };
+	todoId?: string;
 	todoToken?: string;
 	dev?: string;
 	id: number;
@@ -609,6 +611,8 @@ export interface LearnResult {
 export type StepType = 'feat' | 'refactor' | 'fix' | 'style';
 
 export interface AddStepOptions {
+	findingIds?: string[];
+	todoId?: string;
 	dev?: string;
 	todoToken?: string;
 	feedback?: { id: string; request: DecisionRequest; author: string };

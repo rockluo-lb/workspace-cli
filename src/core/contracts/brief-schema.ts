@@ -27,6 +27,8 @@ export const contextSourceSchema = z.strictObject({
 });
 
 const stepSchema = z.strictObject({
+	reviewSource: z.strictObject({ attemptId: text, findingIds: z.array(text).min(1) }).optional(),
+	todoId: text.optional(),
 	dev: devSchema.optional(),
 	todoToken: z
 		.string()
