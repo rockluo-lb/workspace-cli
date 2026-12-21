@@ -1,0 +1,82 @@
+import { isDeepStrictEqual } from 'node:util';
+import type { RoleBrief } from '../contracts/brief-schema.js';
+import { roleResultSchema } from '../contracts/role-result-schema.js';
+import { evidenceKind } from '../contracts/task-spec.js';
+import { AppError } from '../shared/errors.js';
+import { resultTemplate } from './brief.js';
+
+export function workerForm(brief: RoleBrief) {
+	const branch = brief.role === 'branch-review';
+	const review = branch || brief.role === 'plan-review';
+	return {
+		template: resultTemplate(brief),
+		instructions:
+			'Return only the filled template with a nonempty Chinese summary. Use pass, fail or blocked. Never invent evidence. Omit CLI-owned metadata.',
+		...(brief.role !== 'coding' && {
+			status: [review ? 'covered' : 'passed', 'failed', 'blocked', 'not-covered'],
+			evidence: { reference: '', observation: '', kind: evidenceKind.options },
+			acceptanceRule:
+				'Supply concrete evidence for positive outcomes and reason for every other status. Choose one allowed kind per evidence item.',
+		}),
+		...(review && {
+			finding: {
+				id: '',
+				problem: '',
+				suggestedChange: '',
+				...(branch && {
+					file: '',
+					step: 'positive integer',
+					trigger: '',
+					impact: '',
+					evidence: [{ reference: '', observation: '' }],
+				}),
+			},
+			reviewRule: 'Carry or resolve only actual previous open finding IDs. Give new findings unique IDs.',
+		}),
+		...(branch && { passRule: 'Include checked evidence and an explicit unreviewed list, even if empty.' }),
+	};
+}
+
+export function normalizeWorkerFields(payload: Record<string, unknown>) {
+	if (payload.verdict === 'passed') payload.verdict = 'pass';
+	if (payload.verdict === 'failed') payload.verdict = 'fail';
+	if (Array.isArray(payload.acceptance))
+		for (const row of payload.acceptance) {
+			if (row && typeof row === 'object' && 'outcome' in row && !('status' in row)) {
+				row.status = row.outcome;
+				delete row.outcome;
+			}
+		}
+}
+
+export function compactResult(payload: Record<string, unknown>, metadata: Record<string, unknown>, traced: boolean) {
+	const issues: string[] = [];
+	for (const key of Object.keys(metadata)) {
+		if (Object.hasOwn(payload, key) && !isDeepStrictEqual(payload[key], metadata[key]))
+			issues.push(key + ': conflicts with CLI-owned value. Remove this field.');
+	}
+	const result = {
+		openQuestions: [],
+		...(metadata.role === 'verify' && { missingCommands: [] }),
+		...payload,
+		...metadata,
+	};
+	const parsed = roleResultSchema.safeParse(result);
+	if (!parsed.success)
+		for (const issue of parsed.error.issues) issues.push(issue.path.join('.') + ': ' + issue.message);
+	if (traced && metadata.role === 'branch-review') {
+		if (Array.isArray(payload.findings))
+			payload.findings.forEach((f, i) => {
+				if (!f || typeof f !== 'object') return;
+				for (const key of ['id', 'trigger', 'impact', 'evidence'])
+					if (!f[key]?.length) issues.push('findings.' + i + '.' + key + ': required');
+			});
+		if (payload.verdict === 'pass') {
+			if (!Array.isArray(payload.checked) || !payload.checked.length)
+				issues.push('checked: concrete evidence required');
+			if (!Array.isArray(payload.unreviewed)) issues.push('unreviewed: explicit list required');
+		}
+	}
+	if (issues.length) throw new AppError('INVALID_RESULT', issues.join('\n'));
+	return result;
+}

@@ -25,7 +25,11 @@ export function finish(error?: AppError) {
 				ok: !error,
 				records: output.records,
 				lead: output.lead,
-				error: error && { code: error.code, message: error.message },
+				error: error && {
+					code: error.code,
+					message: error.message,
+					...(error.code === 'INVALID_RESULT' && { issues: error.message.split('\n') }),
+				},
 			}) + '\n'
 		);
 }

@@ -51,6 +51,7 @@ import { assertCurrentChecks, assertFindings, readChecks } from './result-eviden
 import { checkScreenshots, storeScreenshot } from './screenshots.js';
 import { assertSessionAvailable, codingDelta, isReview, readAssignments, reviewWorker, selectDev } from './sessions.js';
 import { verificationCommands } from './verification.js';
+import { compactResult, normalizeWorkerFields, workerForm } from './worker-result.js';
 
 interface Reviewer {
 	sessionId: string;
@@ -229,6 +230,7 @@ export class PortableWorkflow {
 			reportPath: path.join(dir, 'brief.md'),
 			resultReportPath: brief.reportPath,
 			resultTemplate: resultTemplate(brief),
+			templatePath: path.join(dir, 'result-template.json'),
 		};
 	}
 	private async active(key: string): Promise<Dispatch | null> {
@@ -358,6 +360,7 @@ export class PortableWorkflow {
 			reviewBaseSha: options.role === 'branch-review' ? await this.reviewBase(key, progress, current) : undefined,
 		});
 		await writeOnce(path.join(dir, 'brief.json'), brief);
+		await writeOnce(path.join(dir, 'result-template.json'), workerForm(brief));
 		const briefHash = hash(await fs.readFile(path.join(dir, 'brief.json')));
 		await writeOnce(path.join(dir, 'envelope.json'), { briefHash, snapshot: current });
 		await fs.writeFile(path.join(dir, 'brief.md'), renderPortableBrief(brief), { flag: 'wx' });
@@ -372,6 +375,7 @@ export class PortableWorkflow {
 			reportPath: path.join(dir, 'brief.md'),
 			resultReportPath: brief.reportPath,
 			resultTemplate: resultTemplate(brief),
+			templatePath: path.join(dir, 'result-template.json'),
 			appliedRules: brief.rules.map((rule) => rule.sourceId),
 		};
 	}
@@ -568,8 +572,16 @@ export class PortableWorkflow {
 		} catch {
 			throw new AppError('INVALID_RESULT', 'Expected a worker JSON object.');
 		}
-		if (!raw || typeof raw !== 'object' || !('summary' in raw)) return this.accept(key, raw);
+		if (!raw || typeof raw !== 'object' || !('summary' in raw)) {
+			if (raw && typeof raw === 'object' && 'attemptId' in raw && !('reportPath' in raw))
+				throw new AppError(
+					'INVALID_RESULT',
+					'summary: nonempty Chinese summary required. Fill the assigned result template.'
+				);
+			return this.accept(key, raw);
+		}
 		const { summary, ...payload } = raw;
+		normalizeWorkerFields(payload);
 		if (typeof summary !== 'string' || !summary.trim() || !('attemptId' in payload))
 			throw new AppError('INVALID_RESULT', 'Return the assigned attemptId and a nonempty summary.');
 		const active = await this.active(key);
@@ -605,19 +617,7 @@ export class PortableWorkflow {
 				});
 			else metadata.commands = checks;
 		}
-		const conflicts = Object.keys(metadata).filter((k) => Object.hasOwn(payload, k));
-		if (conflicts.length)
-			throw new AppError(
-				'INVALID_RESULT',
-				'Remove CLI-owned fields from the compact result: ' +
-					conflicts.join(', ') +
-					'. Correct the same attempt without redispatching.'
-			);
-		return this.accept(
-			key,
-			{ openQuestions: [], ...(brief.role === 'verify' && { missingCommands: [] }), ...payload, ...metadata },
-			{ bytes, summary }
-		);
+		return this.accept(key, compactResult(payload, metadata, !!brief.acceptanceTrace), { bytes, summary });
 	}
 	private async dispatchedResult(key: string, raw: unknown) {
 		assertValidJiraKey(key, this.deps.config.jira.allowedPrefixes);
