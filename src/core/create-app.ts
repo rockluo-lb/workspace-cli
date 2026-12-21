@@ -52,7 +52,7 @@ function assembleApp(rootDir: string, stateRoot: string, config: Awaited<ReturnT
 		verifyService,
 		taskStore,
 		aiProvider,
-		diffGuard: new DefaultDiffGuard(),
+		diffGuard: new DefaultDiffGuard(rootDir),
 		prBuilder: new MarkdownPrBuilder(),
 	});
 

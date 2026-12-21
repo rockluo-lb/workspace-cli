@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { isCodeFile, normalizePath } from '../shared/file-kinds.js';
 import type { DiffGuard, DiffGuardResult, PlanStep } from '../shared/types.js';
+import { isScopeDirectory } from './scope-files.js';
 
 const SENSITIVE_FILES = [
 	/lock\.yaml$/,
@@ -11,24 +12,29 @@ const SENSITIVE_FILES = [
 	/^pnpm-workspace\.yaml$/,
 ];
 
-function isWithinScope(expected: string, actual: string): boolean {
-	const expectedDir = path.posix.dirname(normalizePath(expected));
-	const actualPath = normalizePath(actual);
-	return actualPath.startsWith(expectedDir + '/') || actualPath === expectedDir;
-}
-
-function inScope(scope: string[], file: string): boolean {
-	return scope.includes(file) || scope.some((candidate) => isWithinScope(candidate, file));
+function scopeMatcher(rootDir: string, files: string[]) {
+	const directories = new Set(
+		files.map((file) =>
+			isScopeDirectory(rootDir, file) ? path.posix.normalize(file).replace(/\/$/, '') : path.posix.dirname(file)
+		)
+	);
+	return (actual: string) => {
+		if (files.includes(actual)) return true;
+		for (const dir of directories) if (actual === dir || actual.startsWith(dir + '/')) return true;
+		return false;
+	};
 }
 
 export class DefaultDiffGuard implements DiffGuard {
+	constructor(private readonly rootDir = process.cwd()) {}
 	validate(step: PlanStep, changedFiles: string[], taskFiles: string[] = []): DiffGuardResult {
 		const normalizedFiles = changedFiles.map(normalizePath);
 		const warnings: string[] = [];
 		const errors: string[] = [];
 		const outOfScope: string[] = [];
 		const expected = step.expectedFiles.map(normalizePath);
-		const taskScope = taskFiles.map(normalizePath);
+		const inStep = scopeMatcher(this.rootDir, expected);
+		const inTask = scopeMatcher(this.rootDir, taskFiles.map(normalizePath));
 
 		for (const file of normalizedFiles) {
 			if (SENSITIVE_FILES.some((pattern) => pattern.test(file))) {
@@ -41,14 +47,14 @@ export class DefaultDiffGuard implements DiffGuard {
 				continue;
 			}
 
-			if (inScope(expected, file)) {
+			if (inStep(file)) {
 				if (!expected.includes(file)) {
 					warnings.push(`File is within scope directory but not in expected files: ${file}`);
 				}
 				continue;
 			}
 
-			if (inScope(taskScope, file)) {
+			if (inTask(file)) {
 				warnings.push(`File belongs to another step's scope but changed in step ${step.id}: ${file}`);
 				continue;
 			}
