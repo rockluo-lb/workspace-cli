@@ -9,6 +9,7 @@ import type { LessonRecord } from '../shared/types.js';
 import { digest, privateEntry, resolveIdentity, statIfPresent, type Identity, type Principal } from './identity.js';
 import { events } from './learning-events.js';
 import { lessonsPath } from './lessons.js';
+import { guidanceSummary } from './project-guidance.js';
 import { capabilities, openLibrary, transaction } from './sqlite.js';
 import { audit, lessonSchema, persist, records, type Library } from './store.js';
 
@@ -113,6 +114,7 @@ async function inspect(root: string, principal?: Principal) {
 		JSON.stringify([workspace, projectId, state, legacy.hash, last, state && identity.store?.userId, principal])
 	);
 	const view = palaceSchema.parse({
+		guidance: mode === 'changed' ? undefined : await guidanceSummary(identity).catch(() => undefined),
 		workspace,
 		projectId,
 		source,
