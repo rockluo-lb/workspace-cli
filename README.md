@@ -66,7 +66,17 @@ For intake calls before registration or hosts without a matching log, use `vibe 
 
 In **工作台概览 → 全部任务**, select **删除** and check the project, workspace ID and ticket before choosing **删除记录**. This permanently removes the current local task directory, including its plan, logs, dispatch history and evidence. Code, Git branches, Jira, archived runs, shared memory and other projects stay intact. Deletion is unavailable during an active dispatch. If the record changes while the dialog is open, refresh and review it again.
 
-### Memory Palace (M1)
+### Memory Palace
+
+#### 项目规范与技能
+
+任务构建上下文及生成计划评审简报时，Vibe 自动同步当前项目的规范和技能到本地记忆宫殿。打开 **记忆宫殿 → 项目记忆 → 项目规范与技能** 可查看数量、来源和最近更新时间。同步无需绑定或迁移经验库，内容未变时不会重复写入。删除的来源在下次同步时移除。同步失败时直接使用当前项目文件。
+
+规范来源包括根目录的 `AGENTS.md`、`CLAUDE.md`、`.github/copilot-instructions.md` 和 `.cursor/rules`、`.claude/rules` 下的 Markdown 规则。技能优先遵循 `vibe.skills.json` 的显式路由。没有清单时，从项目内的 `.cursor`、`.agents`、`.claude`、`.codex`、`.github` 下发现 `skills/*/SKILL.md`，按真实路径去重，跳过项目外链接和大于 1 MiB 的技能文件。仅限手动调用的技能不加入自动参考列表。
+
+计划与评审使用当前文件，按索引打开适用内容。项目已有明确约定且满足需求时直接采用。需求冲突、真实实现偏差和仍缺失的设计继续记录为 TODO。历史待办不会自动删除。
+
+#### 经验库与用户技能
 
 Open **记忆宫殿** at `/memory` in the authenticated dashboard. It shows the workspace, project fingerprint, migration counts and a sample of up to eight project records after binding. Refresh after each change. Project binding, migration and preference decisions still use CLI commands in the current local directory.
 

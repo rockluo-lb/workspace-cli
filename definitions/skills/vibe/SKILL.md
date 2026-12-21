@@ -30,7 +30,7 @@ Use native host availability before registration when known. A session ID is a h
 
 For final visual checks, follow the screenshot guidance in references/review.md. Capture and inspect the final state, retain it with `vibe screenshot KEY --from FILE --name STATE [--mock]`, and attach its returned reference to applicable acceptance items. Include the verified image and local link at delivery.
 
-Record deviations and missing designs with stable IDs, kind, expected, observed and disposition in spec.deviations or worker deviations. Resolve blocking items before delivery. Use the combined approval option only for explicit consent to both scopes. Archive verified resolutions with `vibe todo KEY --done TOKEN --note "EVIDENCE"`. Confirm behavior choices with the user. Preserve unfinished work, inspect `vibe recover KEY --json` after interruption and never replay an accepted result. Stop only on delivery, explicit stop or a concrete unresolved blocker.
+Before planning or reviewing, read the project guidance index and relevant sources. Apply settled conventions directly. Record genuine deviations and missing designs with stable IDs, kind, expected, observed and disposition in spec.deviations or worker deviations. Resolve blocking items before delivery. Use the combined approval option only for explicit consent to both scopes. Archive verified resolutions with `vibe todo KEY --done TOKEN --note "EVIDENCE"`. Confirm behavior choices with the user. Preserve unfinished work, inspect `vibe recover KEY --json` after interruption and never replay an accepted result. Stop only on delivery, explicit stop or a concrete unresolved blocker.
 
 ### Sub-agent model selection
 

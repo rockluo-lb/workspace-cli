@@ -163,7 +163,7 @@ export async function assembleBrief(input: {
 		decisions,
 		notes: [
 			'Write human-readable replies, handoffs, questions, review feedback, observations and blockers directly in Simplified Chinese. Preserve raw evidence, identifiers, commands, paths and enum values.',
-			'Report implementation deviations and missing designs in deviations with stable id, kind (implementation or design-gap), expected, observed and disposition. Use priority blocking for unresolved delivery blockers, important by default or advisory for suggestions. Include source and evidence when available. Reviewers and verifiers should name the responsible dev. Reuse IDs on follow-up and flag unresolved blockers.',
+			'Check applicable project rules and existing patterns first. Apply settled defaults without a TODO. Report actual conflicts, implementation deviations and missing designs in deviations with stable id, kind (implementation or design-gap), expected, observed and disposition. Use priority blocking for unresolved delivery blockers, important by default or advisory for suggestions. Include source and evidence when available. Reviewers and verifiers should name the responsible dev. Reuse IDs on follow-up and flag unresolved blockers.',
 			...(options.role === 'coding'
 				? [
 						devOwner(selectedStep!).startsWith('infra')

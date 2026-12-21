@@ -280,6 +280,14 @@ export async function createDashboardServer(
 			}
 			return {
 				...view,
+				guidance: view.guidance && {
+					...view.guidance,
+					sources: view.guidance.sources.map((item) => ({
+						...item,
+						file: redact(item.file),
+						description: item.description && redact(item.description).slice(0, 240),
+					})),
+				},
 				insights,
 				review,
 				sample: view.sample.map((row) => ({

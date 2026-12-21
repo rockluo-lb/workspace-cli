@@ -79,6 +79,8 @@ function ProjectMemory() {
 	);
 	if (!q.data) return q.isError ? <Alert type="error" title={q.error.message} action={refresh} /> : <Spin />;
 	const { mode, stale, driver, fts, workspace, projectId, scan, project, user, sample, revision } = q.data;
+	const guidance = q.data.guidance;
+	const skills = guidance?.sources.filter((item) => item.kind === 'skill').length ?? 0;
 	const review = q.data.review;
 	const active = review?.history.filter((h) => h.current && !h.archived) ?? [];
 	const hidden = mode === 'unbound' || mode === 'changed' || !driver;
@@ -94,6 +96,23 @@ function ProjectMemory() {
 			<h2>
 				项目记忆 <Tag color={mode === 'active' ? 'green' : 'blue'}>{labels[mode]}</Tag>
 			</h2>
+			{guidance && (
+				<Disclosure title={`项目规范与技能 · ${guidance.sources.length - skills} 份规范 · ${skills} 项技能`}>
+					<p>
+						最近更新于 {new Date(guidance.updatedAt).toLocaleString('zh-CN')}
+						。准备任务和计划评审时自动同步，独立于经验库的绑定状态。
+					</p>
+					{guidance.sources.map((item) => (
+						<div className={s.item} key={item.file}>
+							<Tag color={item.kind === 'skill' ? 'purple' : 'blue'}>
+								{item.kind === 'skill' ? '技能' : '规范'}
+							</Tag>
+							<b>{item.file}</b>
+							{item.description && <div>{item.description}</div>}
+						</div>
+					))}
+				</Disclosure>
+			)}
 			<Disclosure title="工作区详情">
 				<div className={s.row}>
 					<span>工作区 {workspace}</span>
