@@ -27,13 +27,22 @@ export function TodoList({
 	workspace: string;
 	notify: (text: string, ok: boolean) => void;
 }) {
+	const [kind, setKind] = useState<Item['kind'] | 'all'>('all');
+	const [priority, setPriority] = useState<NonNullable<Item['priority']> | 'all'>('all');
 	const [busy, setBusy] = useState(false);
 	if (!task.todos.length) return null;
-	const pending = task.todos.filter((i) => !i.completion);
+	const numbered = task.todos.map((item, i) => ({ ...item, number: i + 1 }));
+	const pending = numbered.filter((i) => !i.completion);
 	const gaps = pending.filter((i) => i.kind === 'design-gap');
 	const deviations = pending.filter((i) => i.kind === 'implementation');
 	const doneAll = pending.length === 0;
-	const completed = task.todos
+	const filtered = numbered.filter(
+		(item) =>
+			(kind === 'all' || item.kind === kind) &&
+			(priority === 'all' || (item.priority ?? 'important') === priority)
+	);
+	const waiting = filtered.filter((item) => !item.completion);
+	const completed = filtered
 		.filter((i) => i.completion)
 		.sort((a, b) => b.completion!.at.localeCompare(a.completion!.at));
 	async function toggle(item: Item) {
@@ -49,7 +58,7 @@ export function TodoList({
 			setBusy(false);
 		}
 	}
-	function row(item: Item) {
+	function row(item: (typeof numbered)[number]) {
 		const done = item.completion;
 		const gap = item.kind === 'design-gap';
 		return (
@@ -61,10 +70,12 @@ export function TodoList({
 					aria-label={(done ? '恢复待确认' : '确认并完成') + ' ' + item.observed}
 				/>
 				<div>
+					<b className={s.todoNumber}>#{String(item.number).padStart(2, '0')}</b>
 					<Tag color={done ? 'default' : gap ? 'orange' : 'volcano'}>{gap ? '设计稿缺失' : '实现偏差'}</Tag>
-					{!done && item.priority === 'blocking' && <Tag color="red">阻塞交付</Tag>}
-					{!done && item.priority === 'advisory' && <Tag>建议</Tag>}
-					{item.observed}
+					{item.priority === 'blocking' && <Tag color="red">阻塞交付</Tag>}
+					{item.priority === 'advisory' && <Tag>建议</Tag>}
+					{(!item.priority || item.priority === 'important') && <Tag color="blue">重要</Tag>}
+					<div>{item.observed}</div>
 					{item.dev && (
 						<div>
 							<small>负责人 · {devLabel(item.dev)}</small>
@@ -84,7 +95,7 @@ export function TodoList({
 						<div>预期 · {item.expected}</div>
 						<div>处理建议 · {item.disposition}</div>
 						<div>
-							来源 · {label(item.stage)} {item.source}
+							编号 · {item.id} · 来源 · {label(item.stage)} {item.source}
 						</div>
 						{item.evidence && <div>依据 · {item.evidence}</div>}
 					</Disclosure>
@@ -171,7 +182,7 @@ export function TodoList({
 			</aside>
 			<Drawer
 				placement="right"
-				size="min(420px, 100vw)"
+				size="min(720px, 100vw)"
 				open={open}
 				onClose={() => onOpenChange(false)}
 				title={
@@ -180,9 +191,46 @@ export function TodoList({
 					</span>
 				}
 			>
-				{pending.length > 0 && <small>确认并处理后勾选完成。归档不会替代任务审批或验收。</small>}
-				{gaps.map(row)}
-				{deviations.map(row)}
+				<div className={s.todoFilters}>
+					<div role="group" aria-label="按类型筛选">
+						类型{' '}
+						{(
+							[
+								['all', '全部'],
+								['design-gap', '设计稿缺失'],
+								['implementation', '实现偏差'],
+							] as const
+						).map(([value, title]) => (
+							<Tag.CheckableTag key={value} checked={kind === value} onChange={() => setKind(value)}>
+								{title}
+							</Tag.CheckableTag>
+						))}
+					</div>
+					<div role="group" aria-label="按优先级筛选">
+						优先级{' '}
+						{(
+							[
+								['all', '全部'],
+								['blocking', '阻塞交付'],
+								['important', '重要'],
+								['advisory', '建议'],
+							] as const
+						).map(([value, title]) => (
+							<Tag.CheckableTag
+								key={value}
+								checked={priority === value}
+								onChange={() => setPriority(value)}
+							>
+								{title}
+							</Tag.CheckableTag>
+						))}
+					</div>
+				</div>
+				{!filtered.length && <p>没有符合筛选条件的待办。</p>}
+				{waiting.length > 0 && (
+					<small>待确认 {waiting.length} 项 · 确认并处理后勾选完成。归档不会替代任务审批或验收。</small>
+				)}
+				{waiting.map(row)}
 				{!!completed.length && (
 					<Disclosure title={'已完成 · ' + completed.length + ' 项'}>{completed.map(row)}</Disclosure>
 				)}

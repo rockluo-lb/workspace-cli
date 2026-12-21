@@ -477,3 +477,25 @@
 .screenshots small {
 	color: #586787;
 }
+
+.todoFilters {
+	display: grid;
+	gap: 10px;
+	margin-bottom: 16px;
+	color: #526585;
+}
+.todoFilters > div {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+.todoNumber {
+	color: #4059d6;
+	font-variant-numeric: tabular-nums;
+	margin-right: 10px;
+}
+.todo > div {
+	overflow-wrap: anywhere;
+	line-height: 1.8;
+}
