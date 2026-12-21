@@ -414,7 +414,30 @@ export interface AcceptanceFeedback {
 	at: string;
 	fix?: { request: DecisionRequest; stepId: number; author: string; at: string };
 }
+export interface LocalFix extends Pick<
+	PlanStep,
+	| 'description'
+	| 'expectedFiles'
+	| 'verifyCommands'
+	| 'commitMessage'
+	| 'acceptanceIds'
+	| 'todoToken'
+	| 'todoId'
+	| 'reviewSource'
+	| 'dev'
+> {
+	id: string;
+	afterSteps: number;
+	planHash: string;
+	createdAt: string;
+	checks?: { command: string; code: number }[];
+	note?: string;
+	sha?: string;
+	completedAt?: string;
+}
+
 export interface ProgressState {
+	fixes?: LocalFix[];
 	awaitingBase?: boolean;
 	/** Stable across resume. Older tasks may only have portable.runId. */
 	runId?: string;
@@ -794,6 +817,7 @@ export interface ResumeResult {
 	actionKind?:
 		| 'base'
 		| 'fix'
+		| 'repair'
 		| 'revise'
 		| 'ask'
 		| 'retry'

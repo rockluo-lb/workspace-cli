@@ -47,6 +47,7 @@ export async function printTaskFiles(app: QueryContext, key: string) {
 const guidance = {
 	create: ['CREATE_WORKER', 'Prepare a waiting worker for this assignment and dispatch it.'],
 	resume: ['RESUME_WORKER', 'Continue the assigned native session with the new brief.'],
+	repair: ['FIX', 'Repair directly or resume the existing Dev. Do not start another worker.'],
 	fix: ['FIX', 'Inspect the findings and assign the repair to the responsible Dev.'],
 	base: ['ASK_USER', 'Ask the user for the base branch. Never assume the current branch.'],
 	context: [
@@ -104,6 +105,7 @@ export function guideDecision(decision: NonNullable<ResumeResult['decision']>) {
 export function guideResume(result: ResumeResult) {
 	if (result.actionKind === 'ask') return guideLead('clarify', result.nextAction, result.worker);
 	if (result.actionKind === 'revise') return guideLead('revise', result.nextAction);
+	if (result.actionKind === 'repair') return guideLead('repair', result.nextAction);
 	if (result.actionKind === 'fix') return guideLead('fix', result.nextAction);
 	if (result.actionKind === 'retry') return guideLead('recover', result.nextAction, result.worker);
 	const worker = result.devSession ?? result.worker;

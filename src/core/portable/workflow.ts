@@ -274,9 +274,11 @@ export class PortableWorkflow {
 		if (!content.trim()) throw new Error('A dispatch or reviewer replacement is being registered');
 		return JSON.parse(content) as Dispatch;
 	}
-	async ensureIdle(key: string, completingCommit = false) {
+	async ensureIdle(key: string, completingCommit = false, allowFix = false) {
 		if (await this.active(key)) throw new Error('Wait for the active worker result before a lead mutation');
 		const progress = await this.deps.taskStore.loadProgress(key);
+		if (!allowFix && progress?.fixes?.some((f) => !f.sha))
+			throw new Error('Finish the pending repair first: vibe resume ' + key);
 		if (!completingCommit && progress?.portable) {
 			const intent = await readCommitIntent(this.commitIntentPath(key, progress));
 			if (intent) throw new Error(`Complete the checked commit first: vibe commit ${key} --step ${intent.step}`);
@@ -427,6 +429,7 @@ export class PortableWorkflow {
 		};
 	}
 	async dispatch(key: string, attemptId: string, sessionId: string) {
+		await this.ensureIdle(key);
 		if (!sessionId.trim()) throw new Error('A native session ID is required');
 		const { progress, plan, current } = await this.context(key);
 		const envelope = await this.envelope(key, attemptId);
@@ -992,6 +995,7 @@ export class PortableWorkflow {
 	async currentOutcomes(key: string) {
 		const context = await this.context(key);
 		const receipts = await this.receipts(key);
+		if (context.progress.fixes?.some((f) => !f.sha)) return { 'branch-review': undefined, 'verify': undefined };
 		const inspect = (role: 'branch-review' | 'verify') =>
 			this.checkedReceipt(key, role, undefined, false, context, receipts).catch(() => undefined);
 		return { 'branch-review': await inspect('branch-review'), 'verify': await inspect('verify') };
@@ -1014,6 +1018,7 @@ export class PortableWorkflow {
 		history?: Receipt[]
 	) {
 		const { current, progress, plan } = context ?? (await this.context(key));
+		if (passing && progress.fixes?.some((f) => !f.sha)) throw new Error('Finish pending repairs first');
 		const receipts = history ?? (await this.receipts(key));
 		if (role !== 'coding') await this.requirePlanPass(key, progress, plan, current, { receipts });
 		const latest = this.latestReceipt(receipts, progress, role, step);
@@ -1119,6 +1124,21 @@ export class PortableWorkflow {
 	async nextAction(key: string): Promise<NextAction> {
 		const saved = await this.deps.taskStore.loadProgress(key);
 		if (saved?.portable) {
+			const fix = saved.fixes?.find((f) => !f.sha);
+			if (fix && saved.status !== 'aborted')
+				return {
+					actionKind: 'repair',
+					nextAction: [
+						fix.id,
+						fix.description,
+						...fix.expectedFiles,
+						'Lead or existing Dev: repair only these files, self-review, then vibe fix ' +
+							key +
+							' --finish ' +
+							fix.id +
+							' --note "<Chinese verification evidence>"',
+					].join('\n'),
+				};
 			const intent = await readCommitIntent(this.commitIntentPath(key, saved));
 			if (intent) return { actionKind: 'commit', nextAction: `vibe commit ${key} --step ${intent.step}` };
 		}

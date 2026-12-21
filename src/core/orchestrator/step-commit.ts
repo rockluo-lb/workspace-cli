@@ -3,7 +3,7 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { shellQuote } from '../execution/files-placeholder.js';
-import { planVersion } from '../portable/artifacts.js';
+import { planVersion, taskHead } from '../portable/artifacts.js';
 import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/checked-commit.js';
 import { AppError } from '../shared/errors.js';
 import type { CommitStepResult, ExecutionPlan, PlanStep, ProgressState } from '../shared/types.js';
@@ -123,7 +123,7 @@ export async function commitStep(
 					services.deps.rootDir,
 					stepId,
 					step.commitMessage,
-					progress.commits.at(-1)?.sha ?? progress.portable!.baseSha,
+					taskHead(progress)!,
 					planVersion(plan),
 					changedFiles
 				),
