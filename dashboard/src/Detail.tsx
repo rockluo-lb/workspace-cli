@@ -449,6 +449,11 @@ export default function Detail({ data }: { data: Overview }) {
 				{q.isPending ? <Spin /> : <Alert type="warning" title={q.error?.message ?? '正在同步'} />}
 			</>
 		);
+	function changeView(view: string) {
+		const next = new URLSearchParams(params);
+		next.set('view', view);
+		setParams(next, { preventScrollReset: true });
+	}
 	const runKey = `${workspaceId}/${key}/${task.runId}`;
 	const { plan, pendingDecision: d } = task;
 	const reasons = d?.reasons ?? [];
@@ -525,7 +530,18 @@ export default function Detail({ data }: { data: Overview }) {
 					</Link>
 				)}
 			</div>
-			<WorkflowPanel task={task} syncing={q.isPlaceholderData} />
+			<WorkflowPanel
+				onNavigate={(view) => {
+					changeView(view);
+					requestAnimationFrame(() => {
+						const target = document.getElementById('workflow-details');
+						target?.focus({ preventScroll: true });
+						target?.scrollIntoView({ block: 'start' });
+					});
+				}}
+				task={task}
+				syncing={q.isPlaceholderData}
+			/>
 			<TodoList
 				syncing={q.isPlaceholderData}
 				compact={compactTodos}
@@ -564,10 +580,10 @@ export default function Detail({ data }: { data: Overview }) {
 					}
 				/>
 			)}
-			<section>
+			<section id="workflow-details" tabIndex={-1}>
 				<Tabs
 					activeKey={params.get('view') ?? 'plan'}
-					onChange={(view) => setParams(workspace ? { view, workspace } : { view })}
+					onChange={changeView}
 					items={[
 						{
 							key: 'plan',

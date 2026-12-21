@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Task } from '../../src/contracts/dashboard';
 import { devLabel } from '../../src/core/contracts/dev';
 import { decisionTitle, label } from './taskLabels';
@@ -93,7 +93,23 @@ const actions = new Map(
 	})
 );
 
-export function WorkflowPanel({ task, syncing }: { task: Task; syncing: boolean }) {
+export function WorkflowPanel({
+	task,
+	syncing,
+	onNavigate,
+}: {
+	task: Task;
+	syncing: boolean;
+	onNavigate: (view: string) => void;
+}) {
+	const [collapsed, setCollapsed] = useState(false);
+	const [full, setFull] = useState(false);
+	const modalRef = useRef<HTMLDialogElement>(null);
+	function navigate(i: number) {
+		modalRef.current?.close();
+		onNavigate(i === index && decision ? 'decision' : i < 2 ? 'plan' : i < 5 ? 'activity' : 'acceptance');
+	}
+
 	const { index, state, active } = workflowProgress(task, syncing);
 	const { committed, total } = task.steps;
 	const open = task.plan?.steps.filter((step) => step.status !== 'committed') ?? [];
@@ -111,74 +127,106 @@ export function WorkflowPanel({ task, syncing }: { task: Task; syncing: boolean 
 	const reused = active?.sessionRef
 		? task.attempts.filter((a) => a.sessionRef === active.sessionRef && a.devAction === 'RESUME').length
 		: 0;
-	return (
+	const panel = (
 		<section className={s.panel} aria-label="工作流进度">
 			<div className={s.head}>
 				<h2>工作流进度</h2>
 				<span>
 					{stages[index]} · {labels[state]}
 				</span>
+				<div className={s.controls}>
+					{!full && (
+						<button type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+							{collapsed ? '展开' : '收起'}
+						</button>
+					)}
+					<button
+						type="button"
+						onClick={() => {
+							if (full) modalRef.current?.close();
+							else {
+								setFull(true);
+								modalRef.current?.showModal();
+							}
+						}}
+					>
+						{full ? '退出全屏' : '全屏'}
+					</button>
+				</div>
 			</div>
-			<div className={s.canvas}>
-				<ol className={s.track}>
-					{stages.map((title, i) => {
-						const status = i === index ? state : i < index ? 'done' : 'future';
-						return (
-							<li
-								key={title}
-								data-repair={
-									(i === 3 &&
-										step?.origin === 'fix' &&
-										(state === 'running' || state === 'waiting')) ||
-									undefined
-								}
-								data-state={status}
-								aria-current={i === index ? 'step' : undefined}
-							>
-								<div className={s.node}>
-									<b>
-										<Icon state={status} />
-										{title}
-									</b>
-									<small>{labels[status]}</small>
-								</div>
-							</li>
-						);
-					})}
-				</ol>
-				<Rework task={task} />
-			</div>
-			<div className={s.summary}>
-				{decision && (
-					<strong>
-						{decisionTitle(decision)} · {decision.reasons.map(label).join('、') || '请查看人工决策'}
-					</strong>
-				)}
-				{reason && <strong title={reason}>{reason}</strong>}
-				{(blocked || state === 'waiting') && (
-					<span>下一步 · {action ?? (blocked ? '检查受阻原因' : stages[index])}</span>
-				)}
+			{(!collapsed || full) && (
+				<>
+					<div className={s.canvas}>
+						<ol className={s.track}>
+							{stages.map((title, i) => {
+								const status = i === index ? state : i < index ? 'done' : 'future';
+								return (
+									<li
+										key={title}
+										data-repair={
+											(i === 3 &&
+												step?.origin === 'fix' &&
+												(state === 'running' || state === 'waiting')) ||
+											undefined
+										}
+										data-state={status}
+										aria-current={i === index ? 'step' : undefined}
+									>
+										<button type="button" className={s.node} onClick={() => navigate(i)}>
+											<b>
+												<Icon state={status} />
+												{title}
+											</b>
+											<small>{labels[status]}</small>
+										</button>
+									</li>
+								);
+							})}
+						</ol>
+						<Rework task={task} />
+					</div>
+					<div className={s.summary}>
+						{decision && (
+							<strong>
+								{decisionTitle(decision)} · {decision.reasons.map(label).join('、') || '请查看人工决策'}
+							</strong>
+						)}
+						{reason && <strong title={reason}>{reason}</strong>}
+						{(blocked || state === 'waiting') && (
+							<span>下一步 · {action ?? (blocked ? '检查受阻原因' : stages[index])}</span>
+						)}
 
-				{total > 0 && (
-					<span>
-						已提交 {committed}/{total} 步 <progress aria-label="已提交步骤" max={total} value={committed} />
-					</span>
-				)}
-				{step && (
-					<strong title={step.title}>
-						{step.origin === 'fix' && '修复 · '}第 {step.id} 步 · {step.title}
-					</strong>
-				)}
-				{state === 'running' && active && (
-					<>
-						<span>
-							{active.dev ? devLabel(active.dev) : label(active.role)}
-							{reused > 0 && ' · 会话复用 ' + reused + ' 次'}
-						</span>
-						{active.dispatchedAt && <Elapsed since={active.dispatchedAt} />}
-					</>
-				)}
-			</div>
+						{total > 0 && (
+							<span>
+								已提交 {committed}/{total} 步{' '}
+								<progress aria-label="已提交步骤" max={total} value={committed} />
+							</span>
+						)}
+						{step && (
+							<strong title={step.title}>
+								{step.origin === 'fix' && '修复 · '}第 {step.id} 步 · {step.title}
+							</strong>
+						)}
+						{state === 'running' && active && (
+							<>
+								<span>
+									{active.dev ? devLabel(active.dev) : label(active.role)}
+									{reused > 0 && ' · 会话复用 ' + reused + ' 次'}
+								</span>
+								{active.dispatchedAt && <Elapsed since={active.dispatchedAt} />}
+							</>
+						)}
+					</div>
+				</>
+			)}
 		</section>
+	);
+	return (
+		<>
+			{!full && panel}
+			<dialog aria-label="工作流进度全屏" ref={modalRef} onClose={() => setFull(false)} className={s.modal}>
+				{full && panel}
+			</dialog>
+		</>
 	);
 }
