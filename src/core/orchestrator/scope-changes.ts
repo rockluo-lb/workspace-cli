@@ -2,7 +2,7 @@ import { requireDecisions } from '../approval/decision.js';
 import { devOwner, devSchema } from '../contracts/dev.js';
 import { resolveScopeFiles } from '../execution/scope-files.js';
 import { repairFiles, validateAcceptanceIds } from '../portable/acceptance.js';
-import { dispatchAction } from '../portable/workflow.js';
+import { dispatchAction } from '../portable/next-action.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
 import type { AddStepOptions, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';

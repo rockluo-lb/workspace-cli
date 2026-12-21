@@ -39,28 +39,16 @@ import {
 } from './artifacts.js';
 import { assembleBrief, renderPortableBrief } from './brief.js';
 import { readCommitIntent } from './checked-commit.js';
+import {
+	canStartCoding,
+	chooseAction,
+	dispatchAction,
+	waitAction,
+	type NextAction,
+	type WorkerRole,
+} from './next-action.js';
 import { assertSessionAvailable, codingDelta, isReview, readAssignments, reviewWorker, selectDev } from './sessions.js';
 import { verificationCommands } from './verification.js';
-
-export function dispatchAction(
-	key: string,
-	...[actionKind, stepId]: ['coding', number] | ['plan-review' | 'branch-review' | 'verify']
-) {
-	const step = actionKind === 'coding' ? ` --step ${stepId}` : '';
-	return {
-		actionKind,
-		nextAction: `vibe dispatch ${key} --role ${actionKind}${step} --session <worker-id>`,
-	} as const;
-}
-
-function canStartCoding(progress: ProgressState, plan: ExecutionPlan, stepId: number | undefined) {
-	if (progress.status === 'plan_approved' || progress.status === 'coding') return true;
-	return (
-		progress.status === 'failed' &&
-		progress.currentStep === stepId &&
-		plan.steps.some((step) => step.id === stepId && step.status === 'failed')
-	);
-}
 
 interface Reviewer {
 	sessionId: string;
@@ -744,6 +732,14 @@ export class PortableWorkflow {
 		return { 'branch-review': await inspect('branch-review'), 'verify': await inspect('verify') };
 	}
 
+	private latestReceipt(receipts: Receipt[], progress: ProgressState, role: WorkerRole, step?: number) {
+		return receipts.find(
+			({ result }) =>
+				result.runId === progress.portable!.runId &&
+				result.role === role &&
+				(result.role !== 'coding' || result.step === step)
+		);
+	}
 	private async checkedReceipt(
 		key: string,
 		role: 'coding' | 'branch-review' | 'verify',
@@ -755,12 +751,7 @@ export class PortableWorkflow {
 		const { current, progress, plan } = context ?? (await this.context(key));
 		const receipts = history ?? (await this.receipts(key));
 		if (role !== 'coding') await this.requirePlanPass(key, progress, plan, current, { receipts });
-		const latest = receipts.find(
-			({ result }) =>
-				result.runId === progress.portable!.runId &&
-				result.role === role &&
-				(result.role !== 'coding' || result.step === step)
-		);
+		const latest = this.latestReceipt(receipts, progress, role, step);
 		if (!latest || (passing && latest.result.verdict !== 'pass') || !sameSnapshot(current, latest.snapshot))
 			throw new AppError(
 				role === 'branch-review'
@@ -836,7 +827,7 @@ export class PortableWorkflow {
 		await fs.remove(path.join(this.taskDir(key), 'active-dispatch.json'));
 		return { cancelled: active.attemptId };
 	}
-	async nextAction(key: string): Promise<Pick<ResumeResult, 'nextAction' | 'actionKind' | 'devSession'>> {
+	async nextAction(key: string): Promise<NextAction> {
 		const saved = await this.deps.taskStore.loadProgress(key);
 		if (saved?.portable) {
 			const intent = await readCommitIntent(this.commitIntentPath(key, saved));
@@ -844,133 +835,35 @@ export class PortableWorkflow {
 		}
 		const active = await this.active(key);
 		if (active) {
-			return {
-				actionKind: 'wait',
-				nextAction: `Wait for ${active.sessionId}, then vibe ${(await this.envelope(key, active.attemptId)).brief.role === 'coding' ? 'finish' : 'result'} ${key} --from <result.json>; if unavailable, stop it and run vibe dispatch-cancel ${key} --stopped`,
-			};
+			const { brief } = await this.envelope(key, active.attemptId);
+			return waitAction(key, active.sessionId, brief.role);
 		}
 		const context = await this.context(key);
 		const { progress, plan, current } = context;
 		let history: Receipt[] | undefined;
 		const receipts = async () => (history ??= await this.receipts(key));
-		const failure = async (role: RoleBrief['role'], stepId?: number) => {
-			const last = (await receipts()).find(
-				({ result }) =>
-					result.runId === progress.portable!.runId &&
-					result.role === role &&
-					(result.role !== 'coding' || result.step === stepId)
-			);
-			if (!last || !sameSnapshot(current, last.snapshot) || last.result.verdict === 'pass') return;
-			const { result } = last;
-			const { brief } = await this.envelope(key, result.attemptId);
-			if (brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan))) return;
-			const evidence = path.join(this.attemptDir(key, result.attemptId), 'receipt.json');
-			if (result.openQuestions.length)
+		return chooseAction(progress, plan, current.clean, {
+			check: async (role, step) => {
+				const records = await receipts();
+				if (role === 'plan-review')
+					return this.requirePlanPass(key, progress, plan, current, { receipts: records });
+				await this.checkedReceipt(key, role, step, true, context, records);
+			},
+			failure: async (role, step) => {
+				const last = this.latestReceipt(await receipts(), progress, role, step);
+				if (!last || !sameSnapshot(current, last.snapshot) || last.result.verdict === 'pass') return;
+				const { result } = last;
+				const { brief } = await this.envelope(key, result.attemptId);
+				if (brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan))) return;
 				return {
-					actionKind: 'ask' as const,
-					nextAction:
-						'Ask the user in Simplified Chinese, then resolve the blocker in ' +
-						evidence +
-						' — ' +
-						result.openQuestions.join(' / '),
+					blocked: result.verdict === 'blocked',
+					questions: result.openQuestions,
+					evidence: path.join(this.attemptDir(key, result.attemptId), 'receipt.json'),
 				};
-			if (result.verdict === 'blocked')
-				return {
-					actionKind: 'retry' as const,
-					nextAction:
-						'Inspect ' +
-						evidence +
-						'. Resolve the blocker before retrying ' +
-						role +
-						'. Ask for missing input if needed.',
-				};
-			if (role === 'plan-review')
-				return {
-					actionKind: 'revise' as const,
-					nextAction:
-						'Resolve the findings in ' +
-						evidence +
-						' and resubmit vibe plan ' +
-						key +
-						' --from <plan.json>',
-				};
-			if (role === 'coding')
-				return {
-					actionKind: 'recover' as const,
-					nextAction: 'Inspect ' + evidence + ' and correct the failed step before retrying.',
-				};
-			return {
-				actionKind: 'fix' as const,
-				nextAction:
-					'Inspect ' +
-					evidence +
-					' and queue vibe fix ' +
-					key +
-					' for defects. Retry only after resolving the failure.',
-			};
-		};
-		if (current.clean) {
-			try {
-				await this.requirePlanPass(key, progress, plan, current, { receipts: await receipts() });
-			} catch (error) {
-				if (!(error instanceof AppError) || error.code !== 'PLAN_NOT_APPROVED') throw error;
-				return (await failure('plan-review')) ?? dispatchAction(key, 'plan-review');
-			}
-		}
-		const open = plan.steps.filter((step) => step.status !== 'committed');
-		const step = open.find((item) => item.id === progress.currentStep) ?? open[0];
-		if (!current.clean && step && step.status !== 'pending' && step.status !== 'failed') {
-			try {
-				await this.checkedReceipt(key, 'coding', step.id, true, context, await receipts());
-				return { actionKind: 'commit', nextAction: `vibe commit ${key} --step ${step.id}` };
-			} catch (error) {
-				if (!(error instanceof AppError) || error.code !== 'STEP_NOT_CHECKED') throw error;
-			}
-		}
-		if (!current.clean) {
-			const prior = await this.takeover(key, context);
-			if (prior)
-				return {
-					actionKind: prior.questions?.length ? 'ask' : 'recover',
-					nextAction:
-						(prior.questions?.length
-							? 'Ask in Simplified Chinese: ' + prior.questions.join(' / ') + '. '
-							: '') +
-						'Preserve unfinished changes. Inspect the diff and prior evidence in ' +
-						prior.dir +
-						'. If edits belong to this step, run ' +
-						dispatchAction(key, 'coding', prior.step.id).nextAction +
-						' --takeover ' +
-						prior.id +
-						'. Ask before using ambiguous edits.',
-				};
-			return {
-				actionKind: 'recover',
-				nextAction: `Preserve unfinished changes, inspect ownership and resolve unrelated changes before retrying vibe resume ${key}`,
-			};
-		}
-		if (step) {
-			if (!canStartCoding(progress, plan, step.id))
-				return { actionKind: 'review', nextAction: `Inspect the current plan and run vibe review ${key}` };
-			const failed = await failure('coding', step.id);
-			if (failed) return failed;
-			const { session } = selectDev(step, await this.assignments(key, progress), progress.portable?.infraSession);
-			return { ...dispatchAction(key, 'coding', step.id), devSession: session };
-		}
-		try {
-			await this.checkedReceipt(key, 'branch-review', undefined, true, context, await receipts());
-		} catch (error) {
-			if (!(error instanceof AppError) || error.code !== 'CODE_REVIEW_NOT_PASSED') throw error;
-			return (await failure('branch-review')) ?? dispatchAction(key, 'branch-review');
-		}
-		try {
-			await this.checkedReceipt(key, 'verify', undefined, true, context, await receipts());
-		} catch (error) {
-			if (!(error instanceof AppError) || error.code !== 'TASK_NOT_VERIFIED') throw error;
-			return (await failure('verify')) ?? dispatchAction(key, 'verify');
-		}
-		return progress.status === 'pr_ready'
-			? { actionKind: 'pr', nextAction: `vibe pr ${key}` }
-			: dispatchAction(key, 'verify');
+			},
+			takeover: () => this.takeover(key, context),
+			devSession: async (step) =>
+				selectDev(step, await this.assignments(key, progress), progress.portable?.infraSession).session,
+		});
 	}
 }
