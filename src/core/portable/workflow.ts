@@ -4,7 +4,6 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { briefSchema, type RoleBrief } from '../contracts/brief-schema.js';
-import { devOwner } from '../contracts/dev.js';
 import { roleResultSchema, type RoleResult } from '../contracts/role-result-schema.js';
 import { otherStepFiles } from '../orchestrator/plan-state.js';
 import { renderPlanTrace, validatePlanTrace } from '../planning/plan-trace.js';
@@ -40,39 +39,9 @@ import {
 } from './artifacts.js';
 import { assembleBrief, renderPortableBrief } from './brief.js';
 import { readCommitIntent } from './checked-commit.js';
+import { assertSessionAvailable, codingDelta, isReview, readAssignments, reviewWorker, selectDev } from './sessions.js';
 import { verificationCommands } from './verification.js';
 
-const isReview = (role: RoleBrief['role']) => role === 'plan-review' || role === 'branch-review';
-
-// Only the delivery payload is reduced. Receipts always bind to the full brief.
-function codingDelta(previous: RoleBrief, current: RoleBrief, briefHash: string) {
-	const old = new Map(Object.entries(previous));
-	const changed = Object.fromEntries(
-		Object.entries(current).filter(
-			([key, value]) =>
-				!['handoff', 'contextSources'].includes(key) && JSON.stringify(value) !== JSON.stringify(old.get(key))
-		)
-	);
-	const sources = new Set(previous.contextSources.map((s) => JSON.stringify(s)));
-	const handoff = new Set(previous.handoff.map((h) => JSON.stringify(h)));
-	return {
-		previousAttemptId: previous.attemptId,
-		briefHash,
-		attemptId: current.attemptId,
-		role: current.role,
-		step: current.step,
-		removed: Object.keys(previous).filter((k) => !Object.hasOwn(current, k)),
-		...changed,
-		changedSources: current.contextSources.filter((s) => !sources.has(JSON.stringify(s))),
-		removedSourceIds: previous.contextSources
-			.filter((s) => !current.contextSources.some((c) => c.id === s.id))
-			.map((s) => s.id),
-		updatedHandoffs: current.handoff.filter((h) => !handoff.has(JSON.stringify(h))),
-		removedHandoffIds: previous.handoff
-			.filter((h) => !current.handoff.some((c) => c.sourceId === h.sourceId))
-			.map((h) => h.sourceId),
-	};
-}
 export function dispatchAction(
 	key: string,
 	...[actionKind, stepId]: ['coding', number] | ['plan-review' | 'branch-review' | 'verify']
@@ -139,12 +108,9 @@ export class PortableWorkflow {
 		progress: ProgressState,
 		role: ResumeResult['actionKind']
 	): Promise<ResumeResult['worker']> {
-		if (role === 'verify') return { owner: 'verify', action: 'CREATE' };
-		if (role !== 'plan-review' && role !== 'branch-review') return;
-		const reviewer = await this.reviewer(key, progress);
-		return reviewer
-			? { owner: 'reviewer', action: 'RESUME', sessionId: reviewer.sessionId }
-			: { owner: 'reviewer', action: 'CREATE' };
+		const reviewer =
+			role === 'plan-review' || role === 'branch-review' ? await this.reviewer(key, progress) : undefined;
+		return reviewWorker(role, reviewer?.sessionId);
 	}
 	async archivePlan(key: string, progress: ProgressState, plan: ExecutionPlan, markdown: string) {
 		const dir = path.join(this.history(key, progress), 'plans', hash(JSON.stringify(plan)));
@@ -431,9 +397,9 @@ export class PortableWorkflow {
 		const activePath = path.join(this.taskDir(key), 'active-dispatch.json');
 		if (envelope.brief.role === 'coding') {
 			if (await this.active(key)) throw Error('Wait for the active worker result before another dispatch');
-			const previous = await this.ensureSessionAvailable(key, progress, sessionId, envelope.brief);
-			const research = devOwner(envelope.brief.step) === 'infra' ? progress.portable?.infraSession : undefined;
-			const prior = previous?.sessionId ?? research;
+			const assignments = await this.ensureSessionAvailable(key, progress, sessionId, envelope.brief);
+			const { previous, session } = selectDev(envelope.brief.step, assignments, progress.portable?.infraSession);
+			const prior = session.sessionId;
 			dispatch.devAction = prior === sessionId ? 'RESUME' : prior ? 'REPLACE' : 'CREATE';
 			if (
 				current.clean &&
@@ -477,47 +443,13 @@ export class PortableWorkflow {
 		}
 		return dispatch;
 	}
-	private async assignments(key: string, progress: ProgressState) {
-		const attempts = path.join(this.taskDir(key), 'attempts');
-		const entries: { sessionId: string; dispatchedAt: string; brief: RoleBrief; cancelled: boolean }[] = [];
-		for (const id of await fs.readdir(attempts)) {
-			const dir = path.join(attempts, id);
-			const file = path.join(dir, 'dispatch.json');
-			if (!(await fs.pathExists(file))) continue;
-			const { sessionId, dispatchedAt } = (await fs.readJson(file)) as Dispatch;
-			const raw = await fs.readFile(path.join(dir, 'brief.json'), 'utf8');
-			if (hash(raw) !== (await fs.readJson(path.join(dir, 'envelope.json'))).briefHash)
-				throw Error('Brief content changed after assembly');
-			const brief = briefSchema.parse(JSON.parse(raw));
-			if (brief.runId !== progress.portable!.runId) continue;
-			entries.push({
-				sessionId,
-				dispatchedAt,
-				brief,
-				cancelled: await fs.pathExists(path.join(dir, 'cancelled.json')),
-			});
-		}
-		return entries.sort((a, b) => b.dispatchedAt.localeCompare(a.dispatchedAt));
+	private assignments(key: string, progress: ProgressState) {
+		return readAssignments(this.taskDir(key), progress.portable!.runId);
 	}
 	private async ensureSessionAvailable(key: string, progress: ProgressState, sessionId: string, next?: RoleBrief) {
-		if (
-			progress.portable?.infraSession === sessionId &&
-			(next?.role !== 'coding' || devOwner(next.step) !== 'infra')
-		)
-			throw Error('Infrastructure research session is reserved for infra');
 		const assignments = await this.assignments(key, progress);
-		for (const entry of assignments) {
-			if (entry.sessionId !== sessionId) continue;
-			const { brief } = entry;
-			if (next?.role === 'coding' && brief.role === 'coding' && devOwner(next.step) === devOwner(brief.step))
-				continue;
-			if (next && isReview(next.role) && isReview(brief.role)) continue;
-			throw Error('Use a fresh worker session; cannot share a session across roles');
-		}
-		if (next?.role === 'coding')
-			return assignments.find(
-				(entry) => entry.brief.role === 'coding' && devOwner(entry.brief.step) === devOwner(next.step)
-			);
+		assertSessionAvailable(assignments, sessionId, progress.portable?.infraSession, next);
+		return assignments;
 	}
 	async replaceReviewer(key: string, sessionId: string, reason: string, stopped: boolean) {
 		if (!stopped || !sessionId.trim() || !reason.trim())
@@ -1022,19 +954,8 @@ export class PortableWorkflow {
 				return { actionKind: 'review', nextAction: `Inspect the current plan and run vibe review ${key}` };
 			const failed = await failure('coding', step.id);
 			if (failed) return failed;
-			const owner = devOwner(step);
-			const research = owner === 'infra' ? progress.portable?.infraSession : undefined;
-			const last = (await this.assignments(key, progress)).find(
-				(a) => a.brief.role === 'coding' && devOwner(a.brief.step) === owner
-			);
-			return {
-				...dispatchAction(key, 'coding', step.id),
-				devSession: last
-					? { owner, action: last.cancelled ? 'REPLACE' : 'RESUME', sessionId: last.sessionId }
-					: research
-						? { owner, action: 'RESUME', sessionId: research }
-						: { owner, action: 'CREATE' },
-			};
+			const { session } = selectDev(step, await this.assignments(key, progress), progress.portable?.infraSession);
+			return { ...dispatchAction(key, 'coding', step.id), devSession: session };
 		}
 		try {
 			await this.checkedReceipt(key, 'branch-review', undefined, true, context, await receipts());
