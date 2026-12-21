@@ -78,19 +78,20 @@ export function registerDecisionCommand(
 						'DECISION_EXPIRED',
 						'Decision changed. Inspect the current decision and ask the user again.'
 					);
-				// The host interprets free text. Never accept the non-approval choices or a bare request to continue.
+				// Match explicit consent only. Keep the original reply unchanged in the receipt.
 				const reply = opts.reply!.trim().replace(/[。.!！\s]+$/u, '');
-				if (
-					!reply ||
-					(combined &&
-						reply !== '同意本次' + subject &&
-						!/^(?:两项|两者|需求(?:范围)?和架构(?:方案)?)(?:我)?(?:都|均|全部|一起)?(?:同意|确认|批准|通过)$/u.test(
+				const explicit = combined
+					? /^(?:两项|两者|需求(?:范围)?和架构(?:方案)?)(?:我)?(?:都|均|全部|一起)?(?:同意|确认|批准|通过)$/u.test(
 							reply
-						)) ||
-					/^(继续|继续执行|继续推进|下一步|continue|proceed|next|需要调整|调整范围|暂停本次任务|暂停|拒绝|不同意|不批准|no|stop|cancel)$/iu.test(
-						reply
-					) ||
-					reply === (pending.stage === 'requirement' ? '同意本次架构方案' : '同意本次需求范围')
+						)
+					: /^(?:我)?(?:同意|批准|确认|通过)(?:[，,]?继续(?:执行|推进)?)?$|^(?:i approve|approved?|yes)$/iu.test(
+							reply
+						);
+				if (
+					!explicit &&
+					!['同意', '批准', '确认'].some(
+						(verb) => reply === verb + '本次' + subject || reply === verb + subject
+					)
 				)
 					throw new AppError(
 						'PLAN_NOT_APPROVED',
