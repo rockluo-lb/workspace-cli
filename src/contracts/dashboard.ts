@@ -45,7 +45,7 @@ export const feedbackInput = decisionInput.omit({ digest: true }).extend({
 });
 export const fixInput = feedbackInput
 	.omit({ reason: true })
-	.extend({ feedbackId: z.uuid(), fileIndexes: z.array(count).min(1).max(256) });
+	.extend({ feedbackId: z.uuid(), failed: z.boolean().optional(), fileIndexes: z.array(count).min(1).max(256) });
 export type FeedbackInput = z.infer<typeof feedbackInput>;
 export type FixInput = z.infer<typeof fixInput>;
 export type DashboardAction = DecisionAction | 'feedback' | 'fixes';
@@ -155,6 +155,7 @@ export const detailSchema = summarySchema.extend({
 					at: str,
 					attemptId: str,
 					stepId: count.optional(),
+					fixId: str.optional(),
 					canFix: z.boolean(),
 					state: z.enum(['open', 'coding', 'review', 'verify', 'passed']),
 				})

@@ -412,7 +412,7 @@ export interface AcceptanceFeedback {
 	reason: string;
 	author: string;
 	at: string;
-	fix?: { request: DecisionRequest; stepId: number; author: string; at: string };
+	fix?: { request: DecisionRequest; stepId?: number; fixId?: string; author: string; at: string };
 }
 export interface LocalFix extends Pick<
 	PlanStep,

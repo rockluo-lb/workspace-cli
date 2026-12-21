@@ -13,7 +13,8 @@ export async function queueLocalFix(
 	services: WorkflowServices,
 	progress: ProgressState,
 	plan: ExecutionPlan,
-	step: PlanStep
+	step: PlanStep,
+	feedbackId?: string
 ) {
 	const { jiraKey } = progress;
 	const fixes = progress.fixes ?? [];
@@ -37,6 +38,11 @@ export async function queueLocalFix(
 			'Use explicit tracked files for a local repair. Use extend for new scope.'
 		);
 	const id = 'FIX-' + String(fixes.length + 1).padStart(3, '0');
+	const feedback = progress.acceptanceFeedback?.find((f) => f.request.requestId === feedbackId);
+	if (feedback?.fix) {
+		delete feedback.fix.stepId;
+		feedback.fix.fixId = id;
+	}
 	const fix: LocalFix = {
 		id,
 		afterSteps: progress.commits.length,

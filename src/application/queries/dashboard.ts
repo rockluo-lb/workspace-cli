@@ -128,6 +128,7 @@ function planDetails(plan: ExecutionPlan) {
 
 function feedbackState(
 	feedback: AcceptanceFeedback,
+	fixes: ProgressState['fixes'],
 	steps: ExecutionPlan['steps'],
 	acceptanceId: string,
 	reviewed: boolean,
@@ -136,7 +137,7 @@ function feedbackState(
 	const { fix } = feedback;
 	if (!fix) return 'open';
 	const step = steps.find((s) => s.id === fix.stepId && s.acceptanceIds?.includes(acceptanceId));
-	if (step?.status !== 'committed') return 'coding';
+	if (fix.fixId ? !fixes?.some((f) => f.id === fix.fixId && f.sha) : step?.status !== 'committed') return 'coding';
 	if (!reviewed) return 'review';
 	return passed ? 'passed' : 'verify';
 }
@@ -232,9 +233,11 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 							at: f.at,
 							attemptId: f.attemptId,
 							stepId: f.fix?.stepId,
+							fixId: f.fix?.fixId,
 							canFix: canFeedback && !f.fix && scope.length > 0,
 							state: feedbackState(
 								f,
+								task.p.fixes,
 								steps,
 								c.id,
 								branch?.status === 'covered' && review?.verdict === 'pass',
@@ -264,7 +267,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			if (item.fix)
 				timeline.push({
 					at: item.fix.at,
-					label: '追加 Fix · ' + item.acceptanceId + ' · Step ' + item.fix.stepId,
+					label: '追加 Fix · ' + item.acceptanceId + ' · ' + (item.fix.fixId ?? 'Step ' + item.fix.stepId),
 				});
 		}
 

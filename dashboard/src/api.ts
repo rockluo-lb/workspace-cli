@@ -70,7 +70,7 @@ export type Criterion = Task['matrix'][number];
 export function submitAcceptance(
 	task: Task,
 	item: Criterion,
-	body: { reason: string } | { feedbackId: string; fileIndexes: number[] }
+	body: { reason: string } | { feedbackId: string; failed: boolean; fileIndexes: number[] }
 ) {
 	return submit(task, 'reason' in body ? 'feedback' : 'fixes', {
 		acceptanceId: item.id,

@@ -105,9 +105,10 @@ export function dashboardCommands(
 						return file;
 					});
 					if (!commit) return { task, reason: feedback.reason, acceptance };
-					await orchestrator.addFixStep(key, 'address acceptance feedback for ' + item.id, acceptance.files, {
+					await orchestrator.startFix(key, '修复验收反馈 ' + item.id, acceptance.files, {
+						failedAcceptance: input.failed ? item.id : undefined,
 						acceptanceIds: [item.id],
-						description: 'Acceptance feedback (' + item.id + '): ' + feedback.reason,
+						description: '验收反馈 (' + item.id + '): ' + feedback.reason,
 						feedback: { id: feedback.id, request, author: actor },
 					});
 					return;

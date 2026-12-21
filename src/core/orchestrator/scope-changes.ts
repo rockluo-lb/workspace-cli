@@ -171,6 +171,17 @@ export async function addFixStep(
 	const linked = options.findingIds?.length
 		? await reviewRepair(services, jiraKey, plan, options.findingIds)
 		: undefined;
+	if (
+		linked &&
+		progress.fixes?.some(
+			(f) =>
+				f.reviewSource?.attemptId === linked.source.attemptId &&
+				f.reviewSource.findingIds.some((id) => linked.source.findingIds.includes(id))
+		)
+	)
+		throw new AppError('PLAN_INVALID', 'A repair already references that finding.');
+	if (options.todoToken && progress.fixes?.some((f) => !f.sha && f.todoToken === options.todoToken))
+		throw new AppError('PLAN_INVALID', 'TODO already queued for repair.');
 	const expectedFiles = await resolveScopeFiles(services.deps.rootDir, [
 		...(linked?.files ?? []),
 		...files,
@@ -243,15 +254,14 @@ export async function addFixStep(
 		!open &&
 		!options.replan &&
 		(type === 'fix' || type === 'style') &&
-		!options.failedAcceptance &&
-		!repair
+		!options.failedAcceptance
 	) {
 		if (!(await services.portable.canReusePlan(jiraKey, progress, plan)))
 			throw new AppError('PLAN_NOT_APPROVED', 'Resume the current plan before repairing it.');
 		const failed = await services.portable.failedCriteria(jiraKey, progress, plan);
 		const affected = options.acceptanceIds?.length || linked ? acceptanceIds : [...inferred];
 		if (!failed.some((id) => !affected.length || affected.includes(id)))
-			return queueLocalFix(services, progress, plan, step);
+			return queueLocalFix(services, progress, plan, step, repair?.id);
 		step.acceptanceIds = [
 			...new Set([...acceptanceIds, ...failed.filter((id) => !affected.length || affected.includes(id))]),
 		];

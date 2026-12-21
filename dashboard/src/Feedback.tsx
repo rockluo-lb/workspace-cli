@@ -10,9 +10,12 @@ export function Feedback({ task, item, notify }: Props) {
 	const [draft, setDraft] = useState<string>();
 	const [reason, setReason] = useState('');
 	const [indexes, setIndexes] = useState<number[]>([]);
+	const [failed, setFailed] = useState(false);
+	const recordedFailure = (item.verification ?? item.review)?.status === 'failed';
 	const [busy, setBusy] = useState(false);
 	const target = item.feedback.find((f) => f.id === draft);
 	const reset = () => {
+		setFailed(false);
 		setDraft(undefined);
 		setReason('');
 		setIndexes([]);
@@ -24,11 +27,13 @@ export function Feedback({ task, item, notify }: Props) {
 			await submitAcceptance(
 				task,
 				item,
-				target ? { feedbackId: target.id, fileIndexes: indexes } : { reason: reason.trim() }
+				target
+					? { feedbackId: target.id, failed: failed || recordedFailure, fileIndexes: indexes }
+					: { reason: reason.trim() }
 			);
 			await client.invalidateQueries();
 			reset();
-			notify(target ? '已追加 Fix，提交后需重新进行分支评审和验证。' : '反馈已记录，可单独追加修复步骤。', true);
+			notify(target ? '已登记修复，交付前统一评审和验证。' : '反馈已记录，可单独发起修复。', true);
 		} catch (error) {
 			await client.invalidateQueries();
 			notify(error instanceof Error ? error.message : '请刷新后核对任务状态。', false);
@@ -42,6 +47,7 @@ export function Feedback({ task, item, notify }: Props) {
 			{item.feedback.map((f) => (
 				<div key={f.id}>
 					<Tag color={f.state === 'passed' ? 'green' : 'gold'}>{stages[f.state]}</Tag>
+					{f.fixId && <b>{f.fixId} · </b>}
 					{f.stepId && <b>Step {f.stepId} · </b>}
 					{f.reason}
 					<div>
@@ -79,7 +85,17 @@ export function Feedback({ task, item, notify }: Props) {
 				{target ? (
 					<>
 						<p>{target.reason}</p>
-						<p>仅选择本次修复需要的文件。追加后，原有分支评审和验证回执将失效。</p>
+						<Checkbox
+							checked={failed || recordedFailure}
+							disabled={busy || recordedFailure}
+							onChange={(e) => setFailed(e.target.checked)}
+						>
+							已确认此验收项不通过
+						</Checkbox>
+						<p>
+							{failed || recordedFailure ? '将进入标准修复流程。' : '样式和小问题将走轻量修复。'}
+							请选择本次修复涉及的文件。
+						</p>
 						<Checkbox.Group<number>
 							value={indexes}
 							onChange={setIndexes}
