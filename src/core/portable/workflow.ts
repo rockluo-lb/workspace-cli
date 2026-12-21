@@ -475,7 +475,7 @@ export class PortableWorkflow {
 		}
 		return assignments;
 	}
-	async replaceReviewer(key: string, sessionId: string, reason: string, stopped: boolean) {
+	async replaceReviewer(key: string, sessionId: string, reason: string, stopped: boolean, expectedSession?: string) {
 		if (!stopped || !sessionId.trim() || !reason.trim())
 			throw new Error('Stop the old reviewer and provide a replacement session and reason');
 		const { progress } = await this.context(key);
@@ -489,6 +489,8 @@ export class PortableWorkflow {
 			await this.ensureSessionAvailable(key, progress, sessionId);
 			const before = await this.reviewer(key, progress);
 			if (!before) throw new Error('Dispatch the first reviewer before recording a replacement');
+			if (expectedSession !== undefined && before.sessionId !== expectedSession)
+				throw new Error('Reviewer changed. Refresh the task before replacing the reviewer.');
 			if (before.sessionId === sessionId) throw new Error('Replacement session must be different');
 			const after: Reviewer = { sessionId, assignedAt: new Date().toISOString() };
 			const history = this.history(key, progress);

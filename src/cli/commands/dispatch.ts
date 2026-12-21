@@ -14,6 +14,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 				'step',
 				'note',
 				'takeover',
+				'replaceStoppedReviewer',
 			])
 		)
 		.addOption(
@@ -31,6 +32,10 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 			(value: string, previous: string[] = []) => [...previous, value]
 		)
 		.option('--takeover <attempt>', 'Continue inspected in-scope edits from a stopped coding attempt')
+		.option(
+			'--replace-stopped-reviewer <oldId>',
+			'Transfer a confirmed stopped reviewer to this fresh review session before building its brief'
+		)
 		.requiredOption('--session <id>', 'Session or agent ID of the host-created worker')
 		.description('Register a waiting worker using an existing attempt or a new role brief')
 		.action(
@@ -38,6 +43,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 				key: string,
 				options: {
 					attempt?: string;
+					replaceStoppedReviewer?: string;
 					takeover?: string;
 					role?: Exclude<BriefRole, 'lead'>;
 					step?: number;
@@ -63,6 +69,21 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 						: options.step !== undefined
 				)
 					throw new InvalidArgumentError('Only --role coding requires a positive --step');
+				if (options.replaceStoppedReviewer !== undefined) {
+					if (
+						!['plan-review', 'branch-review'].includes(options.role) ||
+						options.takeover ||
+						!options.replaceStoppedReviewer.trim()
+					)
+						throw new InvalidArgumentError('Only a fresh review can replace a stopped reviewer');
+					await portable.replaceReviewer(
+						key,
+						options.session,
+						options.note?.join(' ') || 'Previous reviewer unavailable in host',
+						true,
+						options.replaceStoppedReviewer
+					);
+				}
 				const brief = await portable.buildBrief(key, {
 					role: options.role,
 					stepId: options.step,
