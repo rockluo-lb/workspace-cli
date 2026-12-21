@@ -70,6 +70,17 @@ interface Dispatch {
 	/** Start of the worker's run; with the receipt or cancellation time it gives agent execution time. */
 	dispatchedAt: string;
 }
+type CompactReport = { bytes: Buffer; summary: string };
+interface DispatchedResult {
+	key: string;
+	result: RoleResult;
+	progress: ProgressState;
+	plan: ExecutionPlan;
+	current: Snapshot;
+	envelope: Envelope;
+	brief: RoleBrief;
+	dir: string;
+}
 interface Receipt {
 	result: RoleResult;
 	snapshot: Snapshot;
@@ -547,7 +558,7 @@ export class PortableWorkflow {
 			);
 		return this.accept(key, { openQuestions: [], ...payload, ...metadata }, { bytes, summary });
 	}
-	async accept(key: string, raw: unknown, compact?: { bytes: Buffer; summary: string }) {
+	private async dispatchedResult(key: string, raw: unknown) {
 		assertValidJiraKey(key, this.deps.config.jira.allowedPrefixes);
 		const parsed = roleResultSchema.safeParse(raw);
 		if (!parsed.success) throw new AppError('INVALID_RESULT', parsed.error.message);
@@ -568,7 +579,11 @@ export class PortableWorkflow {
 			throw new AppError('DISPATCH_MISMATCH', 'Result identity does not match its brief');
 		if (current.headSha !== brief.repository.headSha || !sameInputs(current, envelope.snapshot))
 			throw new Error('Repository or plan changed during the attempt');
-		const dir = this.attemptDir(key, result.attemptId);
+
+		return { key, result, progress, plan, current, envelope, brief, dir: this.attemptDir(key, result.attemptId) };
+	}
+	private async validateWorkerReport(attempt: DispatchedResult, compact?: CompactReport) {
+		const { result, key, progress, plan, current, brief, envelope } = attempt;
 		if (!compact && !(await fs.pathExists(result.reportPath)))
 			throw new AppError(
 				'INVALID_RESULT',
@@ -585,6 +600,8 @@ export class PortableWorkflow {
 			throw new Error('Coding must return the handoff written by vibe code or vibe handoff');
 		if (result.role !== 'coding' && (!current.clean || !sameSnapshot(current, envelope.snapshot)))
 			throw new Error('Read-only role modified the worktree');
+	}
+	private async validateReview({ result, brief, key, plan, progress }: DispatchedResult) {
 		if (result.role === 'plan-review' || result.role === 'branch-review') {
 			if (brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan)))
 				throw new Error('Review evidence changed during the attempt');
@@ -592,7 +609,8 @@ export class PortableWorkflow {
 			const previousFindings = previous?.result.role === result.role ? previous.result.findings : [];
 			assertFindings(previousFindings, result.findings, result.resolvedFindingIds);
 		}
-		const trace = this.validateTrace(brief, result);
+	}
+	private validateTarget({ result, brief, plan, current }: DispatchedResult) {
 		if (result.role === 'branch-review') {
 			if (
 				brief.role !== 'branch-review' ||
@@ -607,6 +625,8 @@ export class PortableWorkflow {
 			throw new Error('Coding step mismatch');
 		if (result.role === 'verify' && result.headSha !== current.headSha)
 			throw new Error('Verification HEAD mismatch');
+	}
+	private async validatePassingChecks({ result, key, current, dir }: DispatchedResult) {
 		if (result.verdict === 'pass' && (result.role === 'coding' || result.role === 'verify')) {
 			const reported = result.role === 'coding' ? result.checks : result.commands;
 			assertCurrentChecks(current, await readChecks(dir), reported);
@@ -623,6 +643,8 @@ export class PortableWorkflow {
 				if (!(await fs.pathExists(result.handoffPath))) throw new Error('Handoff artifact is missing');
 			}
 		}
+	}
+	private async retainResult({ dir, result, current }: DispatchedResult, compact?: CompactReport) {
 		if (compact) {
 			await retainBytes(compact.bytes, path.join(dir, 'worker-result.json'));
 			await retainBytes(
@@ -645,31 +667,38 @@ export class PortableWorkflow {
 				acceptedAt: new Date().toISOString(),
 			} satisfies Receipt);
 		}
-		if (trace) {
-			const { criteria, result } = trace;
-			const planTrace = renderPlanTrace(brief);
-			const traceReport = `# Acceptance trace · ${result.role}\n\nAttempt: ${result.attemptId}\n\nRevision: \`${current.headSha}\`\n\n${renderAcceptanceOutcomes(criteria, result.acceptance ?? [])}\n${planTrace ? `\n${planTrace}\n` : ''}`;
-			await retainBytes(Buffer.from(traceReport), path.join(dir, 'acceptance.md'));
-			if (result.role === 'verify') {
-				await this.deps.taskStore.writeReport(key, 'acceptance.md', traceReport);
-				const status = result.verdict === 'pass' ? 'pr_ready' : 'failed';
-				if (progress.status !== status) {
-					assertTaskTransition(progress.status, status);
-					await this.deps.taskStore.saveProgress(key, {
-						...progress,
-						status,
-						lastError: status === 'failed' ? `Acceptance verification ${result.verdict}.` : undefined,
-						statusHistory: [...(progress.statusHistory ?? []), { status, at: new Date().toISOString() }],
-					});
-				}
-			}
-			if (result.role === 'branch-review') {
-				await retainBytes(
-					Buffer.from(renderBranchReviewEvidence(result)),
-					path.join(dir, 'branch-review-evidence.md')
-				);
+
+		return receiptPath;
+	}
+	private async publishTrace(
+		{ key, brief, dir, current, progress }: DispatchedResult,
+		trace: NonNullable<ReturnType<PortableWorkflow['validateTrace']>>
+	) {
+		const { criteria, result } = trace;
+		const planTrace = renderPlanTrace(brief);
+		const traceReport = `# Acceptance trace · ${result.role}\n\nAttempt: ${result.attemptId}\n\nRevision: \`${current.headSha}\`\n\n${renderAcceptanceOutcomes(criteria, result.acceptance ?? [])}\n${planTrace ? `\n${planTrace}\n` : ''}`;
+		await retainBytes(Buffer.from(traceReport), path.join(dir, 'acceptance.md'));
+		if (result.role === 'verify') {
+			await this.deps.taskStore.writeReport(key, 'acceptance.md', traceReport);
+			const status = result.verdict === 'pass' ? 'pr_ready' : 'failed';
+			if (progress.status !== status) {
+				assertTaskTransition(progress.status, status);
+				await this.deps.taskStore.saveProgress(key, {
+					...progress,
+					status,
+					lastError: status === 'failed' ? `Acceptance verification ${result.verdict}.` : undefined,
+					statusHistory: [...(progress.statusHistory ?? []), { status, at: new Date().toISOString() }],
+				});
 			}
 		}
+		if (result.role === 'branch-review') {
+			await retainBytes(
+				Buffer.from(renderBranchReviewEvidence(result)),
+				path.join(dir, 'branch-review-evidence.md')
+			);
+		}
+	}
+	private async publishPlanReview({ result, key, dir, progress }: DispatchedResult) {
 		if (result.role === 'plan-review') {
 			await this.deps.taskStore.writeReport(
 				key,
@@ -688,6 +717,20 @@ export class PortableWorkflow {
 				await this.deps.taskStore.saveProgress(key, { ...progress, status: 'plan_approved', statusHistory });
 			}
 		}
+	}
+	async accept(key: string, raw: unknown, compact?: CompactReport) {
+		const attempt = await this.dispatchedResult(key, raw);
+		const { brief, result } = attempt;
+		await this.validateWorkerReport(attempt, compact);
+		await this.validateReview(attempt);
+		const trace = this.validateTrace(brief, result);
+		this.validateTarget(attempt);
+		await this.validatePassingChecks(attempt);
+
+		// Keep the active dispatch until its receipt and all derived reports are durable.
+		const receiptPath = await this.retainResult(attempt, compact);
+		if (trace) await this.publishTrace(attempt, trace);
+		await this.publishPlanReview(attempt);
 		await fs.remove(path.join(this.taskDir(key), 'active-dispatch.json'));
 		return { accepted: true, verdict: result.verdict, receiptPath };
 	}
