@@ -357,7 +357,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			if (role?.endsWith('review')) displayStatus = 'Reviewing';
 			else if (role === 'verify') displayStatus = 'Verifying';
 			else if (!role) {
-				const last = latestFailure(attempts, p);
+				const last = p.fixes?.some((f) => !f.sha) ? undefined : latestFailure(attempts, p);
 				if (last) {
 					displayStatus = 'Blocked';
 					blocker = last.notes[0] ?? (last.verdict === 'blocked' ? '当前阶段受阻' : '当前阶段未通过');
@@ -424,6 +424,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 
 		const { usage, todos } = await localRecords(taskData);
 		const parsed = detailSchema.parse({
+			fixes: p.fixes,
 			actionKind,
 			todos,
 			pendingTodos: todos.filter((item) => !item.completion).length,

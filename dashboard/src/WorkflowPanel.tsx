@@ -3,7 +3,7 @@ import type { Task } from '../../src/contracts/dashboard';
 import { devLabel } from '../../src/core/contracts/dev';
 import { decisionTitle, label } from './taskLabels';
 import s from './WorkflowPanel.module.css';
-import { repairCriteria, repairStatus, returnsFor, stages, workflowProgress } from './workflowProgress';
+import { localFixStatus, repairCriteria, repairStatus, returnsFor, stages, workflowProgress } from './workflowProgress';
 
 const labels = {
 	sync: '同步中',
@@ -84,7 +84,8 @@ const actions = new Map(
 	Object.entries({
 		ask: '等待补充信息',
 		retry: '解除阻塞后重试',
-		fix: '追加修复步骤',
+		fix: '处理修复',
+		repair: '轻量修复',
 		revise: '修订方案',
 		commit: '提交当前步骤',
 		recover: '检查未完成的改动',
@@ -93,7 +94,68 @@ const actions = new Map(
 	})
 );
 
-function Repairs({ task, syncing, onTodos }: { task: Task; syncing: boolean; onTodos: (token: string) => void }) {
+type RepairProps = { task: Task; syncing: boolean; onTodos: (token: string) => void };
+function LocalRepairs({ task, syncing, onTodos }: RepairProps) {
+	const fixes = task.fixes;
+	if (!fixes?.length) return null;
+	const pending = fixes.find((f) => !f.sha);
+	return (
+		<details className={s.repairs}>
+			<summary>
+				轻量修复 · 已提交 {fixes.filter((f) => f.sha).length}/{fixes.length} 项
+				<span>
+					{syncing ? '同步中' : pending ? pending.id + ' · ' + localFixStatus(task, pending) : '局部检查通过'}
+				</span>
+			</summary>
+			{fixes
+				.slice()
+				.reverse()
+				.map((f) => {
+					const todo = task.todos.findIndex((t) => t.token === f.todoToken);
+					return (
+						<div key={f.id}>
+							<b>{f.id}</b>
+							<details>
+								<summary>{f.commitMessage.split(': ').slice(1).join(': ') || f.commitMessage}</summary>
+								<div>{f.description}</div>
+								<div>
+									{new Date(f.createdAt).toLocaleString('zh-CN')} ·{' '}
+									{f.dev ? devLabel(f.dev) : '宿主 Agent'}
+								</div>
+								{f.expectedFiles.map((file) => (
+									<div key={file}>{file}</div>
+								))}
+								{f.checks?.map((c, i) => (
+									<div key={i}>
+										{c.code === 0 ? '通过' : '失败'} · {c.command}
+									</div>
+								))}
+								{f.note && <div>验证记录 · {f.note}</div>}
+								{f.sha && <div>提交 · {f.sha}</div>}
+							</details>
+							{f.reviewSource && <span>评审问题 {f.reviewSource.findingIds.join('、')}</span>}
+							{f.acceptanceIds?.join('、')}
+							{todo >= 0 && (
+								<button type="button" onClick={() => onTodos(task.todos[todo].token)}>
+									TODO #{String(todo + 1).padStart(2, '0')} ↗
+								</button>
+							)}
+							<strong>{syncing ? '同步中' : localFixStatus(task, f)}</strong>
+						</div>
+					);
+				})}
+		</details>
+	);
+}
+function Repairs(props: RepairProps) {
+	return (
+		<>
+			<LocalRepairs {...props} />
+			<StepRepairs {...props} />
+		</>
+	);
+}
+function StepRepairs({ task, syncing, onTodos }: RepairProps) {
 	const fixes = task.plan?.steps.filter((step) => step.origin === 'fix') ?? [];
 	if (!fixes.length) return null;
 	const current =

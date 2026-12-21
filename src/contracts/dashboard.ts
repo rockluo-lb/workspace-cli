@@ -106,6 +106,25 @@ export const hostToolSchema = z.strictObject({
 });
 export const detailSchema = summarySchema.extend({
 	actionKind: str.optional(),
+	fixes: z
+		.array(
+			z.object({
+				id: str,
+				description: str,
+				commitMessage: str,
+				dev: str.optional(),
+				createdAt: str,
+				completedAt: str.optional(),
+				sha: str.optional(),
+				note: str.optional(),
+				expectedFiles: list,
+				acceptanceIds: list.optional(),
+				todoToken: str.optional(),
+				reviewSource: z.object({ findingIds: list }).optional(),
+				checks: z.array(z.object({ command: str, code: z.number() })).optional(),
+			})
+		)
+		.optional(),
 	todos: z.array(todoSchema).default([]),
 	hostUsage: z.array(hostToolSchema).default([]),
 	branch: str,

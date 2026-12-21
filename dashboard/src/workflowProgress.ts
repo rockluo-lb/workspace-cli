@@ -4,6 +4,7 @@ export const stages = ['需求分析', '方案规划', '计划评审', '编码�
 const roles = new Map([
 	['plan-review', 2],
 	['coding', 3],
+	['repair', 3],
 	['branch-review', 4],
 	['verify', 5],
 ]);
@@ -105,4 +106,11 @@ export function repairStatus(task: Task, step: RepairStep) {
 
 export function repairCriteria(task: Task, step: RepairStep) {
 	return task.matrix.flatMap((row, i) => (row.stepIds.includes(step.id) ? ['AC' + (i + 1)] : []));
+}
+
+export function localFixStatus(task: Task, fix: NonNullable<Task['fixes']>[number]) {
+	if (fix.sha) return '已提交';
+	if (task.status === 'aborted') return '已终止';
+	if (fix.checks?.some((c) => c.code !== 0)) return '检查失败';
+	return task.fixes?.find((f) => !f.sha)?.id === fix.id ? '待完成' : '排队中';
 }

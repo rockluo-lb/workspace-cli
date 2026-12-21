@@ -6,7 +6,7 @@ import { client, submitTodo } from './api';
 import { Disclosure } from './Disclosure';
 import s from './style.module.css';
 import { label } from './taskLabels';
-import { repairCriteria, repairStatus } from './workflowProgress';
+import { localFixStatus, repairCriteria, repairStatus } from './workflowProgress';
 
 type Item = Task['todos'][number];
 export function TodoList({
@@ -36,6 +36,7 @@ export function TodoList({
 	if (!task.todos.length) return null;
 	const numbered = task.todos.map((item, i) => ({ ...item, number: i + 1 }));
 	const selected = numbered.find((item) => item.token === selectedToken);
+	const localByToken = new Map(task.fixes?.map((f) => [f.todoToken, f]));
 	const repairs = new Map(
 		task.plan?.steps.filter((s) => s.origin === 'fix' && s.todoToken).map((s) => [s.todoToken, s])
 	);
@@ -68,7 +69,8 @@ export function TodoList({
 	function row(item: (typeof numbered)[number]) {
 		const done = item.completion;
 		const repair = repairs.get(item.token);
-		const owner = repair?.dev ?? item.dev;
+		const local = localByToken.get(item.token);
+		const owner = local?.dev ?? repair?.dev ?? item.dev;
 		const criteria = repair ? repairCriteria(task, repair) : [];
 		const gap = item.kind === 'design-gap';
 		return (
@@ -85,7 +87,14 @@ export function TodoList({
 					{item.priority === 'blocking' && <Tag color="red">阻塞交付</Tag>}
 					{item.priority === 'advisory' && <Tag>建议</Tag>}
 					{(!item.priority || item.priority === 'important') && <Tag color="blue">重要</Tag>}
-					{repair && !done && <Tag color="purple">{syncing ? '同步中' : repairStatus(task, repair)}</Tag>}
+					{local && (
+						<Tag color="purple">
+							{local.id} · {syncing ? '同步中' : localFixStatus(task, local)}
+						</Tag>
+					)}
+					{!local && repair && !done && (
+						<Tag color="purple">{syncing ? '同步中' : repairStatus(task, repair)}</Tag>
+					)}
 					<div>{item.observed}</div>
 					{repair && (
 						<div>
