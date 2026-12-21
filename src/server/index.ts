@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { randomBytes } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -136,7 +136,7 @@ export async function createDashboardServer(
 			return reply.code(503).send({ error: '待办未能保存，请检查本地记录。' });
 		}
 	});
-	app.delete<{ Params: { key: string } }>(api + '/tasks/:key', async (req, reply) => {
+	async function removeTask(req: FastifyRequest<{ Params: { key: string } }>, reply: FastifyReply) {
 		if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
 			return reply.code(403).send();
 		const input = deleteTaskInput.safeParse(req.body);
@@ -150,7 +150,9 @@ export async function createDashboardServer(
 			if (error instanceof WorkspaceBusy) return reply.code(409).send({ error: '任务正在更新，请稍后重试。' });
 			return reply.code(503).send({ error: '删除未完成，请检查本地任务目录权限并刷新列表。' });
 		}
-	});
+	}
+	app.post(api + '/tasks/:key/delete', removeTask);
+	app.delete(api + '/tasks/:key', removeTask);
 	if (confirm) {
 		const submit = dashboardCommands(root, queries, confirm);
 		function register(route: string, parse: (body: unknown) => DashboardRequest) {

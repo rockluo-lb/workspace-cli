@@ -100,13 +100,14 @@ it('keeps approval permissions local when reading another project with the same 
 });
 
 it('validates write requests and rejects stale revisions after a TODO change', async () => {
-	const { detail, local, write, get } = await setup();
+	const { detail, local, write, get, project } = await setup();
 	const task = await detail();
 	const remove = { runId: task.runId, revision: task.revision, workspace: local.workspace };
 	const todo = { ...remove, requestId: randomUUID(), token: task.todos[0]!.token, done: true };
 	expect((await write(taskPath + '/decisions/approve', {})).statusCode).toBe(404);
 	for (const [route, method] of [
 		[taskPath, 'DELETE'],
+		[taskPath + '/delete', 'POST'],
 		[taskPath + '/todos', 'POST'],
 		['/memory/skills', 'POST'],
 	] as const) {
@@ -116,9 +117,16 @@ it('validates write requests and rejects stale revisions after a TODO change', a
 	expect((await write(taskPath + '/todos', todo)).statusCode).toBe(204);
 	expect((await write(taskPath + '/todos', todo)).statusCode).toBe(409);
 	expect((await write(taskPath, remove, 'DELETE')).statusCode).toBe(409);
+	expect((await write(taskPath + '/delete', remove)).statusCode).toBe(409);
 	const current = await detail();
 	expect(current.pendingTodos).toBe(0);
 	expect((await write(taskPath, { ...remove, revision: current.revision }, 'DELETE')).statusCode).toBe(204);
+	const other = await project('other', { sensitiveRequirements: ['权限变更'] });
+	const [summary] = (await get('/tasks')).json();
+	expect(summary.workspace).toBe(other.workspace);
+	const selected = { workspace: summary.workspace, runId: summary.runId, revision: summary.revision };
+	expect((await write(taskPath + '/delete', selected, 'POST', { origin: 'null' })).statusCode).toBe(403);
+	expect((await write(taskPath + '/delete', selected)).statusCode).toBe(204);
 	expect((await get('/tasks')).json()).toEqual([]);
 });
 

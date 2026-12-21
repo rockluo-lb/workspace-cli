@@ -56,17 +56,8 @@ export async function report(key: string, id: string, workspace?: string | null)
 	return (await request(taskRoute(key, workspace, id))).text();
 }
 
-export async function deleteTask({ jiraKey, workspace, runId, revision }: Summary) {
-	const { csrf } = await (await request('/csrf')).json();
-	const response = await fetch(api + taskRoute(jiraKey), {
-		method: 'DELETE',
-		headers: { 'Content-Type': 'application/json', 'X-Vibe-CSRF': csrf },
-		body: JSON.stringify({ workspace, runId, revision }),
-	});
-	if (!response.ok) {
-		const body = await response.json().catch(() => null);
-		throw Error(body?.error ?? '删除未完成，请刷新后核对任务状态。');
-	}
+export function deleteTask({ jiraKey, workspace, runId, revision }: Summary) {
+	return postTask(jiraKey, 'delete', { workspace, runId, revision });
 }
 
 export function submitTodo(task: Task, workspace: string, token: string, done: boolean) {
@@ -87,22 +78,29 @@ export function submitAcceptance(
 		...body,
 	});
 }
-async function submit(task: Task, route: string, body: Record<string, unknown>) {
-	const { csrf } = await (await request('/csrf')).json();
-	const response = await fetch(api + '/tasks/' + task.jiraKey + '/' + route, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json', 'X-Vibe-CSRF': csrf },
-		body: JSON.stringify({
-			requestId: crypto.randomUUID(),
-			runId: task.runId,
-			revision: task.revision,
-			...body,
-		}),
+function submit(task: Task, route: string, body: Record<string, unknown>) {
+	return postTask(task.jiraKey, route, {
+		requestId: crypto.randomUUID(),
+		runId: task.runId,
+		revision: task.revision,
+		...body,
 	});
-	if (!response.ok) {
-		const body = await response.json().catch(() => null);
-		throw Error(body?.error ?? '请求未完成，请刷新后核对任务状态。');
-	}
+}
+async function postTask(key: string, route: string, body: Record<string, unknown>) {
+	const { csrf } = await (await request('/csrf')).json();
+	const response = await fetch(api + taskRoute(key) + '/' + route, {
+		method: 'POST',
+		referrerPolicy: 'same-origin',
+		headers: { 'Content-Type': 'application/json', 'X-Vibe-CSRF': csrf },
+		body: JSON.stringify(body),
+	});
+	if (response.ok) return;
+	const error = await response.json().catch(() => null);
+	if (error?.error) throw Error(error.error);
+	if (response.status === 401) throw Error('会话已失效，请重新启动工作台并使用新链接。');
+	if (response.status === 403) throw Error('请求来源或安全令牌校验失败，请使用工作台启动时提供的原始链接。');
+	if (response.status === 404) throw Error('当前服务不支持此操作，请重启工作台并刷新页面。');
+	throw Error('请求未完成（HTTP ' + response.status + '），请刷新后核对任务状态。');
 }
 
 export async function palace() {
