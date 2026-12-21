@@ -37,6 +37,7 @@ import type {
 import { syncTask, tweakTask } from './branch-changes.js';
 import { preparePR, verifyTask } from './delivery.js';
 import { joinGroup, syncGroup } from './group-workflow.js';
+import { finishLocalFix } from './local-fix.js';
 import { amendPlan, generatePlan, reviewPlan } from './plan-workflow.js';
 import { addFixStep, addStepScope } from './scope-changes.js';
 import { commitStep } from './step-commit.js';
@@ -132,6 +133,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		return addStepScope(this.services, jiraKey, stepId, files, verifyCommands, options);
 	}
 
+	finishFix(key: string, id: string, note: string) {
+		return finishLocalFix(this.services, key, id, note);
+	}
 	addFixStep(jiraKey: string, message: string, files: string[], options?: AddStepOptions): Promise<FixStepResult> {
 		return addFixStep(this.services, jiraKey, message, files, options);
 	}

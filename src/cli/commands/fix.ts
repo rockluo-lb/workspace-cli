@@ -2,11 +2,13 @@ import { Option, type Command } from 'commander';
 import type { StepType } from '../../core/shared/types.js';
 import { collect, readFileList, STEP_TYPES } from '../file-list.js';
 import type { AppContext } from '../runtime.js';
-import { printAfterWrite } from '../runtime.js';
+import { printAfterWrite, printValue } from '../runtime.js';
 import { readTodos } from './todo.js';
 
 interface StepOptions {
 	message: string;
+	finish?: string;
+	note?: string;
 	dev?: string;
 	todo?: string;
 	finding?: string[];
@@ -20,7 +22,7 @@ interface StepOptions {
 
 function addStepOptions(command: Command, defaultType: StepType): Command {
 	return command
-		.requiredOption('--message <text>', 'Commit message body for the new step')
+		.option('--message <text>', 'Commit message body for the new step')
 		.option('--file <path>', 'File or glob the step may change (repeat for several)', collect, [] as string[])
 		.option('--files-from <path>', 'Text file listing one file or glob per line')
 		.option(
@@ -42,10 +44,33 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 			collect,
 			[] as string[]
 		)
+		.option('--finish <id>', 'Check and commit a pending local repair')
+		.option('--note <text>', 'Chinese self-review and verification evidence')
 		.option('--todo <token>', 'Route an open TODO to its responsible developer')
 		.description('Append a follow-up step or queue another bounded fix before coding starts')
 		.action(async (jiraKey: string, options: StepOptions) => {
 			const app = await getApp();
+			if (options.finish) {
+				if (
+					!options.note ||
+					options.message ||
+					options.file.length ||
+					options.filesFrom ||
+					options.finding?.length ||
+					options.todo ||
+					options.acceptance.length
+				)
+					throw Error('Use --finish <id> --note <verification evidence> alone');
+				const result = await app.orchestrator.finishFix(jiraKey, options.finish, options.note);
+				const pending = (await app.taskStore.loadProgress(jiraKey))?.fixes?.some((f) => !f.sha);
+				if (pending) return printAfterWrite(app, jiraKey, 'Local Fix', result);
+				return printValue('Local Fix', {
+					...result,
+					nextAction:
+						'Repair complete. Report in Simplified Chinese. Resume for final branch review and verification only when delivering.',
+				});
+			}
+			if (!options.message || options.note) throw Error('Provide --message to start a repair');
 			const files = [...options.file, ...(await readFileList(options.filesFrom))];
 			const todo =
 				options.todo !== undefined
@@ -72,6 +97,7 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 		.action(async (jiraKey: string, options: StepOptions) => {
 			const app = await getApp();
 			const files = [...options.file, ...(await readFileList(options.filesFrom))];
+			if (!options.message) throw Error('Provide --message');
 			const result = await app.orchestrator.addFixStep(jiraKey, options.message, files, {
 				type: options.type,
 				description: options.description,
