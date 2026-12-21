@@ -71,10 +71,47 @@ function PlanSummary({ text }: { text: string }) {
 		</Disclosure>
 	);
 }
-function Preview({ task }: { task: Task }) {
+function screenshotInfo(name: string, key: string) {
+	const filename = name.split('/').at(-1) ?? '';
+	const match = /^(.+)-(mock|live)-[a-f0-9]{64}\.(png|jpg|webp)$/.exec(filename);
+	if (!match || !filename.startsWith(key + '-')) return;
+	return { title: match[1]!.slice(key.length + 1), mock: match[2] === 'mock' };
+}
+
+function screenshotName(attempt: string | undefined, reference: string) {
+	return 'attempts/' + attempt + '/' + reference;
+}
+function currentScreenshots(task: Task) {
+	const images = new Map<
+		string,
+		{ id: string; title: string; mock: boolean; criteria: Set<string>; observations: Set<string> }
+	>();
+	const artifacts = new Map(task.artifacts.map((file) => [file.name, file]));
+	for (const item of task.matrix) {
+		for (const evidence of item.verification?.evidence ?? []) {
+			if (!item.attemptId || !evidence.reference.startsWith('screenshots/')) continue;
+			const file = artifacts.get(screenshotName(item.attemptId, evidence.reference));
+			if (!file?.type.startsWith('image/')) continue;
+			const info = screenshotInfo(file.name, task.jiraKey);
+			if (!info) continue;
+			const image = images.get(file.id) ?? {
+				id: file.id,
+				...info,
+				criteria: new Set<string>(),
+				observations: new Set<string>(),
+			};
+			image.criteria.add(item.id);
+			image.observations.add(evidence.observation);
+			images.set(file.id, image);
+		}
+	}
+	return images;
+}
+
+function Preview({ task, id, onClose }: { task: Task; id: string; onClose: () => void }) {
 	const [params] = useSearchParams();
 	const workspace = params.get('workspace');
-	const [id, setId] = useState('');
+
 	const [failed, setFailed] = useState(false);
 	const file = task.artifacts.find((a) => a.id === id);
 	const isImage = file?.type.startsWith('image/');
@@ -84,45 +121,78 @@ function Preview({ task }: { task: Task }) {
 		enabled: !!file && !isImage,
 		refetchInterval: false,
 	});
+	const info = file && screenshotInfo(file.name, task.jiraKey);
 	return (
-		<>
-			<p>仅供查阅，历史报告不代表当前验收结果。缺失或超出限制的文件无法预览。</p>
-			{task.artifacts.length
-				? task.artifacts.map((a) => (
-						<div key={a.id}>
-							<Button
-								type="link"
-								style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%' }}
-								onClick={() => {
-									setFailed(false);
-									setId(a.id);
-								}}
-							>
-								{a.name}
-							</Button>
-						</div>
-					))
-				: '暂无可预览的证据'}
-			<Drawer open={!!id} onClose={() => setId('')} title={file?.name ?? '证据不可用'} size="large">
-				{!file || failed || q.isError ? (
-					<Alert type="warning" title="文件缺失或暂不可读" />
-				) : isImage ? (
-					<img
-						style={{ maxWidth: '100%' }}
-						alt={file.name}
-						src={artifactUrl(task.jiraKey, id, workspace)}
-						onError={() => setFailed(true)}
-					/>
-				) : q.isPending ? (
-					<Spin />
-				) : (
-					<SafeText text={q.data} />
-				)}
-			</Drawer>
-		</>
+		<Drawer
+			open={!!id}
+			onClose={onClose}
+			title={info?.title ?? file?.name ?? '证据不可用'}
+			size={isImage ? 'min(94vw, 1440px)' : 'large'}
+		>
+			{!file || failed || q.isError ? (
+				<Alert type="warning" title="文件缺失或暂不可读" />
+			) : isImage ? (
+				<img
+					style={{ maxWidth: '100%' }}
+					alt={info?.title ?? file.name}
+					src={artifactUrl(task.jiraKey, id, workspace)}
+					onError={() => setFailed(true)}
+				/>
+			) : q.isPending ? (
+				<Spin />
+			) : (
+				<SafeText text={q.data} />
+			)}
+		</Drawer>
+	);
+}
+function ScreenshotGallery({
+	task,
+	shots,
+	onSelect,
+}: {
+	task: Task;
+	shots: ReturnType<typeof currentScreenshots>;
+	onSelect: (id: string) => void;
+}) {
+	const [params] = useSearchParams();
+	return (
+		shots.size > 0 && (
+			<Disclosure title={'验证截图 · ' + shots.size + ' 张'}>
+				<div className={s.screenshots}>
+					{[...shots.values()].map((shot) => (
+						<button
+							key={shot.id}
+							type="button"
+							onClick={() => onSelect(shot.id)}
+							aria-label={'放大查看' + shot.title}
+						>
+							<img
+								loading="lazy"
+								alt={shot.title}
+								src={artifactUrl(task.jiraKey, shot.id, params.get('workspace'))}
+							/>
+							<strong>
+								<Tag color={shot.mock ? 'orange' : 'blue'}>{shot.mock ? '模拟数据' : '实页截图'}</Tag>
+								{shot.title}
+							</strong>
+							<span>{[...shot.observations].join(' · ')}</span>
+							<small>{[...shot.criteria].join(' · ')}</small>
+						</button>
+					))}
+				</div>
+			</Disclosure>
+		)
 	);
 }
 function Acceptance({ task, notify }: { task: Task; notify: (text: string, ok: boolean) => void }) {
+	const [selected, setSelected] = useState('');
+	const shots = currentScreenshots(task);
+	function showScreenshot(attempt: string | undefined, reference: string) {
+		const name = screenshotName(attempt, reference);
+		setSelected(task.artifacts.find((a) => a.name === name)?.id ?? 'missing');
+	}
+	const others = task.artifacts.filter((a) => !shots.has(a.id));
 	const awaiting = task.matrix.filter((item) => !item.verification).length;
 	const rows = task.matrix.map((item) => (
 		<article key={item.id}>
@@ -171,7 +241,18 @@ function Acceptance({ task, notify }: { task: Task; notify: (text: string, ok: b
 								{value?.evidence?.map((e, i) => (
 									<li key={i}>
 										{e.kind && <Tag>{label(e.kind)}</Tag>}
-										{e.observation} · {e.reference}
+										{e.observation} ·{' '}
+										{stage === 'verification' && e.reference.startsWith('screenshots/') ? (
+											<Button
+												type="link"
+												size="small"
+												onClick={() => showScreenshot(item.attemptId, e.reference)}
+											>
+												查看截图
+											</Button>
+										) : (
+											e.reference
+										)}
 									</li>
 								))}
 							</ul>
@@ -196,10 +277,28 @@ function Acceptance({ task, notify }: { task: Task; notify: (text: string, ok: b
 					{awaiting > 0 && <Tag>待验证 {awaiting}</Tag>}
 				</div>
 			)}
+			<ScreenshotGallery task={task} shots={shots} onSelect={setSelected} />
 			{rows.length > 5 ? <Disclosure title={`查看全部验收项 · ${rows.length}`}>{rows}</Disclosure> : rows}
-			<Disclosure title={`留存文件 · ${task.artifacts.length}`}>
-				<Preview task={task} />
+			<Disclosure title={`留存文件 · ${others.length}`}>
+				<p>含历史记录，仅供查阅。历史截图不代表当前验收结果。</p>
+				{others.length
+					? others.map((a) => {
+							const info = screenshotInfo(a.name, task.jiraKey);
+							return (
+								<div key={a.id}>
+									<Button
+										type="link"
+										style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%' }}
+										onClick={() => setSelected(a.id)}
+									>
+										{info ? '留存截图 · ' + info.title + (info.mock ? '（模拟数据）' : '') : a.name}
+									</Button>
+								</div>
+							);
+						})
+					: '暂无其他文件'}
 			</Disclosure>
+			<Preview key={selected} task={task} id={selected} onClose={() => setSelected('')} />
 			{!!task.guidance.length && (
 				<Disclosure title="人工 Code Review 建议（可选）">
 					<Lines title="评审建议" items={task.guidance} />

@@ -440,3 +440,40 @@
 		padding: 10px 12px;
 	}
 }
+
+.screenshots {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+	gap: 14px;
+}
+.screenshots button {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 0 0 12px;
+	overflow: hidden;
+	border: 1px solid #dbe2f5;
+	border-radius: 10px;
+	background: white;
+	color: inherit;
+	text-align: left;
+	cursor: zoom-in;
+	font: inherit;
+}
+.screenshots button:hover,
+.screenshots button:focus-visible {
+	border-color: #405aca;
+}
+.screenshots img {
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	object-fit: contain;
+	background: #f5f7fb;
+	margin-bottom: 6px;
+}
+.screenshots button > :is(strong, span, small) {
+	margin-inline: 12px;
+}
+.screenshots small {
+	color: #586787;
+}
