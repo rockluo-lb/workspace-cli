@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { z } from 'zod';
 import { hash, planVersion } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
@@ -52,8 +53,15 @@ export interface DecisionState {
 function architectureVersion(plan: ExecutionPlan) {
 	const initial = plan.steps.filter((step) => step.origin !== 'fix' && step.origin !== 'tweak');
 	const scope = new Set(initial.flatMap((step) => step.expectedFiles));
+	const patterns = [...scope].filter((file) => /[*?[\]{}]/.test(file));
+	function covered(file: string) {
+		if (scope.has(file)) return true;
+		// Match concrete repairs only. A new pattern can widen the approved scope.
+		if (/[*?[\]{}]/.test(file) || path.isAbsolute(file) || file.split(/[\\/]/).includes('..')) return false;
+		return patterns.some((pattern) => path.posix.matchesGlob(file, pattern));
+	}
 	const steps = plan.steps
-		.filter((step) => initial.includes(step) || step.expectedFiles.some((file) => !scope.has(file)))
+		.filter((step) => initial.includes(step) || step.expectedFiles.some((file) => !covered(file)))
 		.map((step) => ({ ...step, expectedFiles: [...step.expectedFiles].sort(), verifyCommands: [] }));
 	return planVersion({ ...plan, steps });
 }
