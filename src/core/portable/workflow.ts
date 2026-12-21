@@ -39,6 +39,7 @@ import {
 } from './artifacts.js';
 import { assembleBrief, renderPortableBrief, resultTemplate } from './brief.js';
 import { readCommitIntent } from './checked-commit.js';
+import { recoveryContext } from './continuity.js';
 import {
 	canStartCoding,
 	chooseAction,
@@ -230,6 +231,7 @@ export class PortableWorkflow {
 			reportPath: path.join(dir, 'brief.md'),
 			resultReportPath: brief.reportPath,
 			resultTemplate: resultTemplate(brief),
+			recoveryPath: path.join(dir, 'recovery.json'),
 			templatePath: path.join(dir, 'result-template.json'),
 		};
 	}
@@ -360,6 +362,10 @@ export class PortableWorkflow {
 			reviewBaseSha: options.role === 'branch-review' ? await this.reviewBase(key, progress, current) : undefined,
 		});
 		await writeOnce(path.join(dir, 'brief.json'), brief);
+		await writeOnce(
+			path.join(dir, 'recovery.json'),
+			recoveryContext(plan, await this.runResults(key, progress.portable!.runId), brief)
+		);
 		await writeOnce(path.join(dir, 'result-template.json'), workerForm(brief));
 		const briefHash = hash(await fs.readFile(path.join(dir, 'brief.json')));
 		await writeOnce(path.join(dir, 'envelope.json'), { briefHash, snapshot: current });
@@ -375,6 +381,7 @@ export class PortableWorkflow {
 			reportPath: path.join(dir, 'brief.md'),
 			resultReportPath: brief.reportPath,
 			resultTemplate: resultTemplate(brief),
+			recoveryPath: path.join(dir, 'recovery.json'),
 			templatePath: path.join(dir, 'result-template.json'),
 			appliedRules: brief.rules.map((rule) => rule.sourceId),
 		};

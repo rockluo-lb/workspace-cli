@@ -17,7 +17,7 @@ Read local task files and retained planning skills as needed. Treat memory as ev
 
 ## Multi-Agent Roles
 
-Send the assigned worker its resultTemplate with the brief. For INVALID_RESULT, have the same worker correct the JSON for the current attempt. Never edit retained reports or internal state.
+After compaction or a host change, use the Task Continuity in resume and the current lead action. Do not replay accepted work. Send the assigned worker its resultTemplate via templatePath with the brief. Include recoveryPath for a new or replacement worker. Treat prior outcomes as history, never as new evidence. For INVALID_RESULT, have the same worker correct the JSON for the current attempt. Never edit retained reports or internal state.
 
 Lead runs all CLI coordination. Follow `lead.state`, `lead.action` and `lead.worker`. Continue authorized work now. For ASK_USER, ask a real question with choices and a recommendation using the host question tool or chat. For approvals run `vibe decision KEY` first, then `vibe decision KEY --approve ID --reply "EXACT ANSWER"` only after explicit consent. Never infer approval from silence or a generic request to continue. Never delegate commands to the user.
 

@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { simpleGit } from 'simple-git';
 import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
 import { readCommitIntent } from '../../core/portable/checked-commit.js';
+import { recoveryContext } from '../../core/portable/continuity.js';
 import { plain } from '../output.js';
 import type { QueryContext } from '../runtime.js';
 import { guideLead, guideResume, printTaskFiles, printValue } from '../runtime.js';
@@ -76,12 +77,14 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 			if (result.actionKind === 'wait')
 				printValue('Active Dispatch', await app.orchestrator.portable.activeBrief(jiraKey));
 			await printTaskFiles(app, jiraKey);
+			const plan = await app.taskStore.loadPlan(jiraKey);
+			if (plan && progress.portable) {
+				const results = await app.orchestrator.portable.runResults(jiraKey, progress.portable.runId);
+				printValue('Task Continuity', recoveryContext(plan, results));
+			}
 			if (process.env.VIBE_MEMORY_RETRIEVAL !== '0') {
 				try {
-					const [issue, plan] = await Promise.all([
-						app.taskStore.loadIssue(jiraKey),
-						app.taskStore.loadPlan(jiraKey),
-					]);
+					const issue = await app.taskStore.loadIssue(jiraKey);
 					if (issue) {
 						const memory = await recallForTask(
 							process.cwd(),
