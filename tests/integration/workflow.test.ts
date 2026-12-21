@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { dashboardQueries } from '../../src/application/queries/dashboard.js';
 import { pendingDecision, recordDecision } from '../../src/core/approval/decision.js';
 import { createApp } from '../../src/core/create-app.js';
 import { hash } from '../../src/core/portable/artifacts.js';
@@ -372,6 +373,15 @@ describe('workflow integration', () => {
 		const verified = await app.orchestrator.verifyTask('PJ-1');
 		await expect(app.orchestrator.portable.ensureIdle('PJ-1')).rejects.toThrow(/active worker/);
 		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toThrow(/verifying, not pr_ready/);
+		const capture = path.join(state, 'capture.tmp');
+		const png = Buffer.from(
+			'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+			'base64'
+		);
+		await fs.writeFile(capture, png);
+		const shot = await app.orchestrator.portable.screenshot('PJ-1', capture, '长标题', true);
+		expect(shot.reference).toMatch(/^screenshots\/PJ-1-长标题-mock-.*\.png$/);
+		await fs.unlink(capture);
 		await app.orchestrator.portable.accept('PJ-1', {
 			...verify.base,
 			headSha: verify.brief.repository.headSha,
@@ -381,11 +391,25 @@ describe('workflow integration', () => {
 				{
 					id,
 					status: 'passed',
-					evidence: [{ kind: 'static', reference: 'README.md', observation: 'Updated' }],
+					evidence: [
+						{ kind: 'static', reference: 'README.md', observation: 'Updated' },
+						{ kind: 'visual', reference: shot.reference, observation: '模拟数据，长标题显示省略号' },
+					],
 				},
 			],
 		});
 		expect((await app.orchestrator.preparePR('PJ-1')).content).toContain('PJ-1');
+		const view = await (await dashboardQueries(root)).get('PJ-1');
+		const image = view.task.artifacts.find(
+			(a) => a.name === 'attempts/' + verify.brief.attemptId + '/' + shot.reference
+		);
+		expect((await view.artifact(image!.id)).bytes).toEqual(png);
+		expect(view.task.matrix[0]?.verification?.evidence?.[1]?.reference).toBe(shot.reference);
+		const modified = Buffer.from(png);
+		modified[42] = 0;
+		await fs.writeFile(shot.file, modified);
+		await expect(app.orchestrator.portable.requirePass('PJ-1', 'verify')).rejects.toThrow(/Screenshot changed/);
+		await fs.writeFile(shot.file, png);
 		await app.orchestrator.addFixStep('PJ-1', 'Correct wording', ['README.md']);
 		await approvePlan();
 		await expect(app.orchestrator.portable.requirePass('PJ-1', 'branch-review')).rejects.toThrow(/current passing/);

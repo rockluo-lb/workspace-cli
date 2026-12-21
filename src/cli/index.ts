@@ -92,6 +92,7 @@ async function main(): Promise<void> {
 		'code',
 		'commit',
 		'verify',
+		'screenshot',
 		'pr',
 		'brief',
 		'dispatch',

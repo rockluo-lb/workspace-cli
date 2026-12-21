@@ -5,6 +5,17 @@ import { printValue } from '../runtime.js';
 
 export function registerVerifyCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	program
+		.command('screenshot <jiraKey>')
+		.description('Retain a final UI screenshot for the active verifier without rerunning checks')
+		.requiredOption('--from <file>', 'Local PNG, JPEG or WebP up to 8 MiB')
+		.requiredOption('--name <state>', 'Short state label without extension')
+		.option('--mock', 'Mark UI evidence captured with simulated data')
+		.action(async (key: string, options: { from: string; name: string; mock?: boolean }) => {
+			const app = await getApp();
+			const saved = await app.orchestrator.portable.screenshot(key, options.from, options.name, options.mock);
+			printValue('Verification screenshot', saved);
+		});
+	program
 		.command('verify')
 		.argument('<jiraKey>')
 		.description('Run task-level verification commands')

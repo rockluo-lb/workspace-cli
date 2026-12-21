@@ -48,6 +48,7 @@ import {
 	type WorkerRole,
 } from './next-action.js';
 import { assertCurrentChecks, assertFindings, readChecks } from './result-evidence.js';
+import { checkScreenshots, storeScreenshot } from './screenshots.js';
 import { assertSessionAvailable, codingDelta, isReview, readAssignments, reviewWorker, selectDev } from './sessions.js';
 import { verificationCommands } from './verification.js';
 
@@ -511,6 +512,10 @@ export class PortableWorkflow {
 			throw new Error('Verification commands changed; build a fresh brief');
 		return { active, envelope };
 	}
+	async screenshot(key: string, source: string, name: string, mock = false) {
+		const { active } = await this.requireActive(key, 'verify');
+		return storeScreenshot(this.attemptDir(key, active.attemptId), key, source, name, mock);
+	}
 	// Explicit retry only. A new attempt still needs its own acceptance evidence.
 	async reusableChecks(key: string, commands: string[]) {
 		const { active, envelope } = await this.requireActive(key, 'verify');
@@ -782,6 +787,7 @@ export class PortableWorkflow {
 		const trace = this.validateTrace(brief, result);
 		this.validateTarget(attempt);
 		await this.validatePassingChecks(attempt);
+		await checkScreenshots(attempt.dir, result);
 
 		// Keep the active dispatch until its receipt and all derived reports are durable.
 		const receiptPath = await this.retainResult(attempt, compact);
@@ -843,6 +849,7 @@ export class PortableWorkflow {
 			);
 		}
 		this.validateTrace(brief, result);
+		await checkScreenshots(this.attemptDir(key, result.attemptId), result);
 		return result;
 	}
 	async runResults(key: string, runId: string) {
