@@ -28,6 +28,14 @@ export async function queueLocalFix(
 		todoToken,
 		reviewSource,
 	} = step;
+	const tracked = (
+		await simpleGit(services.deps.rootDir).raw(['--literal-pathspecs', 'ls-files', '-z', '--', ...expectedFiles])
+	).split('\0');
+	if (expectedFiles.some((file) => !tracked.includes(file)))
+		throw new AppError(
+			'DIFF_OUT_OF_SCOPE',
+			'Use explicit tracked files for a local repair. Use extend for new scope.'
+		);
 	const id = 'FIX-' + String(fixes.length + 1).padStart(3, '0');
 	const fix: LocalFix = {
 		id,

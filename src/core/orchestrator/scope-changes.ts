@@ -8,6 +8,7 @@ import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
 import type { AddStepOptions, ExecutionPlan, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';
 import { assertValidCommitMessage, commitBody } from '../shared/validation.js';
+import { queueLocalFix } from './local-fix.js';
 import { savePlanReport, STEP_LABELS } from './plan-state.js';
 import type { WorkflowServices } from './workflow-services.js';
 import { requirePlan, requireProgress, updateTaskStatus } from './workflow-state.js';
@@ -111,17 +112,33 @@ async function reviewRepair(services: WorkflowServices, key: string, plan: Execu
 	};
 }
 
+export function addFixStep(
+	services: WorkflowServices,
+	key: string,
+	message: string,
+	files: string[],
+	options?: AddStepOptions
+): Promise<FixStepResult>;
+export function addFixStep(
+	services: WorkflowServices,
+	key: string,
+	message: string,
+	files: string[],
+	options: AddStepOptions,
+	local: true
+): Promise<FixStepResult | Awaited<ReturnType<typeof queueLocalFix>>>;
 export async function addFixStep(
 	services: WorkflowServices,
 	jiraKey: string,
 	message: string,
 	files: string[],
-	options: AddStepOptions = {}
-): Promise<FixStepResult> {
+	options: AddStepOptions = {},
+	local = false
+) {
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
 	if (progress.portable) {
-		await services.portable.ensureIdle(jiraKey);
+		await services.portable.ensureIdle(jiraKey, false, local);
 		if (options.fromDiff) throw new Error('Vibe tasks require explicit files; --from-diff is disabled');
 		await services.deps.gitService.ensureCleanWorktree();
 	}
@@ -174,6 +191,8 @@ export async function addFixStep(
 			: progress.portable && !options.replan && inferred.size === 1
 				? [...inferred]
 				: [];
+	if (options.failedAcceptance && !acceptanceIds.includes(options.failedAcceptance))
+		acceptanceIds.push(options.failedAcceptance);
 	validateAcceptanceIds(acceptanceIds, plan.acceptanceCriteria ?? [], `Step ${stepId}`);
 	const repair = options.feedback;
 	if (repair) {
@@ -218,6 +237,26 @@ export async function addFixStep(
 		origin: options.replan ? 'extend' : 'fix',
 		...(acceptanceIds.length > 0 && { acceptanceIds }),
 	};
+	if (
+		local &&
+		progress.portable &&
+		!open &&
+		!options.replan &&
+		(type === 'fix' || type === 'style') &&
+		!options.failedAcceptance &&
+		!repair
+	) {
+		if (!(await services.portable.canReusePlan(jiraKey, progress, plan)))
+			throw new AppError('PLAN_NOT_APPROVED', 'Resume the current plan before repairing it.');
+		const failed = await services.portable.failedCriteria(jiraKey, progress, plan);
+		const affected = options.acceptanceIds?.length || linked ? acceptanceIds : [...inferred];
+		if (!failed.some((id) => !affected.length || affected.includes(id)))
+			return queueLocalFix(services, progress, plan, step);
+		step.acceptanceIds = [
+			...new Set([...acceptanceIds, ...failed.filter((id) => !affected.length || affected.includes(id))]),
+		];
+	}
+	if (progress.fixes?.some((f) => !f.sha)) throw Error('Finish pending local repairs before starting a full step.');
 	plan.steps = [...plan.steps, step];
 	const replan =
 		options.replan || (progress.portable && !(await services.portable.canReusePlan(jiraKey, progress, plan)));

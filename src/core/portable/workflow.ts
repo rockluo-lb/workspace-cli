@@ -980,6 +980,20 @@ export class PortableWorkflow {
 		return this.checkedReceipt(key, role, step, true);
 	}
 
+	async failedCriteria(key: string, progress: ProgressState, plan: ExecutionPlan) {
+		const current = await snapshot(this.deps.rootDir, progress, plan);
+		const receipts = await this.receipts(key);
+		const branch = this.latestReceipt(receipts, progress, 'branch-review');
+		const result = branch?.result.verdict === 'pass' ? this.latestReceipt(receipts, progress, 'verify') : branch;
+		if (!result || !sameSnapshot(current, result.snapshot)) return [];
+		if (!('acceptance' in result.result)) return [];
+		const { acceptance } = result.result;
+		return (
+			acceptance
+				?.filter((a) => a.status === 'failed' && plan.acceptanceCriteria?.some((c) => c.id === a.id))
+				.map((a) => a.id) ?? []
+		);
+	}
 	// Pending repair steps do not change the already reviewed tree. Check the
 	// receipt against the committed prefix, never against a different HEAD.
 	async repairReview(key: string) {

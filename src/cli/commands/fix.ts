@@ -8,6 +8,7 @@ import { readTodos } from './todo.js';
 interface StepOptions {
 	message: string;
 	finish?: string;
+	failedAcceptance?: string;
 	note?: string;
 	dev?: string;
 	todo?: string;
@@ -44,10 +45,14 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 			collect,
 			[] as string[]
 		)
+		.option(
+			'--failed-acceptance <id>',
+			'Confirmed failure of a defined criterion requiring the standard repair workflow'
+		)
 		.option('--finish <id>', 'Check and commit a pending local repair')
 		.option('--note <text>', 'Chinese self-review and verification evidence')
 		.option('--todo <token>', 'Route an open TODO to its responsible developer')
-		.description('Append a follow-up step or queue another bounded fix before coding starts')
+		.description('Repair tracked files locally or route failed acceptance to the standard workflow')
 		.action(async (jiraKey: string, options: StepOptions) => {
 			const app = await getApp();
 			if (options.finish) {
@@ -58,6 +63,7 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 					options.filesFrom ||
 					options.finding?.length ||
 					options.todo ||
+					options.failedAcceptance ||
 					options.acceptance.length
 				)
 					throw Error('Use --finish <id> --note <verification evidence> alone');
@@ -78,7 +84,8 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 					: undefined;
 			if (options.todo !== undefined && !todo)
 				throw Error('TODO changed or completed. Read the current list again.');
-			const result = await app.orchestrator.addFixStep(jiraKey, options.message, files, {
+			const result = await app.orchestrator.startFix(jiraKey, options.message, files, {
+				failedAcceptance: options.failedAcceptance,
 				type: options.type,
 				dev: options.dev ?? todo?.dev,
 				todoToken: todo?.token,
@@ -89,7 +96,7 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 					(todo ? [todo.observed, todo.expected, todo.disposition].join(' · ') : undefined),
 				acceptanceIds: options.acceptance,
 			});
-			await printAfterWrite(app, jiraKey, 'Add Step', result);
+			await printAfterWrite(app, jiraKey, 'fixId' in result ? 'Local Fix' : 'Add Step', result);
 		});
 
 	addStepOptions(program.command('extend').argument('<jiraKey>'), 'feat')

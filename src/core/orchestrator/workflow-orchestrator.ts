@@ -133,6 +133,9 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		return addStepScope(this.services, jiraKey, stepId, files, verifyCommands, options);
 	}
 
+	startFix(key: string, message: string, files: string[], options: AddStepOptions) {
+		return addFixStep(this.services, key, message, files, options, true);
+	}
 	finishFix(key: string, id: string, note: string) {
 		return finishLocalFix(this.services, key, id, note);
 	}

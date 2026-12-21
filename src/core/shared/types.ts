@@ -634,6 +634,7 @@ export interface LearnResult {
 export type StepType = 'feat' | 'refactor' | 'fix' | 'style';
 
 export interface AddStepOptions {
+	failedAcceptance?: string;
 	findingIds?: string[];
 	todoId?: string;
 	dev?: string;
