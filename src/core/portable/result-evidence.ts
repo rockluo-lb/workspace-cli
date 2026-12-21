@@ -5,6 +5,7 @@ import type { CommandResult } from '../shared/types.js';
 import { sameSnapshot, type Snapshot } from './artifacts.js';
 
 interface Checks {
+	reusedFrom?: string;
 	snapshot: Snapshot;
 	results: CommandResult[];
 }

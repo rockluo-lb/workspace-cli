@@ -529,18 +529,23 @@ export class PortableWorkflow {
 		const { active } = await this.requireActive(key, 'verify');
 		return storeScreenshot(this.attemptDir(key, active.attemptId), key, source, name, mock);
 	}
-	// Explicit retry only. A new attempt still needs its own acceptance evidence.
+	// Eligibility follows the verified snapshot, not the host session.
 	async reusableChecks(key: string, commands: string[]) {
 		const { active, envelope } = await this.requireActive(key, 'verify');
 		const { current, progress } = await this.context(key);
 		if (!current.clean || !sameSnapshot(current, envelope.snapshot)) return;
-		const prior = (await this.assignments(key, progress)).find((a) => a.brief.attemptId !== active.attemptId);
-		if (!prior || prior.cancelled || prior.brief.role !== 'verify' || prior.sessionId !== active.sessionId) return;
+		const prior = (await this.assignments(key, progress)).find(
+			(a) => !a.cancelled && a.brief.attemptId !== active.attemptId
+		);
+		if (!prior || prior.brief.role !== 'verify') return;
 		const dir = this.attemptDir(key, active.attemptId);
 		if (await readChecks(dir)) return;
-		const result = await this.checkedReceipt(key, 'verify', undefined, false);
+		const result = await this.checkedReceipt(key, 'verify', undefined, false).catch((error) => {
+			if (error instanceof AppError && error.code === 'TASK_NOT_VERIFIED') return undefined;
+			throw error;
+		});
 		if (
-			result.role !== 'verify' ||
+			result?.role !== 'verify' ||
 			result.attemptId !== prior.brief.attemptId ||
 			result.verdict !== 'blocked' ||
 			result.missingCommands.length
@@ -573,6 +578,37 @@ export class PortableWorkflow {
 			throw new AppError('CHECKS_OUTDATED', 'Workspace changed during verification retry');
 		await writeOnce(path.join(dir, file), { results, snapshot: current, reusedFrom: reused?.attemptId });
 		await fs.writeJson(path.join(dir, 'latest-check.json'), { file });
+	}
+	private async carryAcceptance(key: string, dir: string, payload: Record<string, unknown>, source?: string) {
+		const ids = payload.reuseAcceptanceIds;
+		if (ids === undefined) return;
+		delete payload.reuseAcceptanceIds;
+		if (!source || !Array.isArray(ids) || !ids.length || !Array.isArray(payload.acceptance))
+			throw new AppError(
+				'INVALID_RESULT',
+				'reuseAcceptanceIds needs reused CLI checks, explicit passed IDs and a fresh acceptance array.'
+			);
+		const prior = await this.checkedReceipt(key, 'verify', undefined, false);
+		if (prior.role !== 'verify' || prior.verdict !== 'blocked' || prior.attemptId !== source)
+			throw new AppError('CHECKS_OUTDATED', 'Prior verification changed. Recheck the affected criteria.');
+		for (const id of ids) {
+			const outcome = prior.acceptance?.find((item) => item.id === id);
+			if (
+				outcome?.status !== 'passed' ||
+				!outcome.evidence?.length ||
+				payload.acceptance.some((item) => item?.id === id)
+			)
+				throw new AppError(
+					'INVALID_RESULT',
+					'Reuse only distinct passed criteria with evidence omitted from the fresh outcomes.'
+				);
+			for (const evidence of outcome.evidence) {
+				const ref = evidence.reference;
+				if (ref.startsWith('screenshots/'))
+					await retainFile(path.join(this.attemptDir(key, source), ref), path.join(dir, ref));
+			}
+			payload.acceptance.push(outcome);
+		}
 	}
 	async acceptFile(key: string, bytes: Buffer) {
 		let raw: unknown;
@@ -624,7 +660,10 @@ export class PortableWorkflow {
 					checks,
 					changedFiles: await this.deps.gitService.getDiffFiles(),
 				});
-			else metadata.commands = checks;
+			else {
+				metadata.commands = checks;
+				await this.carryAcceptance(key, dir, payload, saved?.reusedFrom);
+			}
 		}
 		return this.accept(key, compactResult(payload, metadata, !!brief.acceptanceTrace), { bytes, summary });
 	}

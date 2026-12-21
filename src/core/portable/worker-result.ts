@@ -10,6 +10,9 @@ export function workerForm(brief: RoleBrief) {
 	const review = branch || brief.role === 'plan-review';
 	return {
 		template: resultTemplate(brief),
+		...(brief.role === 'verify' && {
+			retry: 'Only when CLI checks were reused and conditions are unchanged, move previously passed IDs out of acceptance into reuseAcceptanceIds. Recheck all other criteria.',
+		}),
 		instructions:
 			'Return only the filled template with a nonempty Chinese summary. Use pass, fail or blocked. Never invent evidence. Omit CLI-owned metadata.',
 		...(brief.role !== 'coding' && {
