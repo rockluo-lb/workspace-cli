@@ -3,6 +3,7 @@ import fs from 'fs-extra';
 import type { BriefRole } from '../../core/shared/types.js';
 import type { AppContext } from '../runtime.js';
 import { guideLead, printAfterWrite, printValue } from '../runtime.js';
+import { workflowInput } from '../workflow-files.js';
 
 export function registerDispatchCommands(program: Command, getApp: () => Promise<AppContext>) {
 	program
@@ -58,7 +59,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 					printValue('Register Dispatch', await portable.activeBrief(key));
 					guideLead(
 						'wait',
-						'Send templatePath (fill only its template object) and focusPath (jsonPath on demand) or deltaPath with retained context. Include recoveryPath on handover. The worker returns compact JSON only. CLI owns report.md.'
+						'Send templatePath (fill only its template object) and focusPath (jsonPath on demand) or deltaPath with retained context. Include recoveryPath on handover. Save exact returned JSON to resultDraftPath or pass it via --from - on stdin. CLI owns report.md.'
 					);
 					return;
 				}
@@ -99,13 +100,13 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 				printValue('Register Dispatch', { ...brief, ...dispatch });
 				guideLead(
 					'wait',
-					'Send templatePath (fill only its template object) and focusPath (jsonPath on demand) or deltaPath with retained context. Include recoveryPath on handover. The worker returns compact JSON only. CLI owns report.md.'
+					'Send templatePath (fill only its template object) and focusPath (jsonPath on demand) or deltaPath with retained context. Include recoveryPath on handover. Save exact returned JSON to resultDraftPath or pass it via --from - on stdin. CLI owns report.md.'
 				);
 			}
 		);
 	program
 		.command('finish <key>')
-		.requiredOption('--from <path>', 'Coding result JSON returned by the assigned Dev')
+		.requiredOption('--from <path>', 'Assigned resultDraftPath or - for stdin')
 		.description('Accept a coding result and commit only a passing checked step')
 		.action(async (key: string, options: { from: string }) => {
 			const app = await getApp();
@@ -113,7 +114,10 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 			const active = await portable.activeBrief(key);
 			if (!active?.step)
 				throw Error('Finish needs an active coding dispatch. Check vibe resume ' + key + ' before retrying.');
-			const receipt = await portable.acceptFile(key, await fs.readFile(options.from));
+			const receipt = await portable.acceptFile(
+				key,
+				await fs.readFile(await workflowInput(app, active.resultDraftPath, options.from))
+			);
 			if (receipt.verdict !== 'pass') return printAfterWrite(app, key, 'Accept Result', receipt);
 			printValue('Accept Result', receipt);
 			try {
@@ -132,11 +136,16 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 	program
 		.command('result')
 		.argument('<jiraKey>')
-		.requiredOption('--from <path>', 'Role-result JSON returned by the worker')
+		.requiredOption('--from <path>', 'Assigned resultDraftPath or - for stdin')
 		.description('Validate and retain the active role result')
 		.action(async (key: string, options: { from: string }) => {
 			const app = await getApp();
-			const receipt = await app.orchestrator.portable.acceptFile(key, await fs.readFile(options.from));
+			const active = await app.orchestrator.portable.activeBrief(key);
+			if (!active) throw Error('No active dispatch. Check vibe resume ' + key);
+			const receipt = await app.orchestrator.portable.acceptFile(
+				key,
+				await fs.readFile(await workflowInput(app, active.resultDraftPath, options.from))
+			);
 			await printAfterWrite(app, key, 'Accept Result', receipt);
 		});
 	program

@@ -587,6 +587,7 @@ export interface BriefResult {
 	jsonPath?: string;
 	attemptId?: string;
 	briefHash?: string;
+	resultDraftPath?: string;
 	resultReportPath?: string;
 	resultTemplate?: Record<string, unknown>;
 	jiraKey: string;

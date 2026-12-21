@@ -5,6 +5,7 @@ import type { StateBaseInit } from '../core/shared/state-paths.js';
 import type { ResumeResult, ReviewResult } from '../core/shared/types.js';
 import { output } from './output.js';
 import { renderValueScreen } from './render.js';
+import { draftPaths } from './workflow-files.js';
 
 export type QueryContext = Omit<AppContext, 'stateBase'>;
 export type AppContext = Awaited<ReturnType<typeof createApp>>;
@@ -24,14 +25,23 @@ export function printValue(title: string, value: unknown): void {
 export async function taskFiles(app: QueryContext, key: string) {
 	const dir = app.taskStore.taskDir(key);
 	const files: Record<string, string> = {};
-	for (const name of ['issue.json', 'plan.json', 'progress.json', 'reports/context.md']) {
+	for (const name of [
+		'issue-import.json',
+		'issue.json',
+		'plan.json',
+		'progress.json',
+		'reports/context.md',
+		'plan-draft.json',
+		'amendment.json',
+		'materials.json',
+	]) {
 		const file = path.join(dir, name);
 		const stat = await lstat(file).catch((error: NodeJS.ErrnoException) => {
 			if (error.code !== 'ENOENT') throw error;
 		});
 		if (stat?.isFile()) files[name] = file;
 	}
-	return files;
+	return Object.keys(files).length ? { ...files, ...draftPaths(app, key) } : files;
 }
 
 export async function printTaskFiles(app: QueryContext, key: string) {

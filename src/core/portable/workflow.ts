@@ -270,6 +270,7 @@ export class PortableWorkflow {
 			resultTemplate: resultTemplate(brief),
 			recoveryPath: path.join(dir, 'recovery.json'),
 			templatePath: path.join(dir, 'result-template.json'),
+			resultDraftPath: path.join(dir, 'result-draft.json'),
 		};
 	}
 	private async active(key: string): Promise<Dispatch | null> {
@@ -442,6 +443,7 @@ export class PortableWorkflow {
 			resultTemplate: resultTemplate(brief),
 			recoveryPath: path.join(dir, 'recovery.json'),
 			templatePath: path.join(dir, 'result-template.json'),
+			resultDraftPath: path.join(dir, 'result-draft.json'),
 			appliedRules: brief.rules.map((rule) => rule.sourceId),
 		};
 	}
