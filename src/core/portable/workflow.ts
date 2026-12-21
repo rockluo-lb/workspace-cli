@@ -48,6 +48,7 @@ import {
 	type NextAction,
 	type WorkerRole,
 } from './next-action.js';
+import { coveredRepairs } from './repair.js';
 import { assertCurrentChecks, assertFindings, readChecks } from './result-evidence.js';
 import { checkScreenshots, storeScreenshot } from './screenshots.js';
 import { assertSessionAvailable, codingDelta, isReview, readAssignments, reviewWorker, selectDev } from './sessions.js';
@@ -158,6 +159,21 @@ export class PortableWorkflow {
 				receipt.result.attemptId !== excluding
 		);
 	}
+	async canReusePlan(key: string, progress: ProgressState, plan: ExecutionPlan) {
+		if (
+			!progress.portable ||
+			!['coding', 'failed', 'verifying', 'pr_ready', 'plan_approved'].includes(progress.status)
+		)
+			return false;
+		try {
+			requireDecisions(progress, plan);
+			await this.requirePlanPass(key, progress, plan, await snapshot(this.deps.rootDir, progress, plan));
+			return true;
+		} catch (error) {
+			if (error instanceof AppError && error.code === 'PLAN_NOT_APPROVED') return false;
+			throw error;
+		}
+	}
 	private async requirePlanPass(
 		key: string,
 		progress: ProgressState,
@@ -166,12 +182,26 @@ export class PortableWorkflow {
 		options?: { codingBrief?: RoleBrief; receipts?: Receipt[] }
 	) {
 		const latest = await this.latestReview(key, progress, 'plan-review', undefined, options?.receipts);
-		if (!latest || latest.result.verdict !== 'pass' || current.planHash !== latest.snapshot.planHash)
+		if (!latest || latest.result.verdict !== 'pass')
 			throw new AppError(
 				'PLAN_NOT_APPROVED',
 				`Dispatch plan-review for the current plan: ${dispatchAction(key, 'plan-review').nextAction}`
 			);
 		const { brief } = await this.envelope(key, latest.result.attemptId);
+		if (
+			current.planHash !== latest.snapshot.planHash &&
+			(brief.role !== 'plan-review' ||
+				!coveredRepairs(
+					plan,
+					brief.steps.length,
+					latest.snapshot.planHash,
+					this.deps.config.verify.stepCommands
+				))
+		)
+			throw new AppError(
+				'PLAN_NOT_APPROVED',
+				'Repair changes the reviewed scope. Dispatch plan-review for the current plan.'
+			);
 		this.validateTrace(brief, latest.result);
 		const contextVersion =
 			options?.codingBrief?.reviewContext.contextVersion ?? (await this.contextVersion(key, plan));

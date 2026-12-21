@@ -17,3 +17,5 @@ Before each dispatch, Lead chooses the smallest available model and lowest reaso
 - Keep every required check and evidence item. Pass only relevant context and summarize outcomes with artifact paths instead of repeating full logs.
 
 Reasoning effort never goes above High. Respect host limits and explicit user preferences.
+
+For a correction to already agreed behavior, use `vibe fix` with concrete files and affected acceptance IDs. Follow the returned action directly. A bounded fix can reuse a passing plan, but still needs its own checks, commit, branch review and final verification. Never use a fix to change requirements, permissions, shared interfaces or risk boundaries. Record those changes in the plan first.

@@ -410,8 +410,8 @@ describe('workflow integration', () => {
 		await fs.writeFile(shot.file, modified);
 		await expect(app.orchestrator.portable.requirePass('PJ-1', 'verify')).rejects.toThrow(/Screenshot changed/);
 		await fs.writeFile(shot.file, png);
-		await app.orchestrator.addFixStep('PJ-1', 'Correct wording', ['README.md']);
-		await approvePlan();
+		const repair = await app.orchestrator.addFixStep('PJ-1', 'Correct wording', ['README.md']);
+		expect(repair.nextAction).toContain('--role coding --step 2');
 		await expect(app.orchestrator.portable.requirePass('PJ-1', 'branch-review')).rejects.toThrow(/current passing/);
 		// A later step reuses its developer with a new attempt and current brief.
 		expect((await app.orchestrator.resumeTask('PJ-1')).devSession).toMatchObject({

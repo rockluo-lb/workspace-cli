@@ -3,6 +3,7 @@ import { devOwner, devSchema } from '../contracts/dev.js';
 import { resolveScopeFiles } from '../execution/scope-files.js';
 import { repairFiles, validateAcceptanceIds } from '../portable/acceptance.js';
 import { dispatchAction } from '../portable/next-action.js';
+import { coversFile } from '../portable/repair.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
 import type { AddStepOptions, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';
@@ -118,7 +119,13 @@ export async function addFixStep(
 		throw new AppError('PLAN_INVALID', 'Pass at least one --file or --files-from.');
 	}
 	const stepId = Math.max(0, ...plan.steps.map((item) => item.id)) + 1;
-	const acceptanceIds = options.acceptanceIds ?? [];
+	const sources = plan.steps.filter((s) => expectedFiles.some((file) => coversFile(s, file)));
+	const inferred = new Set(sources.flatMap((s) => s.acceptanceIds ?? []));
+	const acceptanceIds = options.acceptanceIds?.length
+		? options.acceptanceIds
+		: progress.portable && !options.replan && inferred.size === 1
+			? [...inferred]
+			: [];
 	validateAcceptanceIds(acceptanceIds, plan.acceptanceCriteria ?? [], `Step ${stepId}`);
 	const repair = options.feedback;
 	if (repair) {
@@ -145,9 +152,7 @@ export async function addFixStep(
 			at: new Date().toISOString(),
 		};
 	}
-	const owners = new Set(
-		plan.steps.filter((s) => s.expectedFiles.some((f) => expectedFiles.includes(f))).map(devOwner)
-	);
+	const owners = new Set(sources.map(devOwner));
 	const owner = options.dev ?? (!options.replan && owners.size === 1 ? [...owners][0] : undefined);
 	const step: PlanStep = {
 		...(owner && { dev: devSchema.parse(owner) }),
@@ -164,8 +169,9 @@ export async function addFixStep(
 		origin: options.replan ? 'extend' : 'fix',
 		...(acceptanceIds.length > 0 && { acceptanceIds }),
 	};
-	// Extending the scope changes the plan itself, so it goes back through plan review.
-	const replan = options.replan || Boolean(progress.portable);
+	plan.steps = [...plan.steps, step];
+	const replan =
+		options.replan || (progress.portable && !(await services.portable.canReusePlan(jiraKey, progress, plan)));
 	const reopened =
 		progress.status === 'planned' && replan
 			? { ...progress }
@@ -174,7 +180,6 @@ export async function addFixStep(
 	reopened.codeReviewIteration = 0;
 	reopened.lastError = undefined;
 	if (options.replan) reopened.reviewIteration = 0;
-	plan.steps = [...plan.steps, step];
 	await services.deps.taskStore.savePlan(jiraKey, plan);
 	await savePlanReport(services, jiraKey, progress, plan);
 
@@ -190,7 +195,7 @@ export async function addFixStep(
 		commitMessage,
 		expectedFiles: step.expectedFiles,
 		nextAction: progress.portable
-			? dispatchAction(jiraKey, 'plan-review').nextAction
+			? (replan ? dispatchAction(jiraKey, 'plan-review') : dispatchAction(jiraKey, 'coding', stepId)).nextAction
 			: options.replan
 				? `vibe review ${jiraKey}`
 				: `vibe code ${jiraKey} --step ${stepId}`,
