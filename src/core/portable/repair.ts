@@ -53,3 +53,24 @@ export function coveredRepairs(plan: ExecutionPlan, count: number, approvedHash:
 		);
 	});
 }
+
+// One changed file can affect several steps, including through overlapping scopes.
+export function unaffectedCriteria(plan: ExecutionPlan, count: number, files: string[]) {
+	const repairs = plan.steps.slice(count);
+	if (!files.length || files.some((file) => !repairs.some((step) => step.expectedFiles.includes(file)))) return [];
+	const touched = new Set(repairs);
+	for (const step of plan.steps) if (files.some((file) => coversFile(step, file))) touched.add(step);
+	const affected = new Set([...touched].flatMap((step) => step.acceptanceIds ?? []));
+	// Propagate impact through criteria shared across multiple steps.
+	for (const id of affected) {
+		for (const step of plan.steps) {
+			if (!step.acceptanceIds?.includes(id)) continue;
+			touched.add(step);
+			for (const related of step.acceptanceIds) affected.add(related);
+		}
+	}
+	if ([...touched].some((step) => !step.acceptanceIds?.length || devOwner(step).startsWith('infra'))) return [];
+	return (plan.acceptanceCriteria ?? [])
+		.map((c) => c.id)
+		.filter((id) => !affected.has(id) && plan.steps.some((step) => step.acceptanceIds?.includes(id)));
+}

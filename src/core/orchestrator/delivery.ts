@@ -69,11 +69,24 @@ export async function verifyTask(
 	const waitsForAcceptance = progress.portable || plan.spec?.verificationMethods;
 	if (!waitsForAcceptance)
 		await services.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(verifying, 'pr_ready'));
+	// Incomplete historical evidence must never block a fresh verification.
+	const prior =
+		progress.portable && !reused
+			? await services.portable.repairEvidence(jiraKey).catch(() => undefined)
+			: undefined;
 	const outcome = waitsForAcceptance ? 'command checks passed; waiting for the acceptance result' : 'passed';
 	await services.deps.taskStore.appendLog(jiraKey, 'verify.log', `Task verification ${outcome} for ${jiraKey}`);
 	return {
 		jiraKey,
 		reusedFrom: reused?.attemptId,
+		...(prior && {
+			reuseCandidates: {
+				attemptId: prior.attemptId,
+				headSha: prior.headSha,
+				receiptPath: prior.receiptPath,
+				ids: prior.acceptance.map((a) => a.id),
+			},
+		}),
 		reportPath,
 		results,
 	};

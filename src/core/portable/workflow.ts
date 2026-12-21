@@ -49,7 +49,7 @@ import {
 	type NextAction,
 	type WorkerRole,
 } from './next-action.js';
-import { coveredRepairs } from './repair.js';
+import { coveredRepairs, unaffectedCriteria } from './repair.js';
 import { assertCurrentChecks, assertFindings, readChecks } from './result-evidence.js';
 import { checkScreenshots, storeScreenshot } from './screenshots.js';
 import { assertSessionAvailable, codingDelta, isReview, readAssignments, reviewWorker, selectDev } from './sessions.js';
@@ -625,18 +625,80 @@ export class PortableWorkflow {
 		await writeOnce(path.join(dir, file), { results, snapshot: current, reusedFrom: reused?.attemptId });
 		await fs.writeJson(path.join(dir, 'latest-check.json'), { file });
 	}
+	// Recompute at import. A prior receipt never substitutes for checks on the new HEAD.
+	async repairEvidence(key: string) {
+		const { progress, plan, current } = await this.context(key);
+		if (
+			!current.clean ||
+			plan.steps.at(-1)?.origin !== 'fix' ||
+			plan.sharedImpacts?.length ||
+			progress.classification?.signals.some((s) =>
+				['sharedComponent', 'apiContractChange', 'permissionChange'].includes(s)
+			)
+		)
+			return;
+		const last = this.latestReceipt(await this.receipts(key), progress, 'verify');
+		if (!last || last.snapshot.headSha === current.headSha || !last.snapshot.clean) return;
+		const prior = roleResultSchema.parse(last.result);
+		if (
+			prior.role !== 'verify' ||
+			prior.verdict !== 'pass' ||
+			prior.headSha !== last.snapshot.headSha ||
+			prior.jiraKey !== key
+		)
+			return;
+		const count = progress.commits.findIndex((c) => c.sha === prior.headSha) + 1;
+		if (!coveredRepairs(plan, count, last.snapshot.planHash, this.deps.config.verify.stepCommands)) return;
+		const { brief, briefHash, snapshot: original } = await this.envelope(key, prior.attemptId);
+		if (
+			brief.role !== 'verify' ||
+			briefHash !== prior.briefHash ||
+			!sameSnapshot(original, last.snapshot) ||
+			brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan))
+		)
+			return;
+		const git = simpleGit(this.deps.rootDir);
+		await git.raw(['merge-base', '--is-ancestor', prior.headSha, current.headSha]);
+		const changed = await git.raw(['diff', '--name-only', '--no-renames', '-z', prior.headSha, current.headSha]);
+		const files = changed.split('\0').filter(Boolean);
+		const eligible = unaffectedCriteria(plan, count, files);
+		if (!eligible.length) return;
+		const dir = this.attemptDir(key, prior.attemptId);
+		this.validateTrace(brief, prior);
+		assertCurrentChecks(last.snapshot, await readChecks(dir), prior.commands);
+		await checkScreenshots(dir, prior);
+		const acceptance = prior.acceptance?.filter(
+			(a) =>
+				a.status === 'passed' &&
+				a.evidence?.length &&
+				eligible.includes(a.id) &&
+				!a.evidence.some((e) => files.some((file) => e.reference.includes(file)))
+		);
+		if (acceptance?.length)
+			return {
+				attemptId: prior.attemptId,
+				headSha: prior.headSha,
+				acceptance,
+				receiptPath: path.join(dir, 'receipt.json'),
+			};
+	}
 	private async carryAcceptance(key: string, dir: string, payload: Record<string, unknown>, source?: string) {
 		const ids = payload.reuseAcceptanceIds;
 		if (ids === undefined) return;
 		delete payload.reuseAcceptanceIds;
-		if (!source || !Array.isArray(ids) || !ids.length || !Array.isArray(payload.acceptance))
+		if (!Array.isArray(ids) || !ids.length || !Array.isArray(payload.acceptance))
 			throw new AppError(
 				'INVALID_RESULT',
-				'reuseAcceptanceIds needs reused CLI checks, explicit passed IDs and a fresh acceptance array.'
+				'reuseAcceptanceIds needs explicit eligible IDs and a fresh acceptance array.'
 			);
-		const prior = await this.checkedReceipt(key, 'verify', undefined, false);
-		if (prior.role !== 'verify' || prior.verdict !== 'blocked' || prior.attemptId !== source)
-			throw new AppError('CHECKS_OUTDATED', 'Prior verification changed. Recheck the affected criteria.');
+		const retry = source ? await this.checkedReceipt(key, 'verify', undefined, false) : undefined;
+		const prior = source
+			? retry?.role === 'verify' && retry.verdict === 'blocked' && retry.attemptId === source
+				? retry
+				: undefined
+			: await this.repairEvidence(key);
+		if (!prior)
+			throw new AppError('CHECKS_OUTDATED', 'No eligible prior verification. Recheck the affected criteria.');
 		for (const id of ids) {
 			const outcome = prior.acceptance?.find((item) => item.id === id);
 			if (
@@ -651,9 +713,19 @@ export class PortableWorkflow {
 			for (const evidence of outcome.evidence) {
 				const ref = evidence.reference;
 				if (ref.startsWith('screenshots/'))
-					await retainFile(path.join(this.attemptDir(key, source), ref), path.join(dir, ref));
+					await retainFile(path.join(this.attemptDir(key, prior.attemptId), ref), path.join(dir, ref));
 			}
-			payload.acceptance.push(outcome);
+			payload.acceptance.push(
+				source
+					? outcome
+					: {
+							...outcome,
+							evidence: outcome.evidence.map((e) => ({
+								...e,
+								observation: e.observation + '（复用自 ' + prior.headSha.slice(0, 10) + '）',
+							})),
+						}
+			);
 		}
 	}
 	async acceptFile(key: string, bytes: Buffer) {
@@ -708,7 +780,18 @@ export class PortableWorkflow {
 				});
 			else {
 				metadata.commands = checks;
-				await this.carryAcceptance(key, dir, payload, saved?.reusedFrom);
+				if ('reuseAcceptanceIds' in payload) {
+					if (
+						!saved?.results.length ||
+						saved.results.some((r) => r.code !== 0) ||
+						!sameSnapshot(saved.snapshot, (await this.context(key)).current)
+					)
+						throw new AppError(
+							'CHECKS_OUTDATED',
+							'Pass current checks before carrying acceptance evidence.'
+						);
+					await this.carryAcceptance(key, dir, payload, saved.reusedFrom);
+				}
 			}
 		}
 		return this.accept(key, compactResult(payload, metadata, !!brief.acceptanceTrace), { bytes, summary });
