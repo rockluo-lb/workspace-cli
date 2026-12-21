@@ -9,7 +9,7 @@ Always reply in Simplified Chinese. Write human-readable records directly in Sim
 
 ## Entry and planning
 
-Run `vibe skill` once per context, then `vibe resume KEY --json` in the target project. Use `--json` for workflow commands. Only on TASK_NOT_INITIALIZED, start immediately with `vibe start KEY --issue /absolute/issue.json` using a real snapshot outside the repository. Include a user-specified base with `--base BRANCH`, confirmed migration options and requested skills. Use `--lead-session` only if host detection fails. Otherwise follow the current run. Never restart without explicit authorization.
+Run `vibe skill` once per context, then `vibe resume KEY --json` in the target project. On an explicit workflow update reload the guide before dispatch. Check Workflow Guide on resume and refresh changed stages once per revision. Use `--json` for workflow commands. Only on TASK_NOT_INITIALIZED, start immediately with `vibe start KEY --issue /absolute/issue.json` using a real snapshot outside the repository. Include a user-specified base with `--base BRANCH`, confirmed migration options and requested skills. Use `--lead-session` only if host detection fails. Otherwise follow the current run. Never restart without explicit authorization.
 
 Snapshot version 1.0.0 contains source (provider, browse url, UTC fetchedAt), issue (key, summary, description, nonempty acceptanceCriteria, labels, links) and materials (reference/content). Write issue prose in Chinese and preserve original evidence. Do not invent input. Ask for a missing base in chat and run `vibe base KEY --base BRANCH` yourself.
 

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
+import { activeRequirements } from '../planning/plan-trace.js';
 import { hash, planVersion } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
 import type { ExecutionPlan, JiraIssueContext, ProgressState, TaskStore } from '../shared/types.js';
@@ -49,6 +50,16 @@ export interface DecisionState {
 	approvals?: Array<{ value: Approval; at: string; request?: DecisionRequest }>;
 }
 
+// Only active behavior and scope drive consent. Full trace history still binds technical receipts.
+function approvalRevisions(plan: ExecutionPlan) {
+	return activeRequirements(plan.requirementRevisions).map(({ decision, source, stepIds, acceptanceIds }) => ({
+		decision: decision.trim(),
+		source,
+		stepIds: [...stepIds].sort((a, b) => a - b),
+		acceptanceIds: [...acceptanceIds].sort(),
+	}));
+}
+
 // In-scope repairs and check commands still invalidate technical receipts.
 function architectureVersion(plan: ExecutionPlan) {
 	const initial = plan.steps.filter((step) => step.origin !== 'fix' && step.origin !== 'tweak');
@@ -63,7 +74,9 @@ function architectureVersion(plan: ExecutionPlan) {
 	const steps = plan.steps
 		.filter((step) => initial.includes(step) || step.expectedFiles.some((file) => !covered(file)))
 		.map((step) => ({ ...step, expectedFiles: [...step.expectedFiles].sort(), verifyCommands: [] }));
-	return planVersion({ ...plan, steps });
+	if (!plan.requirementRevisions && !plan.appliedAmendments) return planVersion({ ...plan, steps });
+	const { appliedAmendments: _history, requirementRevisions: _trace, ...scopePlan } = plan;
+	return hash(JSON.stringify([planVersion({ ...scopePlan, steps }), approvalRevisions(plan)]));
 }
 
 export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | null) {
@@ -98,7 +111,7 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 				!plan.decisions?.some((d) => d.source === 'user' && d.question.trim() === q.trim() && d.answer.trim())
 		),
 		...(progress.sensitiveRequirements ?? []),
-		...(plan.requirementRevisions ?? []).map((r) => r.decision),
+		...approvalRevisions(plan).map((r) => r.decision),
 	];
 	const architecture = [
 		...(change?.stage === 'architecture' ? [change.reason] : []),
@@ -118,7 +131,7 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 		state?.revision,
 		plan.spec,
 		plan.decisions,
-		plan.requirementRevisions,
+		plan.requirementRevisions && approvalRevisions(plan),
 	];
 	const requests: { stage: Approval['stage']; reasons: string[]; digest: string; nextAction: string }[] = [];
 	for (const [stage, rawReasons] of [

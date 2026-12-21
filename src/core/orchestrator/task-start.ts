@@ -171,7 +171,7 @@ export async function startTask(
 			: 'Source repository: none (current repo is the write target)',
 	].join('\n');
 	const planningSkills = definitions?.skills.flatMap(({ id, roles, snapshotPath }) =>
-		id && roles.includes('lead') ? [{ id, snapshotPath }] : []
+		id && id !== 'vibe' && roles.includes('lead') ? [{ id, snapshotPath }] : []
 	);
 
 	return {

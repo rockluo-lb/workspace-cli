@@ -6,6 +6,7 @@ import { recoveryContext } from '../../core/portable/continuity.js';
 import { plain } from '../output.js';
 import type { QueryContext } from '../runtime.js';
 import { guideLead, guideResume, printTaskFiles, printValue } from '../runtime.js';
+import { guideRevision } from '../skill-text.js';
 import { requireTaskEntry } from '../task-entry.js';
 
 export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
@@ -74,6 +75,12 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 			const progress = await requireTaskEntry(app, jiraKey);
 			const result = await app.orchestrator.resumeTask(jiraKey);
 			printValue('Resume Task', result);
+			printValue(
+				'Workflow Guide',
+				await guideRevision(progress.portable?.definitions).catch(() => ({
+					instruction: 'Guide revision unavailable. Check vibe skill.',
+				}))
+			);
 			if (result.actionKind === 'wait')
 				printValue('Active Dispatch', await app.orchestrator.portable.activeBrief(jiraKey));
 			await printTaskFiles(app, jiraKey);
