@@ -356,3 +356,14 @@ Retro compares current findings with learned findings from the same workspace. A
 ### Review validity
 
 Vibe snapshots bind the plan (excluding step status), issue materials, applicable project rules and retained skill selection. After a material change, refresh the brief and repeat branch review over the whole task before verifying again.
+
+## Test coverage
+
+Run the suites separately with Node 24. Each command writes an HTML report and `coverage-summary.json` under its own ignored directory.
+
+```bash
+VIBE_STATE_ROOT=$(mktemp -d) pnpm test:coverage tests/unit --coverage.reportsDirectory=coverage/unit
+VIBE_STATE_ROOT=$(mktemp -d) pnpm test:coverage --coverage.reportsDirectory=coverage/all
+```
+
+Open `coverage/unit/index.html` for unit tests or `coverage/all/index.html` for the full suite. Both measure all TypeScript and TSX sources in `src` and `dashboard/src`, including files never imported by a test. Declaration files are excluded. Review uncovered branches alongside line coverage, especially for approval and recovery paths.
