@@ -512,20 +512,9 @@ export default function Detail({ data }: { data: Overview }) {
 						{workspace && ' · 跨工作区'}
 					</span>
 				)}
-				<span>
-					已提交 {task.steps.committed}/{task.steps.total} 步
-				</span>
 				{task.acceptance && (
 					<span>
 						验收通过 {task.acceptance.passed}/{task.acceptance.total} 项
-					</span>
-				)}
-				{task.role && (
-					<span>
-						已派发 ·{' '}
-						{task.role === 'coding' && task.attempts[0]?.dev
-							? devLabel(task.attempts[0].dev)
-							: label(task.role)}
 					</span>
 				)}
 				{d && params.get('view') !== 'decision' && (

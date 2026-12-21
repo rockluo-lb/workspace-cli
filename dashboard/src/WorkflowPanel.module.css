@@ -118,3 +118,60 @@
 		animation: none;
 	}
 }
+.summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px 22px;
+	padding: 14px 22px;
+	border-top: 1px solid #e5eaf5;
+	font-size: 13px;
+	color: #526585;
+}
+.summary:empty {
+	display: none;
+}
+.summary progress {
+	width: 74px;
+	height: 7px;
+	vertical-align: middle;
+	accent-color: var(--blue);
+	margin-left: 6px;
+}
+.summary strong {
+	color: #203456;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.summary time {
+	margin-left: auto;
+	font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.track [data-state='running'] .node {
+		animation: pulse 2s ease-in-out infinite;
+	}
+	.track li + li[data-state='running']:before {
+		background:
+			linear-gradient(90deg, transparent, currentColor, transparent) 100% 0/50% 100% no-repeat,
+			var(--line);
+		animation: flow 1.6s linear infinite;
+	}
+}
+@keyframes flow {
+	from {
+		background-position: -100% 0;
+	}
+	to {
+		background-position: 200% 0;
+	}
+}
+@keyframes pulse {
+	50% {
+		box-shadow:
+			0 0 0 6px color-mix(in srgb, currentColor 13%, transparent),
+			0 4px 17px color-mix(in srgb, currentColor 14%, transparent);
+	}
+}
