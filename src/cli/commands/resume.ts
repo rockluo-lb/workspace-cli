@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { simpleGit } from 'simple-git';
 import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
+import { taskHead } from '../../core/portable/artifacts.js';
 import { readCommitIntent } from '../../core/portable/checked-commit.js';
 import { recoveryContext } from '../../core/portable/continuity.js';
 import { plain } from '../output.js';
@@ -21,8 +22,11 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 				const git = simpleGit(process.cwd());
 				const status = await git.status();
 				const head = await git.revparse(['HEAD']);
-				const expected = p.commits.at(-1)?.sha ?? p.portable.baseSha;
-				const pending = await readCommitIntent(portable.commitIntentPath(key, p));
+				const expected = taskHead(p);
+				const fix = p.fixes?.find((f) => !f.sha);
+				const pending = await readCommitIntent(
+					fix ? portable.fixIntentPath(key, p, fix.id) : portable.commitIntentPath(key, p)
+				);
 				const active = await portable.activeBrief(key);
 				const branchChanged = status.current !== p.branch;
 				const info = {
@@ -43,11 +47,13 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 							(await git.raw(['show', '-s', '--format=%B', head])).trimEnd() === pending.message.trimEnd()
 						: !(await git.raw(['diff', '--cached', '--name-only', pending.tree, '--'])).trim();
 					const nextAction = matches
-						? 'vibe commit ' + key + ' --step ' + pending.step
+						? fix
+							? 'vibe fix ' + key + ' --finish ' + fix.id + ' --note "<Chinese verification evidence>"'
+							: 'vibe commit ' + key + ' --step ' + pending.step
 						: 'Preserve commits and staged files. Check the parent commit, commit message and file changes. Do not reset or delete branches.';
 					printValue('Commit Recovery', {
 						...info,
-						step: pending.step,
+						...(fix ? { fixId: fix.id } : { step: pending.step }),
 						committed,
 						code: matches ? 'COMMIT_PENDING' : 'COMMIT_TREE_CHANGED',
 						nextAction,
@@ -75,6 +81,7 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 			const progress = await requireTaskEntry(app, jiraKey);
 			const result = await app.orchestrator.resumeTask(jiraKey);
 			printValue('Resume Task', result);
+			if (result.actionKind === 'repair') return guideResume(result);
 			printValue(
 				'Workflow Guide',
 				await guideRevision(progress.portable?.definitions).catch(() => ({

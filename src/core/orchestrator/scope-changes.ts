@@ -256,15 +256,13 @@ export async function addFixStep(
 		(type === 'fix' || type === 'style') &&
 		!options.failedAcceptance
 	) {
-		if (!(await services.portable.canReusePlan(jiraKey, progress, plan)))
+		if (!['coding', 'failed', 'verifying', 'pr_ready', 'plan_approved'].includes(progress.status))
 			throw new AppError('PLAN_NOT_APPROVED', 'Resume the current plan before repairing it.');
-		const failed = await services.portable.failedCriteria(jiraKey, progress, plan);
+		const failed = await services.portable.failedRepairCriteria(jiraKey, progress, plan);
 		const affected = options.acceptanceIds?.length || linked ? acceptanceIds : [...inferred];
-		if (!failed.some((id) => !affected.length || affected.includes(id)))
-			return queueLocalFix(services, progress, plan, step, repair?.id);
-		step.acceptanceIds = [
-			...new Set([...acceptanceIds, ...failed.filter((id) => !affected.length || affected.includes(id))]),
-		];
+		const matching = failed.filter((id) => affected.includes(id));
+		if (!matching.length) return queueLocalFix(services, progress, plan, step, repair?.id);
+		step.acceptanceIds = [...new Set([...acceptanceIds, ...matching])];
 	}
 	if (progress.fixes?.some((f) => !f.sha)) throw Error('Finish pending local repairs before starting a full step.');
 	plan.steps = [...plan.steps, step];

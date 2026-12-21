@@ -153,7 +153,7 @@ Use `vibe dashboard PROJ-123 --allow-feedback` in an interactive terminal. This 
 
 1. Open **验收与交付** and choose **提交验收反馈** for a criterion with current branch review or verification evidence. Confirm the feedback in the terminal. Feedback records the run, criterion, source attempt, author and observation. It leaves the delivery verdict unchanged.
 2. To schedule a repair, choose **追加 Fix** on the feedback. Select explicit files from committed steps mapped to that criterion and confirm the file list in the terminal. The dashboard never accepts arbitrary file paths or verification commands. An outstanding decision, active dispatch, open step or stale snapshot prevents the write.
-3. Follow `vibe resume PROJ-123` to dispatch coding, commit the fix, review the updated branch and verify again. The panel links the feedback to the step and marks it reverified only when current receipts cover and pass the criterion. No code is edited or committed by the dashboard.
+3. 样式和小 Bug 默认登记为独立轻量修复。仅在确认该验收项未通过时勾选「已确认此验收项不通过」。当前回执中对应的失败项会自动进入标准修复流程。任务详情中的轻量修复记录可展开查看文件、检查和提交。
 
 ## Human decisions and delivery
 
@@ -163,7 +163,7 @@ Use `vibe decision KEY` to inspect a pending requirement or architecture decisio
 - Vibe trusts the host to interpret and relay consent. The CLI checks the digest and stores the reply with the local account. It cannot authenticate the chat participant. Manual terminal confirmation via `--confirm` remains optional.
 To request changes, leave the request pending and revise the plan. Run `vibe resume KEY` after each confirmation. Decisions are bound to their task inputs. A changed verification command invalidates technical checks without restarting architecture approval. Human confirmation never substitutes for independent review.
 
-At delivery, `vibe pr KEY` includes optional human code review suggestions. No human code review receipt is required. For a defect, use `vibe fix KEY --message "<issue>" --file <path>` with applicable `--acceptance <id>` flags, then repeat review and verification and regenerate the draft. Use `extend` for new scope. Publishing still requires separate authorization.
+At delivery, `vibe pr KEY` includes optional human code review suggestions. No human code review receipt is required. For a defect, use `vibe fix KEY --message "<issue>" --file <path>` with applicable `--acceptance <id>` flags, then repeat review and verification once at delivery and regenerate the draft. Use `extend` for new scope. Publishing still requires separate authorization.
 
 ## Productivity records
 
@@ -271,7 +271,7 @@ The import format is validated by `src/core/portable/issue-import.ts`:
 
 This example describes the shape only; do not use it as real task input. Include retrieved comments and external context in `materials` as `{ "reference": "original URL or comment ID", "content": "retrieved text" }`. Figma and Confluence links need matching material references. The host is responsible for retrieving authentic input; the CLI validates its shape and provenance declarations, not the remote server's authenticity.
 
-Vibe tasks require agent-authored plans, emit JSON and Markdown briefs for lead/plan-review/coding/branch-review/verify, and retain attempt sources and hashes outside the business repository. Coding results must match the command and exit code of the CLI's own checks before commit; workers do not echo command output. Branch review and verify results bind to the current plan, Git HEAD and worktree; repairs invalidate old results, and the next review covers only the changes since the last passing review. Verification includes existing `lint`, `typecheck` and `test` scripts even when omitted from task commands; unit tests run only the test files added or modified on the branch. Configure non-mutating checks for the read-only verify role.
+Vibe tasks require agent-authored plans, emit JSON and Markdown briefs for lead/plan-review/coding/branch-review/verify, and retain attempt sources and hashes outside the business repository. Coding results must match the command and exit code of the CLI's own checks before commit; workers do not echo command output. Branch review and verify results bind to the current plan, Git HEAD and worktree; repairs invalidate old results, and incremental review requires an eligible prior snapshot. Verification includes existing `lint`, `typecheck` and `test` scripts even when omitted from task commands; unit tests run only the test files added or modified on the branch. Configure non-mutating checks for the read-only verify role.
 
 Material retrieved after start, such as a design delivered mid-task, is added with `vibe context KEY --add-material /absolute/material.json`.
 
@@ -281,7 +281,7 @@ Keep per-step checks lightweight, such as lint on changed files or targeted type
 
 Validation uses the existing suite plus a lifecycle integration case. Live Jira and native sub-agent acceptance remains pending until a real task and target repository are supplied.
 
-All repository changes, including design-gap TODOs, go through coding dispatch. Use `vibe fix` to queue a follow-up within scope and `vibe extend` for a scope change. Both reopen plan review for the new revision. The task directory retains versioned plans, review results, deviations, and checks. See the [role contract](definitions/teams/delivery/roles.contract.md) for artifact paths, result fields, and host requirements.
+After committed steps, start a small repair with `vibe fix KEY --message TEXT --file PATH`. Lead or the existing Dev edits the specified tracked files. Self-review and run `vibe fix KEY --finish FIX-001 --note "CHINESE EVIDENCE"` with the returned ID. Each local repair has its own commit and leaves the plan unchanged. Review and verify once at delivery. Use `--acceptance ID` for traceability and `--failed-acceptance ID` for a confirmed failure requiring a standard repair step. Use `vibe extend` for new scope.
 
 ### Acceptance trace
 

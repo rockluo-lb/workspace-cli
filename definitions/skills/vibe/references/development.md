@@ -18,4 +18,6 @@ Before each dispatch, Lead chooses the smallest available model and lowest reaso
 
 Reasoning effort never goes above High. Respect host limits and explicit user preferences.
 
-For a correction to already agreed behavior, use `vibe fix` with concrete files and affected acceptance IDs. Follow the returned action directly. A bounded fix can reuse a passing plan, but still needs its own checks, commit, branch review and final verification. Never use a fix to change requirements, permissions, shared interfaces or risk boundaries. Record those changes in the plan first.
+For a small correction after committed steps, register explicit tracked files before editing with `vibe fix KEY --message TEXT --file PATH`. Queue related fixes while clean. Follow the returned action. For a local FIX ID, Lead or the existing Dev corrects only the named files. Reproduce the issue, check the relevant behavior and inspect the diff. Lead runs `vibe fix KEY --finish FIX-001 --note "CHINESE EVIDENCE"` using the actual ID. The command checks and commits the repair. Retry the same ID after interruption. Preserve unrelated work. No separate dispatch, handoff or result is needed. Resume for branch review and verification once at delivery.
+
+Only a failed defined acceptance criterion requires the standard repair loop. Use `--failed-acceptance ID` for a confirmed failure missing from current receipts. A linked criterion, finding, TODO or external blocker alone does not establish failure. Fix uncommitted steps in place. Amend the plan for changed requirements or new scope.

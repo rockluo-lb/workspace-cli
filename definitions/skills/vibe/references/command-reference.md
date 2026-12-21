@@ -27,7 +27,7 @@ After a lost worker stops, cancel its active dispatch with `vibe dispatch-cancel
 ## Changed scope and repairs
 
 - For a clean, idle task use `vibe scope KEY --step N --file PATH` to expand scope or `--verify COMMAND` to replace commands. Repeat flags as needed or supply one path per line via `--files-from FILE`.
-- After original steps are committed or while queuing unstarted bounded repairs use `vibe fix KEY --message TEXT --file PATH --acceptance ID` for an in-scope repair. Use `vibe extend KEY` with the same arguments for a scope extension. Follow the returned action. Review extensions and changed requirements before editing.
+- After committed steps use `vibe fix KEY --message TEXT --file PATH [--acceptance ID]`. For a local repair Lead edits directly or resumes the existing Dev, then runs `vibe fix KEY --finish FIX-001 --note "CHINESE EVIDENCE"`. Only use `--failed-acceptance ID` when a defined criterion failed. Follow the returned action. Use `vibe extend KEY` for new scope and review changed requirements before editing.
 - Use `vibe plan KEY --amend --from FILE` for requirement revisions and shared impacts. Preserve committed steps and obtain fresh review and verification.
 - `vibe memory recall --role lead --query TEXT` retrieves relevant local evidence. `vibe learn KEY` records lessons after delivery. Treat memory as historical context only.
 

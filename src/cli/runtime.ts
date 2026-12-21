@@ -47,8 +47,12 @@ export async function printTaskFiles(app: QueryContext, key: string) {
 const guidance = {
 	create: ['CREATE_WORKER', 'Prepare a waiting worker for this assignment and dispatch it.'],
 	resume: ['RESUME_WORKER', 'Continue the assigned native session with the new brief.'],
+	repaired: [
+		'FIX_COMPLETE',
+		'Report the local repair and its evidence. Delivery still needs current review and verification.',
+	],
 	repair: ['FIX', 'Repair directly or resume the existing Dev. Do not start another worker.'],
-	fix: ['FIX', 'Inspect the findings and assign the repair to the responsible Dev.'],
+	fix: ['FIX', 'Inspect the findings, register the repair and follow the returned action.'],
 	base: ['ASK_USER', 'Ask the user for the base branch. Never assume the current branch.'],
 	context: [
 		'CONTINUE',

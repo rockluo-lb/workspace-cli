@@ -2,7 +2,7 @@ import { Option, type Command } from 'commander';
 import type { StepType } from '../../core/shared/types.js';
 import { collect, readFileList, STEP_TYPES } from '../file-list.js';
 import type { AppContext } from '../runtime.js';
-import { printAfterWrite, printValue } from '../runtime.js';
+import { guideLead, printAfterWrite, printValue } from '../runtime.js';
 import { readTodos } from './todo.js';
 
 interface StepOptions {
@@ -23,15 +23,10 @@ interface StepOptions {
 
 function addStepOptions(command: Command, defaultType: StepType): Command {
 	return command
-		.option('--message <text>', 'Commit message body for the new step')
+		.option('--message <text>', 'Commit message body')
 		.option('--file <path>', 'File or glob the step may change (repeat for several)', collect, [] as string[])
 		.option('--files-from <path>', 'Text file listing one file or glob per line')
-		.option(
-			'--acceptance <id>',
-			'Acceptance criterion assigned to this repair step (repeatable)',
-			collect,
-			[] as string[]
-		)
+		.option('--acceptance <id>', 'Link a criterion without declaring failure (repeatable)', collect, [] as string[])
 		.addOption(new Option('--type <type>', 'Commit prefix of the step').choices(STEP_TYPES).default(defaultType))
 		.option('--dev <owner>', 'Assign infra, business or a named module')
 		.option('--description <text>', 'Step description for the brief and plan');
@@ -70,11 +65,13 @@ export function registerFixCommand(program: Command, getApp: () => Promise<AppCo
 				const result = await app.orchestrator.finishFix(jiraKey, options.finish, options.note);
 				const pending = (await app.taskStore.loadProgress(jiraKey))?.fixes?.some((f) => !f.sha);
 				if (pending) return printAfterWrite(app, jiraKey, 'Local Fix', result);
-				return printValue('Local Fix', {
-					...result,
-					nextAction:
-						'Repair complete. Report in Simplified Chinese. Resume for final branch review and verification only when delivering.',
-				});
+				printValue('Local Fix', result);
+				return guideLead(
+					'repaired',
+					'Continue any remaining authorized repairs. For delivery, run vibe resume ' +
+						jiraKey +
+						' for final branch review and verification.'
+				);
 			}
 			if (!options.message || options.note) throw Error('Provide --message to start a repair');
 			const files = [...options.file, ...(await readFileList(options.filesFrom))];

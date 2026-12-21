@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { prepareCommands } from '../execution/test-scope.js';
@@ -78,7 +77,7 @@ export async function finishLocalFix(services: WorkflowServices, key: string, id
 	requireDecisions(progress, plan);
 	if (planVersion(plan) !== fix.planHash)
 		throw Error('Plan changed during repair. Preserve the diff and inspect the plan.');
-	const file = path.join(path.dirname(services.portable.commitIntentPath(key, progress)), 'fixes', id, 'intent.json');
+	const file = services.portable.fixIntentPath(key, progress, id);
 	const parent = taskHead(progress)!;
 	const check = async (files: string[]) => {
 		const scoped = await prepareCommands(rootDir, fix.verifyCommands, files);

@@ -141,13 +141,13 @@ When a task is interrupted, `vibe resume KEY` names the active worker or the nex
 
 ## Changes after the plan
 
-- `vibe fix KEY --message … [--type fix|refactor|style]` appends a follow-up step inside the approved scope.
-- `vibe extend KEY --message … --file PATH` widens the scope. Both repairs and extensions require fresh plan review.
+- `vibe fix KEY --message TEXT --file PATH` starts a local repair for styling and small bugs. Lead or the existing Dev edits the listed files. Lead self-reviews and runs `vibe fix KEY --finish FIX-001 --note "CHINESE EVIDENCE"` with the returned ID. Batch final review and verification at delivery. Only a confirmed failed criterion calls for `--failed-acceptance ID` and standard repair dispatch.
+- `vibe extend KEY --message TEXT --file PATH` widens scope and requires plan review.
 - `vibe context KEY --add-material file.json` adds material retrieved after start, such as a design delivered mid-task.
 
 ## Roles and gates
 
-- Lead coordinates dispatch, records user decisions and uses Vibe to submit checked changes. Coding owns every repository edit, including one-line fixes, migration specifications and design-gap TODOs. Use `vibe fix` for a repair inside scope and `vibe extend` for a scope change. Both reopen the plan review gate.
+- Lead coordinates dispatch, records decisions and submits checked changes. Coding owns planned step edits. Lead may directly complete a registered local repair.
 - The same independent reviewer handles `plan-review`, `branch-review`, and all review rounds for the task. Each round gets a new brief and attempt. `vibe review` provides a local diagnostic. A passing independent plan-review result is required before coding begins. Verification remains a separate role and requires a current passing branch review.
 - Resume the reviewer's registered session with each new brief. On a lost session, confirm the worker has stopped and cancel any active attempt with `vibe dispatch-cancel KEY --stopped --reason "<reason>"`. Record the replacement through `vibe reviewer-replace KEY --session ID --reason "<reason>" --stopped` and give the new reviewer the current brief and prior findings. Keep coding, review and verify sessions separate.
 

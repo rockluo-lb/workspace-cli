@@ -22,7 +22,10 @@ export function SnapshotScreen({
 				<KV label="Branch" value={progress?.branch} />
 				<KV label="Current Step" value={progress?.currentStep} />
 				<KV label="Completed" value={progress?.completedSteps.length ?? 0} />
-				<KV label="Commits" value={progress?.commits.length ?? 0} />
+				<KV
+					label="Commits"
+					value={(progress?.commits.length ?? 0) + (progress?.fixes?.filter((f) => f.sha).length ?? 0)}
+				/>
 			</Section>
 			<Section title="Artifacts">
 				<KV label="Issue Loaded" value={value.issue ? 'yes' : 'no'} />

@@ -101,6 +101,10 @@ export class PortableWorkflow {
 	private history(key: string, progress: ProgressState) {
 		return path.join(this.taskDir(key), 'history', progress.portable!.runId);
 	}
+	fixIntentPath(key: string, progress: ProgressState, id: string) {
+		if (!/^FIX-\d+$/.test(id)) throw Error('Invalid repair ID');
+		return path.join(this.history(key, progress), 'fixes', id, 'intent.json');
+	}
 	commitIntentPath(key: string, progress: ProgressState) {
 		return path.join(this.history(key, progress), 'pending-commit.json');
 	}
@@ -980,11 +984,15 @@ export class PortableWorkflow {
 		return this.checkedReceipt(key, role, step, true);
 	}
 
-	async failedCriteria(key: string, progress: ProgressState, plan: ExecutionPlan) {
+	async failedRepairCriteria(key: string, progress: ProgressState, plan: ExecutionPlan) {
 		const current = await snapshot(this.deps.rootDir, progress, plan);
 		const receipts = await this.receipts(key);
+		requireDecisions(progress, plan);
+		await this.requirePlanPass(key, progress, plan, current, { receipts });
 		const branch = this.latestReceipt(receipts, progress, 'branch-review');
-		const result = branch?.result.verdict === 'pass' ? this.latestReceipt(receipts, progress, 'verify') : branch;
+		if (!branch || !sameSnapshot(current, branch.snapshot)) return [];
+		const result = branch.result.verdict === 'pass' ? this.latestReceipt(receipts, progress, 'verify') : branch;
+		if (result && result.acceptedAt < branch.acceptedAt) return [];
 		if (!result || !sameSnapshot(current, result.snapshot)) return [];
 		if (!('acceptance' in result.result)) return [];
 		const { acceptance } = result.result;
