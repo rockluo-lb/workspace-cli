@@ -384,7 +384,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		if (displayStatus === 'Developing') displayStatus = developmentPhase(task, guidance?.actionKind);
 		if (displayStatus === 'Blocked' && guidance?.actionKind === 'pr') nextAction = 'vibe resume ' + key;
 
-		return { displayStatus, nextAction };
+		return { displayStatus, nextAction, actionKind: guidance?.actionKind };
 	}
 	function taskScores(p: ProgressState) {
 		const scores = [];
@@ -414,13 +414,14 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		const { attempts, role, timeline, committed, dispatched } = taskData;
 		const { matrix, acceptance } = acceptanceDetails(taskData);
 		const { displayStatus: phase, blocker } = await taskStatus(taskData, acceptance);
-		const { displayStatus, nextAction } = await taskGuidance(taskData, phase);
+		const { displayStatus, nextAction, actionKind } = await taskGuidance(taskData, phase);
 		const { artifacts, available } = taskArtifacts(key, runId, files, attempts, displayStatus);
 		timeline.sort((a, b) => b.at.localeCompare(a.at));
 		const decision = decisionDetails(p, taskData.pending, approvalsEnabled, dispatched, committed);
 
 		const { usage, todos } = await localRecords(taskData);
 		const parsed = detailSchema.parse({
+			actionKind,
 			todos,
 			pendingTodos: todos.filter((item) => !item.completion).length,
 			hostUsage: usage?.items,

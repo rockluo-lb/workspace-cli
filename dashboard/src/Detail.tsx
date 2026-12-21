@@ -11,6 +11,7 @@ import { Feedback } from './Feedback';
 import s from './style.module.css';
 import { decisionTitle, eventLabel, label, statusLabels } from './taskLabels';
 import { TodoList } from './TodoList';
+import { WorkflowPanel } from './WorkflowPanel';
 import { WorkspaceMatches } from './WorkspaceMatches';
 
 function HostTools({ items }: { items: Task['hostUsage'] }) {
@@ -535,6 +536,7 @@ export default function Detail({ data }: { data: Overview }) {
 					</Link>
 				)}
 			</div>
+			<WorkflowPanel task={task} syncing={q.isPlaceholderData} />
 			<TodoList
 				syncing={q.isPlaceholderData}
 				compact={compactTodos}

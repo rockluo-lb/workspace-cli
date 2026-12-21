@@ -1,0 +1,120 @@
+.panel {
+	padding: 0;
+	overflow: hidden;
+	--blue: #4059d6;
+}
+.head {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 16px 22px;
+	border-bottom: 1px solid #e5eaf5;
+}
+.head h2 {
+	font-size: 16px;
+	margin: 0;
+}
+.head span {
+	font-size: 13px;
+	color: #566681;
+}
+.canvas {
+	background:
+		radial-gradient(#dce3f1 0.85px, transparent 1px) 0 0/16px 16px,
+		#fafbff;
+	padding: 36px 22px;
+	overflow: auto;
+}
+.track {
+	--gap: clamp(16px, 2.3vw, 36px);
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: var(--gap);
+	min-width: 860px;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.track li {
+	position: relative;
+	--ink: var(--blue);
+	--line: #9eacf2;
+	--bg: #f1f4ff;
+	color: var(--ink);
+}
+.track li[data-state='done'],
+.track li[data-state='ready'] {
+	--ink: #08765e;
+	--line: #a5dcca;
+	--bg: #effbf6;
+}
+.track li[data-state='future'],
+.track li[data-state='stopped'] {
+	--ink: #6c7890;
+	--line: #dce3ef;
+	--bg: #fff;
+}
+.track li[data-state='blocked'],
+.track li[data-state='decision'] {
+	--ink: #a55b06;
+	--line: #efc270;
+	--bg: #fffaeb;
+}
+.node {
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	display: grid;
+	justify-items: center;
+	align-content: center;
+	gap: 5px;
+	min-height: 80px;
+}
+.node b {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	font-size: 14px;
+}
+.node small {
+	color: inherit;
+	font-size: 12px;
+}
+.track [aria-current] .node {
+	border-color: currentColor;
+	box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 10%, transparent);
+}
+.track li + li:before,
+.track li + li:after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	background: var(--line);
+}
+.track li + li:before {
+	right: 100%;
+	width: var(--gap);
+	height: 2px;
+}
+.track li + li:after {
+	right: calc(100% + 2px);
+	width: 6px;
+	height: 6px;
+	background: none;
+	border-top: 2px solid var(--line);
+	border-right: 2px solid var(--line);
+	transform: translateY(-3px) rotate(45deg);
+}
+.spin {
+	animation: rotate 0.9s linear infinite;
+}
+@keyframes rotate {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.spin {
+		animation: none;
+	}
+}

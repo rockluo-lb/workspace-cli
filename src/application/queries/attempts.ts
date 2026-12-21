@@ -75,6 +75,7 @@ export async function attemptsFor(
 		if (result && 'findings' in result)
 			notes.push(...result.findings.map((f) => f.problem + ' → ' + f.suggestedChange));
 		attempts.push({
+			active: active === id,
 			...(brief.role === 'coding' && {
 				dev: devOwner(brief.step),
 				step: brief.step.id,

@@ -83,6 +83,7 @@ const outcome = z.object({
 	evidence: z.array(z.object({ kind: str.optional(), reference: str, observation: str })).optional(),
 });
 const attempt = z.object({
+	active: z.boolean().optional(),
 	dev: str.optional(),
 	step: count.optional(),
 	devAction: z.enum(['CREATE', 'RESUME', 'REPLACE']).optional(),
@@ -104,6 +105,7 @@ export const hostToolSchema = z.strictObject({
 	count: z.number().int().positive(),
 });
 export const detailSchema = summarySchema.extend({
+	actionKind: str.optional(),
 	todos: z.array(todoSchema).default([]),
 	hostUsage: z.array(hostToolSchema).default([]),
 	branch: str,
