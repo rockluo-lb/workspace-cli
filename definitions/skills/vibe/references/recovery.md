@@ -1,3 +1,5 @@
+After a host change, use the same target worktree and VIBE_STATE_ROOT. Read `vibe resume KEY --json` before any mutation. Check the current attempt and its resultDraftPath. A saved draft is unaccepted input. Submit the exact complete result to the indicated command. Request correction from the assigned worker if necessary. If it is unavailable, first confirm it stopped, then follow the normal cancellation or replacement path. Never search another host's private stores, infer completion from a draft or overwrite accepted files. If another host cannot access the state root, restore access to that root before starting anything.
+
 ## Progress and recovery
 
 - Find retained plans, decisions, reviews, deviations, check outputs, and acceptance evidence in the task directory reported by the CLI. Update decisions through commands and use the retained evidence for re-review.

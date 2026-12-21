@@ -2,7 +2,7 @@
 
 After all steps are committed, reuse the independent plan reviewer with `vibe dispatch KEY --role branch-review --session REVIEWER_ID`. Review the actual diff, affected callers, acceptance evidence, and project conventions. Keep stable finding IDs, evidence, and design deviations in the review record.
 
-In the **branch review → fix → branch review** loop, lead queues an in-scope repair with `vibe fix` or a scope change with `vibe extend`. Use `vibe plan KEY --amend --from /absolute/changes.json` when recording revised requirements or shared interface impacts. Follow the returned action. Send only scope changes and repairs requiring plan-review back for planning review. For a local FIX ID, Lead or the existing Dev performs the scoped edit and Lead finishes it with `vibe fix KEY --finish FIX-001 --note "CHINESE EVIDENCE"`. Follow the standard step route for failed criteria. Always review the resulting branch revision.
+In the **branch review → fix → branch review** loop, lead queues an in-scope repair with `vibe fix` or a scope change with `vibe extend`. Use `vibe plan KEY --amend --from -` when recording revised requirements or shared interface impacts. Follow the returned action. Send only scope changes and repairs requiring plan-review back for planning review. For a local FIX ID, Lead or the existing Dev performs the scoped edit and Lead finishes it with `vibe fix KEY --finish FIX-001 --note "CHINESE EVIDENCE"`. Follow the standard step route for failed criteria. Always review the resulting branch revision.
 
 ### Final verification and PR draft
 

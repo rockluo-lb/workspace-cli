@@ -1,6 +1,6 @@
 # Vibe Flow CLI
 
-Jira-driven, step-based vibe coding workflow CLI. Run commands from the repository you want to change. All task state lives outside the repository, under `~/.vibe/`, which the host agent creates and manages; contributing to this project only ever commits source.
+Jira-driven, step-based vibe coding workflow CLI. Run commands from the repository you want to change. All task state lives outside the repository, under `~/.vibe/`, managed by Vibe for the local user.
 
 ## Usage
 
@@ -20,7 +20,21 @@ Without a global install:
 pnpm dev -- skill
 ```
 
-In the target repository, the host runs `vibe skill` and `vibe resume PROJ-123`. On `TASK_NOT_INITIALIZED` it runs `vibe start PROJ-123 --issue /absolute/issue.json`. See [Vibe workflow](#vibe-workflow) for the full sequence.
+### 跨宿主交接
+
+在同一工作区、同一用户和相同的 `VIBE_STATE_ROOT`（默认 `~/.vibe`）下，宿主通过 `vibe resume KEY --json` 接手。工作流 JSON 参数中的 `-` 表示从标准输入读取，CLI 自动保存。已有外部 JSON 可用重定向导入，例如 `vibe plan KEY --from - < existing.json`。直接传文件时仅接受 CLI 分配的绝对路径。
+
+| 输入 | CLI 提供的位置 | 文件名 |
+| --- | --- | --- |
+| Jira 快照 | 未初始化时的提示 | `intake/KEY/issue.json` |
+| 计划草稿 | `planDraftPath` | `plan-draft.json` |
+| 计划变更 | `amendmentPath` | `amendment.json` |
+| 补充材料 | `materialPath` | `materials.json` |
+| 角色结果 | 当前派发的 `resultDraftPath` | `attempts/ID/result-draft.json` |
+
+读取以 `resume` 和 `show KEY --files` 返回的本地文件为准。草稿仍需校验，已接收的计划和回执由 CLI 管理。宿主可通过 `--host NAME` 或 `VIBE_HOST` 记录名称，参与写入的宿主显示在「宿主工具调用」。切换宿主不会迁移原会话，已确认停止的角色按恢复指引更换。不要使用宿主缓存目录作为交接位置。
+
+In the target repository, the host runs `vibe skill` and `vibe resume PROJ-123`. On `TASK_NOT_INITIALIZED` it runs `vibe start PROJ-123 --issue -`. See [Vibe workflow](#vibe-workflow) for the full sequence.
 
 ### Base selection and recovery
 
@@ -151,7 +165,7 @@ Run `vibe dashboard --allow-approvals` in an interactive terminal. In **人工�
 
 The server rechecks the session, run, plan revision, decision digest and worker state under a lock shared with the CLI. A stale request returns HTTP 409 and refreshes the task. A repeated request ID with the same payload cannot create another decision. The server records the local OS user and reason. Human confirmation leaves the existing review gates in place.
 
-Change requests are available before any step is committed, when the workflow can regenerate a plan. The request remains unresolved until the lead submits a changed plan with `vibe plan KEY --from <file>`. Review the new decision digest. If a pending decision deferred diagnostics, run `vibe review KEY` after confirmation.
+Change requests are available before any step is committed, when the workflow can regenerate a plan. The request remains unresolved until the lead submits a changed plan with `vibe plan KEY --from -`. Review the new decision digest. If a pending decision deferred diagnostics, run `vibe review KEY` after confirmation.
 
 Preview retained Markdown, text, PNG, JPEG and WebP files up to 8 MiB under the task's `reports/`, `screenshots/` and `evidence/` directories. Accepted attempts can also provide reports and images. External evidence references are displayed as text. The local PR draft and optional human review suggestions appear at delivery.
 
@@ -167,7 +181,7 @@ Use `vibe dashboard PROJ-123 --allow-feedback` in an interactive terminal. This 
 
 ## Human decisions and delivery
 
-Use `vibe decision KEY` to inspect a pending requirement or architecture decision. Blocking questions suspend the previous plan. Resolve them in an explicit spec and resubmit with `vibe plan KEY --from <file>`. Requirement decisions also cover user-sourced answers, requirement revisions, missing criteria and sensitive task signals. Complex work, shared interfaces, cross-repo work, permission changes and unresolved uncertainty at the review limit can require architecture confirmation.
+Use `vibe decision KEY` to inspect a pending requirement or architecture decision. Blocking questions suspend the previous plan. Resolve them in an explicit spec and resubmit with `vibe plan KEY --from -`. Requirement decisions also cover user-sourced answers, requirement revisions, missing criteria and sensitive task signals. Complex work, shared interfaces, cross-repo work, permission changes and unresolved uncertainty at the review limit can require architecture confirmation.
 
 - Lead asks the user in chat about the current scope, risks and recommendation. On explicit approval, Lead runs `vibe decision KEY --approve APPROVAL_ID --reply "EXACT USER ANSWER"` with the short `approvalId` from the question and follows the returned next action. Ask separately for each new decision. On changes, revise and resubmit. On refusal, stop. The user never needs to run a command.
 - Vibe trusts the host to interpret and relay consent. The CLI checks the digest and stores the reply with the local account. It cannot authenticate the chat participant. Manual terminal confirmation via `--confirm` remains optional.
@@ -200,7 +214,7 @@ Append `--skill /absolute/path/to/definitions/skills/frontend-design-system/SKIL
 Use the optional [Software architecture skill](definitions/skills/software-architecture/SKILL.md) for changes to shared contracts, software boundaries, or migration paths. Enable it explicitly at start:
 
 ```bash
-vibe start PROJ-123 --issue /absolute/issue.json --lead-session lead-session-id \
+vibe start PROJ-123 --issue - --lead-session lead-session-id \
   --enable-skill software-architecture
 ```
 
@@ -232,26 +246,26 @@ Keep a project skill in one entry with all its applicable roles. If a file is se
 
 Lead reads the full AI workflow guide with `vibe skill`, independent of the local project or personal skill library. Run `vibe resume KEY` in the target project first. On `TASK_NOT_INITIALIZED`, verify the project and state root and initialize with the retrieved issue. A duplicate CLI start leaves the active run intact. Use `--restart` only when the user explicitly requests a new run. Never restart on a read or context error.
 
-Start with the retrieved Jira snapshot. The CLI reads `CODEX_THREAD_ID`, `CODEX_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`. If none is available, pass `--lead-session ID` with the actual host session.
+Pipe the corresponding JSON into each command that uses `-` below. Start with the retrieved Jira snapshot. The CLI reads `CODEX_THREAD_ID`, `CODEX_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`. If none is available, pass `--lead-session ID` with the actual host session.
 
 ```bash
-vibe start PROJ-123 --issue /absolute/issue.json --base main
-vibe plan PROJ-123 --from /absolute/plan.json
+vibe start PROJ-123 --issue - --base main
+vibe plan PROJ-123 --from -
 # Resolve pending decisions in chat. Register the waiting independent reviewer.
 vibe dispatch PROJ-123 --role plan-review --session "$REVIEWER_ID"
-vibe result PROJ-123 --from /absolute/plan-review.json
+vibe result PROJ-123 --from -
 # After approval, register the waiting coding worker.
 vibe dispatch PROJ-123 --role coding --step 1 --session "$WORKER_ID"
 # Send the registered brief to the worker. After editing, the worker runs
 vibe code PROJ-123 --step 1 --handoff "Describe the change and remaining work"
 # Lead accepts the worker's result and commits the checked step.
-vibe finish PROJ-123 --from /absolute/result.json
+vibe finish PROJ-123 --from -
 # After all steps, collect reports from the reviewer and a separate verifier.
 vibe dispatch PROJ-123 --role branch-review --session "$REVIEWER_ID"
-vibe result PROJ-123 --from /absolute/branch-review.json
+vibe result PROJ-123 --from -
 vibe dispatch PROJ-123 --role verify --session "$VERIFY_ID"
 # The verify worker runs vibe verify PROJ-123 before returning its result.
-vibe result PROJ-123 --from /absolute/verify.json
+vibe result PROJ-123 --from -
 vibe pr PROJ-123
 ```
 
@@ -283,7 +297,7 @@ This example describes the shape only; do not use it as real task input. Include
 
 Vibe tasks require agent-authored plans, emit JSON and Markdown briefs for lead/plan-review/coding/branch-review/verify, and retain attempt sources and hashes outside the business repository. Coding results must match the command and exit code of the CLI's own checks before commit; workers do not echo command output. Branch review and verify results bind to the current plan, Git HEAD and worktree; repairs invalidate old results, and incremental review requires an eligible prior snapshot. Verification includes existing `lint`, `typecheck` and `test` scripts even when omitted from task commands; unit tests run only the test files added or modified on the branch. Configure non-mutating checks for the read-only verify role.
 
-Material retrieved after start, such as a design delivered mid-task, is added with `vibe context KEY --add-material /absolute/material.json`.
+Material retrieved after start, such as a design delivered mid-task, is added with `vibe context KEY --add-material -`.
 
 Keep per-step checks lightweight, such as lint on changed files or targeted type checking. When browser or visual acceptance applies, run it in final verification after branch review. Retain screenshots when needed and record checks that were blocked.
 
@@ -301,21 +315,21 @@ The reviewer records criterion coverage and the verify worker records the final 
 
 #### Requirement revisions and shared interface changes
 
-A plan can link changed requirements and shared interface impacts to acceptance IDs and their owning steps. Run `vibe plan KEY --amend --from /absolute/changes.json` to append those records and any follow-up steps to an existing plan. The original Jira criteria and recorded commits stay traceable. Reviewers and verify see the active decision beside each linked criterion. The amendment reopens plan review and requires a new branch review and verification. See the [trace record fields](definitions/teams/delivery/roles.contract.md#requirement-revisions-and-shared-interface-impacts).
+A plan can link changed requirements and shared interface impacts to acceptance IDs and their owning steps. Run `vibe plan KEY --amend --from -` to append those records and any follow-up steps to an existing plan. The original Jira criteria and recorded commits stay traceable. Reviewers and verify see the active decision beside each linked criterion. The amendment reopens plan review and requires a new branch review and verification. See the [trace record fields](definitions/teams/delivery/roles.contract.md#requirement-revisions-and-shared-interface-impacts).
 
 ## One ticket in several repositories
 
 Start each repository with the same group, cutting from the base the user named:
 
 ```bash
-vibe start PROJ-123 --issue /absolute/issue.json --base origin/feat/PROJ-100 --group PROJ-123
+vibe start PROJ-123 --issue - --base origin/feat/PROJ-100 --group PROJ-123
 ```
 
 `--base` is checked on the remote and lists similar branches when it is missing. Already started tasks join with `vibe group PROJ-123 --join PROJ-123`. A group shares the user's decisions between the repositories' plans, keeps a single estimate for the ticket, sums each repository's actual hours, and reports the ticket once. Group state lives under `groups/<id>/` in the vibe state directory.
 
 ## Task specification
 
-Include a spec in the JSON passed to `vibe plan KEY --from plan.json`. Without one, replanning keeps the last spec or starts with the issue summary and acceptance criteria. Provide the complete replacement spec when changing scope. Decisions, assumptions and acceptance IDs stay on the plan.
+Include a spec in the JSON passed to `vibe plan KEY --from -`. Without one, replanning keeps the last spec or starts with the issue summary and acceptance criteria. Provide the complete replacement spec when changing scope. Decisions, assumptions and acceptance IDs stay on the plan.
 
 ```json
 {
@@ -340,7 +354,7 @@ Bare test runners and runners with only an unqualified `--changed` target change
 
 ## Delivery profiles
 
-Start classifies Jira text, labels and design links once. Narrow copy edits default to quick, shared contracts, migrations and permissions to complex, and other tasks to standard. Review the reason and signals in start output and context. Override with `vibe start KEY --issue /absolute/issue.json --profile standard` or add repeatable `--signal` values from `vibe start --help`. The profile guides planning and briefs for the run. It never removes review or verification requirements.
+Start classifies Jira text, labels and design links once. Narrow copy edits default to quick, shared contracts, migrations and permissions to complex, and other tasks to standard. Review the reason and signals in start output and context. Override with `vibe start KEY --issue - --profile standard` or add repeatable `--signal` values from `vibe start --help`. The profile guides planning and briefs for the run. It never removes review or verification requirements.
 
 ### Conditional project skills
 

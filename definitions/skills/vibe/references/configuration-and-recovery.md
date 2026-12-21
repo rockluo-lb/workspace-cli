@@ -4,7 +4,7 @@ Run `vibe resume KEY` and follow its next action. See the [role contract](../../
 
 ## State Management
 
-Vibe-cli keeps all state outside the repository, at `~/.vibe/`. That directory belongs to the host agent, which creates and manages it; no other platform directory is read, so a machine that only has an older `~/Library/Application Support/vibe-cli`, `$XDG_STATE_HOME/vibe-cli` or `%APPDATA%\vibe-cli` starts clean at `~/.vibe`. Shared conventions live at `~/.vibe/lessons.json`. Each repository has its own directory under that:
+Vibe-cli keeps all state outside the repository, at `~/.vibe/`. Vibe manages this per-user directory across hosts. Never locate task records through private agent stores or host-specific filenames. Shared conventions live at `~/.vibe/lessons.json`. Each repository has its own directory under that:
 
 `~/.vibe/workspaces/<repo>-<hash>/`
 
@@ -18,6 +18,11 @@ The workspace uses `<state dir>/config.json`. Tasks live under `<state dir>/task
 
 | File                | Content                                                                                            |
 | ------------------- | -------------------------------------------------------------------------------------------------- |
+| `issue-import.json` | Retained Jira snapshot and additional materials |
+| `plan-draft.json`, `amendment.json`, `materials.json` | Assigned inputs. Drafts are never proof of acceptance. |
+| `attempts/<id>/result-draft.json` | Exact worker input for the current attempt |
+| `attempts/<id>/receipt.json` | Accepted worker result |
+| `host-usage.json` | Optional host attribution and tool usage, independent of task recovery |
 | `issue.json`        | Jira issue data                                                                                    |
 | `links.json`        | External links (Figma, Confluence)                                                                 |
 | `repo-context.json` | Local repo analysis                                                                                |
@@ -82,10 +87,10 @@ Vibe-cli config is stored in `<state dir>/config.json` (see [State Management](#
 | Error Code               | Meaning                                                                                                                                                      | Resolution                                                                                                       |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `INVALID_JIRA_KEY`       | Jira key doesn't match `jira.allowedPrefixes`                                                                                                                | Use `<PREFIX>-<NUMBER>` from config, or add the prefix there                                                     |
-| `TARGET_NOT_CONFIRMED`   | Cross-repo issue started without confirming the write repo                                                                                                   | Re-run `vibe start KEY --issue FILE --confirm-target` and pass `--source` for the reference repo                            |
+| `TARGET_NOT_CONFIRMED`   | Cross-repo issue started without confirming the write repo                                                                                                   | Re-run `vibe start KEY --issue - --confirm-target` and pass `--source` for the reference repo                            |
 | `GIT_DIRTY_WORKTREE`     | Uncommitted changes exist                                                                                                                                    | Inspect the existing changes and preserve them before continuing                                                 |
 | `BRANCH_ALREADY_EXISTS`  | Feature branch already exists                                                                                                                                | Use `vibe resume` for the existing task                                                                          |
-| `PLAN_NOT_FOUND`         | No plan exists for the task                                                                                                                                  | Run `vibe plan KEY --from FILE` first                                                                                            |
+| `PLAN_NOT_FOUND`         | No plan exists for the task                                                                                                                                  | Run `vibe plan KEY --from -` first                                                                                            |
 | `PLAN_INVALID`           | The `vibe plan --from` file does not match the plan format, or a check command in it (or in `vibe scope --verify`) runs a package script that does not exist | Fix the fields or commands listed in the error and rerun                                                         |
 | `STEP_NOT_FOUND`         | Step number not in plan                                                                                                                                      | Check plan with `vibe show`                                                                                      |
 | `STEP_ALREADY_COMMITTED` | Step was already committed, or `vibe plan` ran after a commit                                                                                                | Move to the next step; add later work with `vibe fix`                                                            |

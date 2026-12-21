@@ -128,7 +128,7 @@ For each assigned role, including plan review, use the following sequence.
 2. Run `vibe dispatch KEY --role ROLE --session WORKER_ID`. Add `--step N` only for coding. To preview first, run `vibe brief KEY --role ROLE [--step N]` and register that exact brief with `vibe dispatch KEY --attempt ID --session WORKER_ID`. On registration failure, send nothing. Resolve the mismatch before retrying, and release any unused new worker.
 3. Keep the attempt ID. Send `briefHash` and `resultTemplate` with the assigned input path. For a resumed coding session retaining `previousAttemptId`, use `deltaPath` when available. Apply changed fields, remove keys named by `removed`, and update sources by ID and handoffs by sourceId using the changed and removed lists. If the baseline is missing or uncertain, use the complete `jsonPath`. Replacement workers always start with `jsonPath`. The dispatch output's `reportPath` points to the Markdown brief.
 4. Workers read the retained team contract, their assigned role card and required sources. Reuse unchanged sources by hash. The workflow overview is available on demand to workers in new runs. Coding runs `vibe code KEY --step N --handoff "<change and remaining work>"` and leaves the handoff path to the CLI. Verify runs `vibe verify KEY`. Fill resultTemplate without editing retained files. Return compact JSON with the assigned `attemptId`, `verdict`, a nonempty `summary` and any `openQuestions`. Reviewers include `findings`, `acceptance` and applicable `resolvedFindingIds`, plus `checked` and `unreviewed` for branch review. Verify includes `acceptance` and `missingCommands`. Vibe supplies identity, hashes, report, checked commands, handoff path and Git fields for the persisted schema above. Do not supply those fields with a summary. After an external blocker clears, resume the indicated independent verifier with a fresh dispatch. Use `vibe verify KEY --resume-checks` only when the command environment and dependencies are unchanged. Otherwise run full checks. For explicit verify reuseCandidates after repairs, or when checks are reused after a blocker, list previously passed IDs in optional reuseAcceptanceIds only after confirming unchanged environment, data, permissions, design and evidence. Omit those IDs from acceptance. Submit fresh acceptance evidence for everything else.
-5. Lead saves the exact JSON outside the business worktree and runs `vibe finish KEY --from FILE` for coding or `vibe result KEY --from FILE` for other roles. The CLI checks identity, schema, artifacts, hashes and the current snapshot. Only an accepted pass authorizes progression.
+5. Lead pipes the exact JSON on stdin to `vibe finish KEY --from -` for coding or `vibe result KEY --from -` for other roles. The CLI checks identity, schema, artifacts, hashes and the current snapshot. Only an accepted pass authorizes progression.
 6. Follow the returned action. Resolve questions and repair findings before retrying. Finish commits passing checked steps. Recover an interrupted commit with `vibe commit KEY --step N`. Leave the Dev idle for the next registered follow-up. Repairs invalidate earlier branch and verification results.
 
 When a task is interrupted, `vibe resume KEY` names the active worker or the next missing gate.
@@ -143,7 +143,7 @@ When a task is interrupted, `vibe resume KEY` names the active worker or the nex
 
 - `vibe fix KEY --message TEXT --file PATH` starts a local repair for styling and small bugs. Lead or the existing Dev edits the listed files. Lead self-reviews and runs `vibe fix KEY --finish FIX-001 --note "CHINESE EVIDENCE"` with the returned ID. Batch final review and verification at delivery. Only a confirmed failed criterion calls for `--failed-acceptance ID` and standard repair dispatch.
 - `vibe extend KEY --message TEXT --file PATH` widens scope and requires plan review.
-- `vibe context KEY --add-material file.json` adds material retrieved after start, such as a design delivered mid-task.
+- `vibe context KEY --add-material -` adds material retrieved after start, such as a design delivered mid-task.
 
 ## Roles and gates
 
@@ -214,7 +214,7 @@ Both record types link to known acceptance criteria and planned steps. Include a
 To amend an existing plan, run:
 
 ```bash
-vibe plan KEY --amend --from /absolute/changes.json
+vibe plan KEY --amend --from -
 ```
 
 The amendment file accepts `requirementRevisions`, `sharedImpacts` and optional new `steps`. Include at least one new trace record. New steps are numbered after the highest existing step; their `acceptanceIds` identify criterion ownership. Use those assigned step numbers in the new records. An amendment preserves the existing steps and commits. It requires a clean worktree and no active worker. You can retry the same input after an interrupted write without adding its steps twice. Use `vibe fix` or `vibe extend` if you only need to append a step.
