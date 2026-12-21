@@ -15,6 +15,7 @@ function locate(task: Task) {
 		const last = task.attempts.find((a) => a.current !== false);
 		if (last && roles.has(last.role)) return roles.get(last.role)!;
 	}
+	if (task.actionKind === 'review') return 2;
 	if (task.actionKind === 'revise') return 1;
 	if (task.actionKind && roles.has(task.actionKind)) return roles.get(task.actionKind)!;
 	if (task.status === 'initialized') return 0;
@@ -30,18 +31,35 @@ export function workflowProgress(task: Task, syncing = false) {
 	const active = task.attempts.find(
 		(a) => a.active && a.role === task.role && a.dispatchedAt && !a.acceptedAt && !a.stoppedAt
 	);
-	const state = syncing
-		? 'sync'
-		: task.status === 'aborted'
-			? 'stopped'
-			: task.pendingDecision
-				? 'decision'
-				: task.displayStatus === 'Blocked'
-					? 'blocked'
-					: index === 6
-						? 'ready'
-						: active
-							? 'running'
-							: 'waiting';
-	return { index, state, active } as const;
+	const last = task.attempts[0];
+	function status() {
+		if (syncing) return 'sync';
+		if (task.status === 'aborted') return 'stopped';
+		if (task.pendingDecision) return 'decision';
+		if (task.displayStatus === 'Blocked')
+			return last?.current !== false && last?.verdict === 'fail' ? 'failed' : 'blocked';
+		if (index === 6) return 'ready';
+		return active ? 'running' : 'waiting';
+	}
+	return { index, state: status(), active } as const;
+}
+
+// Attempts are newest first. A failed result alone does not prove work resumed.
+export function returnsFor(task: Task) {
+	const returns = [];
+	for (const [i, a] of task.attempts.entries()) {
+		if (a.verdict !== 'fail' || !a.acceptedAt) continue;
+		const from = roles.get(a.role);
+		if (!from || from === 3) continue;
+		const next = task.attempts[i - 1];
+		const to = from === 2 ? 1 : 3;
+		if (
+			next?.role !== (to === 1 ? 'plan-review' : 'coding') ||
+			!next.dispatchedAt ||
+			next.dispatchedAt < a.acceptedAt
+		)
+			continue;
+		returns.push({ from, to, id: a.id, note: a.notes[0] });
+	}
+	return returns;
 }

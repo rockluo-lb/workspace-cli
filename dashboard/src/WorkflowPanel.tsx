@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { Task } from '../../src/contracts/dashboard';
 import { devLabel } from '../../src/core/contracts/dev';
-import { label } from './taskLabels';
+import { decisionTitle, label } from './taskLabels';
 import s from './WorkflowPanel.module.css';
-import { stages, workflowProgress } from './workflowProgress';
+import { returnsFor, stages, workflowProgress } from './workflowProgress';
 
 const labels = {
 	sync: '同步中',
 	stopped: '已终止',
 	decision: '待人工确认',
 	blocked: '受阻',
+	failed: '未通过',
 	ready: '可交付',
 	running: '执行中',
 	waiting: '待推进',
@@ -32,6 +33,7 @@ function Icon({ state }: { state: keyof typeof labels }) {
 		>
 			<circle cx="12" cy="12" r="9" strokeDasharray={state === 'running' ? '39 18' : undefined} />
 			{(state === 'done' || state === 'ready') && <path d="m8 12 3 3 5-6" />}
+			{state === 'failed' && <path d="m9 9 6 6m0-6-6 6" />}
 			{state === 'decision' && <path d="M12 7v5l3 2" />}
 			{(state === 'blocked' || state === 'stopped') && <path d="M10 9v6m4-6v6" />}
 		</svg>
@@ -52,12 +54,60 @@ function Elapsed({ since }: { since: string }) {
 	);
 }
 
+function Rework({ task }: { task: Task }) {
+	const [shown, setShown] = useState(false);
+	const history = returnsFor(task);
+	const latest = history[0];
+	if (!latest) return null;
+	return (
+		<div className={s.loop}>
+			<button
+				type="button"
+				aria-expanded={shown}
+				onClick={() => setShown(!shown)}
+				style={{ gridColumn: latest.to + 1 + ' / ' + (latest.from + 2) }}
+			>
+				<span>↶ 返工 · {history.length} 次</span>
+			</button>
+			{shown &&
+				history.map((item) => (
+					<div key={item.id}>
+						{stages[item.from]} → {stages[item.to]}
+						{item.note && ' · ' + item.note}
+					</div>
+				))}
+		</div>
+	);
+}
+
+const actions = new Map(
+	Object.entries({
+		ask: '等待补充信息',
+		retry: '解除阻塞后重试',
+		fix: '追加修复步骤',
+		revise: '修订方案',
+		commit: '提交当前步骤',
+		recover: '检查未完成的改动',
+		review: '确认计划',
+		base: '确认开发基线',
+	})
+);
+
 export function WorkflowPanel({ task, syncing }: { task: Task; syncing: boolean }) {
 	const { index, state, active } = workflowProgress(task, syncing);
 	const { committed, total } = task.steps;
 	const open = task.plan?.steps.filter((step) => step.status !== 'committed') ?? [];
 	const step =
 		index === 3 ? (open.find((step) => step.id === (active?.step ?? task.currentStep)) ?? open[0]) : undefined;
+	const blocked = state === 'failed' || state === 'blocked';
+	const reason =
+		blocked &&
+		((index === 5 &&
+			task.matrix.find((row) => ['blocked', 'failed'].includes(row.verification?.status ?? ''))?.verification
+				?.reason) ||
+			task.blocker);
+	const decision = state === 'decision' && task.pendingDecision;
+	const action = actions.get(task.actionKind ?? '');
 	const reused = active?.sessionRef
 		? task.attempts.filter((a) => a.sessionRef === active.sessionRef && a.devAction === 'RESUME').length
 		: 0;
@@ -74,7 +124,17 @@ export function WorkflowPanel({ task, syncing }: { task: Task; syncing: boolean 
 					{stages.map((title, i) => {
 						const status = i === index ? state : i < index ? 'done' : 'future';
 						return (
-							<li key={title} data-state={status} aria-current={i === index ? 'step' : undefined}>
+							<li
+								key={title}
+								data-repair={
+									(i === 3 &&
+										step?.origin === 'fix' &&
+										(state === 'running' || state === 'waiting')) ||
+									undefined
+								}
+								data-state={status}
+								aria-current={i === index ? 'step' : undefined}
+							>
 								<div className={s.node}>
 									<b>
 										<Icon state={status} />
@@ -86,8 +146,19 @@ export function WorkflowPanel({ task, syncing }: { task: Task; syncing: boolean 
 						);
 					})}
 				</ol>
+				<Rework task={task} />
 			</div>
 			<div className={s.summary}>
+				{decision && (
+					<strong>
+						{decisionTitle(decision)} · {decision.reasons.map(label).join('、') || '请查看人工决策'}
+					</strong>
+				)}
+				{reason && <strong title={reason}>{reason}</strong>}
+				{(blocked || state === 'waiting') && (
+					<span>下一步 · {action ?? (blocked ? '检查受阻原因' : stages[index])}</span>
+				)}
+
 				{total > 0 && (
 					<span>
 						已提交 {committed}/{total} 步 <progress aria-label="已提交步骤" max={total} value={committed} />
@@ -95,7 +166,7 @@ export function WorkflowPanel({ task, syncing }: { task: Task; syncing: boolean 
 				)}
 				{step && (
 					<strong title={step.title}>
-						第 {step.id} 步 · {step.title}
+						{step.origin === 'fix' && '修复 · '}第 {step.id} 步 · {step.title}
 					</strong>
 				)}
 				{state === 'running' && active && (

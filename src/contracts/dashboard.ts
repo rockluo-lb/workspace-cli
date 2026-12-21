@@ -125,6 +125,7 @@ export const detailSchema = summarySchema.extend({
 					title: str,
 					description: str,
 					status: str,
+					origin: str.optional(),
 					expectedFiles: list,
 					dev: str.optional(),
 				})
