@@ -3,7 +3,7 @@ import { keySchema, overviewTaskSchema, type Summary } from '../../contracts/das
 import { createQueryApp } from '../../core/create-app.js';
 import { workspaceId } from '../../core/shared/state-paths.js';
 import { readUsage } from '../../core/state/host-usage.js';
-import { redactTask, toDashboardOverview, toDashboardTask } from '../transforms/dashboard/task.js';
+import { redactTask, toDashboardOverview, toDashboardSummary, toDashboardTask } from '../transforms/dashboard/task.js';
 
 import { inventory, readArtifact, redact } from './files.js';
 import { taskWorkspaces } from './task-workspaces.js';
@@ -12,12 +12,12 @@ import { activityTodos } from './todos.js';
 import { acceptanceDetails } from './acceptance.js';
 import { activityReader, type Activity } from './activity.js';
 import { addScreenshotLinks, taskArtifacts } from './dashboard/artifacts.js';
-import { taskGuidance, taskStatus } from './dashboard/status.js';
+import { taskGuidance } from './status.js';
 
-async function localRecords(task: Activity) {
+async function localRecords(task: Activity, detail: boolean) {
 	const { dir, runId, files, warnings } = task;
 	const usage =
-		runId && files.has('host-usage.json')
+		detail && runId && files.has('host-usage.json')
 			? await readUsage(dir, runId).catch(() => {
 					warnings.push('工具使用记录暂不可读。');
 					return undefined;
@@ -37,29 +37,35 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 	const app = await createQueryApp(root);
 	const { taskStore, orchestrator } = app;
 	const { readActivity, canonicalTasks, tasksDir, run } = activityReader(root, app);
-	async function snapshot(key: string) {
+	async function readView(key: string, detail: boolean) {
 		const taskData = await readActivity(key);
-		const { dir, files, runId, attempts } = taskData;
-
-		const { matrix, acceptance } = acceptanceDetails(taskData, feedbackEnabled);
-		const { displayStatus: phase, blocker } = await taskStatus(orchestrator.portable, taskData, acceptance);
-		const { displayStatus, nextAction, actionKind } = await taskGuidance(orchestrator, taskData, phase);
-		const { artifacts, available } = taskArtifacts(key, runId, files, attempts, displayStatus);
-		const parsed = toDashboardTask(taskData, {
-			matrix,
-			acceptance,
-			displayStatus,
-			blocker,
-			nextAction,
-			actionKind,
-			artifacts,
-			approvalsEnabled,
-			...(await localRecords(taskData)),
+		const { matrix, acceptance } = acceptanceDetails(taskData, detail && feedbackEnabled);
+		const guidance = await taskGuidance(orchestrator, taskData, acceptance);
+		const records = await localRecords(taskData, detail);
+		return { taskData, view: { matrix, acceptance, ...guidance, approvalsEnabled, ...records } };
+	}
+	async function checkRevision(task: Activity) {
+		if ((await inventory(task.dir)).revision !== task.inventoryRevision) throw new SnapshotChanged();
+	}
+	async function summary(key: string) {
+		const { taskData, view } = await readView(key, false);
+		const row = overviewTaskSchema.parse({
+			...toDashboardSummary(taskData, view),
+			workspace: workspaceId(root),
+			project: path.basename(root),
 		});
+		await checkRevision(taskData);
+		return redactTask(row);
+	}
+	async function snapshot(key: string) {
+		const { taskData, view } = await readView(key, true);
+		const { dir, files, runId, attempts } = taskData;
+		const { artifacts, available } = taskArtifacts(key, runId, files, attempts, view.displayStatus);
+		const parsed = toDashboardTask(taskData, { ...view, artifacts });
 		await addScreenshotLinks(taskData, parsed.matrix).catch(() =>
 			parsed.warnings.push('补充截图对照无法核实，已隐藏。')
 		);
-		if ((await inventory(dir)).revision !== taskData.inventoryRevision) throw new SnapshotChanged();
+		await checkRevision(taskData);
 		const task = redactTask(parsed);
 		return {
 			task,
@@ -72,10 +78,10 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 	}
 	// Only share in-flight reads.
 	const reading = new Map<string, ReturnType<typeof snapshot>>();
-	async function fresh(key: string) {
+	async function fresh<T>(key: string, read: (key: string) => Promise<T>) {
 		for (let attempt = 0; ; attempt++) {
 			try {
-				return await snapshot(key);
+				return await read(key);
 			} catch (error) {
 				if (attempt >= 4 || (attempt > 0 && !(error instanceof SnapshotChanged))) throw error;
 				await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
@@ -85,7 +91,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 	function get(key: string) {
 		const current = reading.get(key);
 		if (current) return current;
-		const pending = fresh(key).finally(() => reading.delete(key));
+		const pending = fresh(key, snapshot).finally(() => reading.delete(key));
 		reading.set(key, pending);
 		return pending;
 	}
@@ -102,13 +108,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		for (const key of keys) {
 			if (!keySchema.safeParse(key).success) continue;
 			try {
-				tasks.push(
-					overviewTaskSchema.parse({
-						...(await get(key)).task,
-						workspace: workspaceId(root),
-						project: redact(path.basename(root)),
-					})
-				);
+				tasks.push(await fresh(key, summary));
 			} catch {
 				unreadable.push(redact(path.basename(root)) + ' / ' + key);
 			}

@@ -21,3 +21,15 @@ export const attemptSchema = z.object({
 	current: z.boolean().optional(),
 });
 export type TaskAttempt = z.infer<typeof attemptSchema>;
+
+export const statuses = [
+	'Planning',
+	'Awaiting Decision',
+	'Developing',
+	'Reviewing',
+	'Verifying',
+	'Blocked',
+	'Ready',
+	'Aborted',
+] as const;
+export type TaskPhase = (typeof statuses)[number];

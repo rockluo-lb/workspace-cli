@@ -1,8 +1,9 @@
-import { type Summary, type Task } from '../../../contracts/dashboard.js';
-import type { ProgressState, TaskStatus } from '../../../core/shared/types.js';
-import type { Activity, QueryApp } from '../activity.js';
+import type { TaskAttempt, TaskPhase } from '../../contracts/task-activity.js';
+import type { ProgressState, TaskStatus } from '../../core/shared/types.js';
+import type { acceptanceDetails } from './acceptance.js';
+import type { Activity, QueryApp } from './activity.js';
 
-const phases: Record<TaskStatus, Summary['displayStatus']> = {
+const phases: Record<TaskStatus, TaskPhase> = {
 	initialized: 'Planning',
 	context_ready: 'Planning',
 	planned: 'Reviewing',
@@ -16,7 +17,7 @@ const phases: Record<TaskStatus, Summary['displayStatus']> = {
 	aborted: 'Aborted',
 };
 
-function latestFailure(attempts: Task['attempts'], p: ProgressState) {
+function latestFailure(attempts: TaskAttempt[], p: ProgressState) {
 	const last = attempts[0];
 	return last &&
 		last.current !== false &&
@@ -26,7 +27,7 @@ function latestFailure(attempts: Task['attempts'], p: ProgressState) {
 		? last
 		: undefined;
 }
-function developmentPhase({ p, role, complete }: Activity, action?: string): Summary['displayStatus'] {
+function developmentPhase({ p, role, complete }: Activity, action?: string): TaskPhase {
 	if (p.portable && !role && complete) {
 		if (action === 'branch-review') return 'Reviewing';
 		if (action === 'verify') return 'Verifying';
@@ -36,7 +37,7 @@ function developmentPhase({ p, role, complete }: Activity, action?: string): Sum
 async function deliveryReady(
 	portable: QueryApp['orchestrator']['portable'],
 	{ key, p, plan, complete, receipts, trace }: Activity,
-	acceptance: Task['acceptance']
+	acceptance: ReturnType<typeof acceptanceDetails>['acceptance']
 ) {
 	const idle = await portable.ensureIdle(key).then(
 		() => true,
@@ -49,7 +50,7 @@ async function deliveryReady(
 export async function taskStatus(
 	portable: QueryApp['orchestrator']['portable'],
 	task: Activity,
-	acceptance: Task['acceptance']
+	acceptance: ReturnType<typeof acceptanceDetails>['acceptance']
 ) {
 	const { p, pending, role, attempts } = task;
 	let displayStatus = phases[p.status];
@@ -77,19 +78,19 @@ export async function taskStatus(
 export async function taskGuidance(
 	orchestrator: QueryApp['orchestrator'],
 	task: Activity,
-	displayStatus: Summary['displayStatus']
+	acceptance: ReturnType<typeof acceptanceDetails>['acceptance']
 ) {
-	const { key, p, role, pending } = task;
+	const { key, p } = task;
+	const status = await taskStatus(orchestrator.portable, task, acceptance);
+	let { displayStatus } = status;
 	const guidance =
 		displayStatus === 'Ready'
 			? { actionKind: 'pr', nextAction: 'vibe pr ' + key }
 			: await orchestrator.resumeTask(key).catch(() => undefined);
 	let nextAction = guidance?.nextAction;
 	if (!nextAction || (p.status === 'failed' && !p.portable)) nextAction = 'vibe resume ' + key;
-	if (role && p.status !== 'aborted' && !pending)
-		nextAction = '等待当前角色提交回执，使用 vibe resume ' + key + ' 查看派发详情。';
 	if (displayStatus === 'Developing') displayStatus = developmentPhase(task, guidance?.actionKind);
 	if (displayStatus === 'Blocked' && guidance?.actionKind === 'pr') nextAction = 'vibe resume ' + key;
 
-	return { displayStatus, nextAction, actionKind: guidance?.actionKind };
+	return { displayStatus, blocker: status.blocker, nextAction, actionKind: guidance?.actionKind };
 }

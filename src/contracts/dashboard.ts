@@ -1,22 +1,13 @@
 import { z } from 'zod';
 import { hostToolSchema } from './host-usage.js';
-import { attemptSchema, keySchema } from './task-activity.js';
+import { attemptSchema, keySchema, statuses } from './task-activity.js';
 import { todoSchema, todoToken } from './todos.js';
 
 const str = z.string();
 const list = z.array(str);
 const count = z.number().int().nonnegative();
 export { keySchema } from './task-activity.js';
-export const statuses = [
-	'Planning',
-	'Awaiting Decision',
-	'Developing',
-	'Reviewing',
-	'Verifying',
-	'Blocked',
-	'Ready',
-	'Aborted',
-] as const;
+export { statuses } from './task-activity.js';
 export const decisionAction = z.enum(['approve', 'request-changes']);
 export type DecisionAction = z.infer<typeof decisionAction>;
 export const decisionInput = z.strictObject({

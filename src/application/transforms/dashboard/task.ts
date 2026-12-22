@@ -6,31 +6,19 @@ import type { acceptanceDetails } from '../../queries/acceptance.js';
 import type { Activity } from '../../queries/activity.js';
 import { redact } from '../../queries/files.js';
 import { decisionDetails, planDetails, taskScores, taskTimeline } from './presentation.js';
-export function toDashboardTask(
-	taskData: Activity,
-	view: ReturnType<typeof acceptanceDetails> & {
-		approvalsEnabled: boolean;
-		displayStatus: Summary['displayStatus'];
-		blocker?: string;
-		nextAction: string;
-		actionKind?: string;
-		artifacts: Task['artifacts'];
-		usage?: Awaited<ReturnType<typeof readUsage>>;
-		todos: Todo[];
-	}
-) {
-	const { key, p, plan, issue, runId, attempts, role, committed, dispatched } = taskData;
-	const { matrix, acceptance, displayStatus, blocker, actionKind, nextAction, artifacts, usage, todos } = view;
-	const timeline = taskTimeline(taskData);
-	const decision = decisionDetails(taskData, view.approvalsEnabled);
-	const parsed = detailSchema.parse({
-		fixes: p.fixes,
-		actionKind,
-		todos,
+type SummaryView = Pick<ReturnType<typeof acceptanceDetails>, 'acceptance'> & {
+	approvalsEnabled: boolean;
+	displayStatus: Summary['displayStatus'];
+	blocker?: string;
+	nextAction: string;
+	actionKind?: string;
+	todos: Todo[];
+};
+export function toDashboardSummary(taskData: Activity, view: SummaryView, latest = taskTimeline(taskData)[0]) {
+	const { key, p, issue, runId, role, committed, dispatched } = taskData;
+	const { acceptance, displayStatus, blocker, nextAction, todos } = view;
+	return {
 		pendingTodos: todos.filter((item) => !item.completion).length,
-		hosts: usage?.hosts,
-		hostUsage: usage?.items,
-		scores: taskScores(p),
 		jiraKey: key,
 		title: issue.summary,
 		runId,
@@ -44,8 +32,29 @@ export function toDashboardTask(
 		canDelete: !dispatched,
 		blocker,
 		nextAction,
-		latest: timeline[0],
-		...decision,
+		latest,
+		...decisionDetails(taskData, view.approvalsEnabled),
+	};
+}
+export function toDashboardTask(
+	taskData: Activity,
+	view: SummaryView &
+		ReturnType<typeof acceptanceDetails> & {
+			artifacts: Task['artifacts'];
+			usage?: Awaited<ReturnType<typeof readUsage>>;
+		}
+) {
+	const { p, plan, issue, attempts } = taskData;
+	const { matrix, displayStatus, actionKind, artifacts, usage, todos } = view;
+	const timeline = taskTimeline(taskData);
+	const parsed = detailSchema.parse({
+		...toDashboardSummary(taskData, view, timeline[0]),
+		fixes: p.fixes,
+		actionKind,
+		todos,
+		hosts: usage?.hosts,
+		hostUsage: usage?.items,
+		scores: taskScores(p),
 		description: issue.description ?? '',
 		criteria: issue.acceptanceCriteria ?? [],
 		branch: p.branch,
@@ -95,6 +104,6 @@ export function toDashboardOverview(input: {
 	});
 }
 
-export function redactTask(task: Task): Task {
+export function redactTask<T extends Task | Summary>(task: T): T {
 	return JSON.parse(JSON.stringify(task, (_key, value) => (typeof value === 'string' ? redact(value) : value)));
 }

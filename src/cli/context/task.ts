@@ -1,5 +1,6 @@
 import { acceptanceDetails } from '../../application/queries/acceptance.js';
-import { currentActivity } from '../../application/queries/activity.js';
+import { decisionActions, currentActivity } from '../../application/queries/activity.js';
+import { taskGuidance } from '../../application/queries/status.js';
 import { activityTodos } from '../../application/queries/todos.js';
 
 import type { QueryContext } from '../runtime.js';
@@ -42,7 +43,7 @@ export async function taskSection(app: QueryContext, key: string, section: TaskS
 			),
 			warnings: task.warnings,
 		};
-	const next = await orchestrator.resumeTask(key);
+	const next = await taskGuidance(orchestrator, task, acceptance);
 	const todos = await activityTodos(task);
 	return {
 		jiraKey: key,
@@ -51,6 +52,9 @@ export async function taskSection(app: QueryContext, key: string, section: TaskS
 		branch: task.p.branch,
 		status: task.p.status,
 		currentStep: task.p.currentStep,
+		phase: next.displayStatus,
+		blocker: next.blocker,
+		decisionActions: decisionActions(task, true),
 		activeRole: task.role,
 		steps: task.steps.map(({ id, title, status, dev, acceptanceIds }) => ({
 			id,
