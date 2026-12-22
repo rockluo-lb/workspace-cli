@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Drawer, Input, message, Spin, Steps, Tabs, Tag, Timeline } from 'antd';
+import { Alert, Button, Drawer, Image, Input, message, Spin, Steps, Tabs, Tag, Timeline } from 'antd';
 import { Fragment, useState } from 'react';
 import Markdown from 'react-markdown';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -110,12 +110,44 @@ function currentScreenshots(task: Task) {
 	return images;
 }
 
-function Preview({ task, id, onClose }: { task: Task; id: string; onClose: () => void }) {
+type Shot = {
+	id: string;
+	title: string;
+	mock?: boolean;
+	criteria?: Set<string>;
+	observations?: Set<string>;
+};
+
+function ShotCaption({ shot }: { shot: Shot }) {
+	return (
+		<>
+			<strong>
+				{shot.mock !== undefined && (
+					<Tag color={shot.mock ? 'orange' : 'blue'}>{shot.mock ? '模拟数据' : '实页截图'}</Tag>
+				)}
+				{shot.title}
+			</strong>
+			{shot.observations && <span>{[...shot.observations].join(' · ')}</span>}
+			{shot.criteria && <small>{[...shot.criteria].join(' · ')}</small>}
+		</>
+	);
+}
+
+function Preview({
+	task,
+	shots,
+	id,
+	onSelect,
+}: {
+	task: Task;
+	shots: ReturnType<typeof currentScreenshots>;
+	id: string;
+	onSelect: (id: string) => void;
+}) {
 	const [params] = useSearchParams();
 	const workspace = params.get('workspace');
-
-	const [failed, setFailed] = useState(false);
 	const file = task.artifacts.find((a) => a.id === id);
+	const [failedId, setFailedId] = useState('');
 	const isImage = file?.type.startsWith('image/');
 	const q = useQuery({
 		queryKey: ['report', workspace, task.jiraKey, task.runId, id],
@@ -123,23 +155,46 @@ function Preview({ task, id, onClose }: { task: Task; id: string; onClose: () =>
 		enabled: !!file && !isImage,
 		refetchInterval: false,
 	});
-	const info = file && screenshotInfo(file.name, task.jiraKey);
+	if (isImage) {
+		const retained = !shots.has(id);
+		const group: Shot[] = retained
+			? task.artifacts
+					.filter((a) => a.type.startsWith('image/') && !shots.has(a.id))
+					.map((a) => ({ id: a.id, title: a.name, ...screenshotInfo(a.name, task.jiraKey) }))
+			: [...shots.values()];
+		return (
+			<Image.PreviewGroup
+				items={group.map((shot) => ({ src: artifactUrl(task.jiraKey, shot.id, workspace), alt: shot.title }))}
+				preview={{
+					open: true,
+					current: group.findIndex((shot) => shot.id === id),
+					onChange: (index) => {
+						setFailedId('');
+						onSelect(group[index]!.id);
+					},
+					onOpenChange: (open) => {
+						if (!open) {
+							setFailedId('');
+							onSelect('');
+						}
+					},
+					imageRender: (image, { current }) => (
+						<div style={{ display: 'contents' }} onErrorCapture={() => setFailedId(id)}>
+							{failedId === id ? <Alert type="warning" title="文件缺失或暂不可读" /> : image}
+							<div key={current} className={s.shotCaption} aria-live="polite">
+								{retained && <small>留存图片 · 不代表当前验收结果</small>}
+								<ShotCaption shot={group[current]!} />
+							</div>
+						</div>
+					),
+				}}
+			/>
+		);
+	}
 	return (
-		<Drawer
-			open={!!id}
-			onClose={onClose}
-			title={info?.title ?? file?.name ?? '证据不可用'}
-			size={isImage ? 'min(94vw, 1440px)' : 'large'}
-		>
-			{!file || failed || q.isError ? (
+		<Drawer open={!!id} onClose={() => onSelect('')} title={file?.name ?? '证据不可用'} size="large">
+			{!file || q.isError ? (
 				<Alert type="warning" title="文件缺失或暂不可读" />
-			) : isImage ? (
-				<img
-					style={{ maxWidth: '100%' }}
-					alt={info?.title ?? file.name}
-					src={artifactUrl(task.jiraKey, id, workspace)}
-					onError={() => setFailed(true)}
-				/>
 			) : q.isPending ? (
 				<Spin />
 			) : (
@@ -169,17 +224,14 @@ function ScreenshotGallery({
 							onClick={() => onSelect(shot.id)}
 							aria-label={'放大查看' + shot.title}
 						>
-							<img
+							<Image
+								preview={false}
+								width="100%"
 								loading="lazy"
 								alt={shot.title}
 								src={artifactUrl(task.jiraKey, shot.id, params.get('workspace'))}
 							/>
-							<strong>
-								<Tag color={shot.mock ? 'orange' : 'blue'}>{shot.mock ? '模拟数据' : '实页截图'}</Tag>
-								{shot.title}
-							</strong>
-							<span>{[...shot.observations].join(' · ')}</span>
-							<small>{[...shot.criteria].join(' · ')}</small>
+							<ShotCaption shot={shot} />
 						</button>
 					))}
 				</div>
@@ -301,7 +353,7 @@ function Acceptance({ task, notify }: { task: Task; notify: (text: string, ok: b
 						})
 					: '暂无其他文件'}
 			</Disclosure>
-			<Preview key={selected} task={task} id={selected} onClose={() => setSelected('')} />
+			<Preview task={task} shots={shots} id={selected} onSelect={setSelected} />
 			{!!task.guidance.length && (
 				<Disclosure title="人工 Code Review 建议（可选）">
 					<Lines title="评审建议" items={task.guidance} />

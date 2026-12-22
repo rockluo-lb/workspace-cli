@@ -471,6 +471,25 @@
 	background: #f5f7fb;
 	margin-bottom: 6px;
 }
+.shotCaption {
+	position: absolute;
+	top: 12px;
+	display: grid;
+	gap: 4px;
+	width: min(880px, calc(100vw - 112px));
+	box-sizing: border-box;
+	max-height: max(42px, calc(15dvh - 20px));
+	overflow: auto;
+	padding: 8px 16px;
+	border-radius: 10px;
+	background: rgb(15 23 42 / 90%);
+	color: white;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+.shotCaption small {
+	color: #cbd5e1;
+}
 .screenshots button > :is(strong, span, small) {
 	margin-inline: 12px;
 }
