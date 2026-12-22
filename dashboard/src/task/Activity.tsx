@@ -9,7 +9,7 @@ export function HostTools({ items, hosts }: { items: Task['hostUsage']; hosts?: 
 	const total = items.reduce((sum, item) => sum + item.count, 0);
 	const labels = { skill: '技能', mcp: 'MCP', tool: '其他工具' } as const;
 	return (
-		<Disclosure title={'宿主工具调用 · ' + (total ? total + ' 次' : '暂无记录')}>
+		<>
 			{!!hosts?.length && <p>已参与宿主 · {hosts.join('、')}</p>}
 			{!total && <p>尚未收到宿主调用记录。已配置的工具不计入调用次数。</p>}
 			{(['skill', 'mcp', 'tool'] as const).map((kind) => {
@@ -32,7 +32,7 @@ export function HostTools({ items, hosts }: { items: Task['hostUsage']; hosts?: 
 				);
 			})}
 			<small>仅统计已记录的主会话调用，不代表执行成功。</small>
-		</Disclosure>
+		</>
 	);
 }
 
@@ -58,15 +58,6 @@ export function Activity({ task }: { task: Task }) {
 			</Disclosure>
 		</article>
 	));
-	const events = task.timeline.map((e) => ({
-		content: (
-			<>
-				{eventLabel(e.label)}
-				<br />
-				<time>{new Date(e.at).toLocaleString()}</time>
-			</>
-		),
-	}));
 	return (
 		<div className={s.grid}>
 			<div>
@@ -84,15 +75,29 @@ export function Activity({ task }: { task: Task }) {
 					<Disclosure title={`更早的派发 · ${attempts.length - 3}`}>{attempts.slice(3)}</Disclosure>
 				)}
 			</div>
-			<div>
-				<h2>时间线</h2>
-				<Timeline items={events.slice(0, 5)} />
-				{events.length > 5 && (
-					<Disclosure title={`更早的活动 · ${events.length - 5}`}>
-						<Timeline items={events.slice(5)} />
-					</Disclosure>
-				)}
-			</div>
+			<TaskTimeline task={task} />
+		</div>
+	);
+}
+export function TaskTimeline({ task }: { task: Task }) {
+	const events = task.timeline.map((e) => ({
+		content: (
+			<>
+				{eventLabel(e.label)}
+				<br />
+				<time>{new Date(e.at).toLocaleString()}</time>
+			</>
+		),
+	}));
+	return (
+		<div>
+			<h2>时间线</h2>
+			<Timeline items={events.slice(0, 5)} />
+			{events.length > 5 && (
+				<Disclosure title={`更早的活动 · ${events.length - 5}`}>
+					<Timeline items={events.slice(5)} />
+				</Disclosure>
+			)}
 		</div>
 	);
 }

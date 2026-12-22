@@ -6,7 +6,7 @@ import { client } from '../api/client';
 import { submitTodo } from '../api/tasks';
 import { Disclosure } from '../shared/Disclosure';
 import { label } from '../shared/taskLabels';
-import { TodoDock } from './TodoDock';
+
 import s from './TodoList.module.css';
 import { localFixStatus, repairCriteria, repairStatus } from './workflow/workflowProgress';
 type Item = Task['todos'][number];
@@ -14,8 +14,6 @@ export function TodoList({
 	selectedToken,
 	syncing,
 	open,
-	compact,
-	onCompactChange,
 	onOpenChange,
 	task,
 	workspace,
@@ -24,8 +22,6 @@ export function TodoList({
 	selectedToken?: string;
 	syncing: boolean;
 	open: boolean;
-	compact: boolean;
-	onCompactChange: (compact: boolean) => void;
 	onOpenChange: (open: boolean) => void;
 	task: Task;
 	workspace: string;
@@ -129,86 +125,71 @@ export function TodoList({
 		);
 	}
 	return (
-		<>
-			<TodoDock
-				pending={pending}
-				open={open}
-				compact={compact}
-				onOpenChange={onOpenChange}
-				onCompactChange={onCompactChange}
-			/>{' '}
-			<Drawer
-				placement="right"
-				size="min(720px, 100vw)"
-				open={open}
-				onClose={() => onOpenChange(false)}
-				title={
-					<span>
-						TODO List <Tag color={pending.length ? 'orange' : 'green'}>待确认 {pending.length}</Tag>
-					</span>
-				}
-			>
-				{selected ? (
-					<>
-						<Button type="link" onClick={() => onOpenChange(true)}>
-							← 返回待办列表
-						</Button>
-						{row(selected)}
-					</>
-				) : (
-					<>
-						<div className={s.todoFilters}>
-							<div role="group" aria-label="按类型筛选">
-								类型{' '}
-								{(
-									[
-										['all', '全部'],
-										['design-gap', '设计稿缺失'],
-										['implementation', '实现偏差'],
-									] as const
-								).map(([value, title]) => (
-									<Tag.CheckableTag
-										key={value}
-										checked={kind === value}
-										onChange={() => setKind(value)}
-									>
-										{title}
-									</Tag.CheckableTag>
-								))}
-							</div>
-							<div role="group" aria-label="按优先级筛选">
-								优先级{' '}
-								{(
-									[
-										['all', '全部'],
-										['blocking', '阻塞交付'],
-										['important', '重要'],
-										['advisory', '建议'],
-									] as const
-								).map(([value, title]) => (
-									<Tag.CheckableTag
-										key={value}
-										checked={priority === value}
-										onChange={() => setPriority(value)}
-									>
-										{title}
-									</Tag.CheckableTag>
-								))}
-							</div>
+		<Drawer
+			placement="right"
+			size="min(720px, 100vw)"
+			open={open}
+			onClose={() => onOpenChange(false)}
+			title={
+				<span>
+					TODO List <Tag color={pending.length ? 'orange' : 'green'}>待确认 {pending.length}</Tag>
+				</span>
+			}
+		>
+			{selected ? (
+				<>
+					<Button type="link" onClick={() => onOpenChange(true)}>
+						← 返回待办列表
+					</Button>
+					{row(selected)}
+				</>
+			) : (
+				<>
+					<div className={s.todoFilters}>
+						<div role="group" aria-label="按类型筛选">
+							类型{' '}
+							{(
+								[
+									['all', '全部'],
+									['design-gap', '设计稿缺失'],
+									['implementation', '实现偏差'],
+								] as const
+							).map(([value, title]) => (
+								<Tag.CheckableTag key={value} checked={kind === value} onChange={() => setKind(value)}>
+									{title}
+								</Tag.CheckableTag>
+							))}
 						</div>
-						{!filtered.length && <p>没有符合筛选条件的待办。</p>}
-						{waiting.length > 0 && (
-							<small>
-								待确认 {waiting.length} 项 · 确认并处理后勾选完成。归档不会替代任务审批或验收。
-							</small>
-						)}
-						{waiting.map(row)}
-						{!!completed.length && (
-							<Disclosure title={'已完成 · ' + completed.length + ' 项'}>{completed.map(row)}</Disclosure>
-						)}
-					</>
-				)}
-			</Drawer>
-		</>
+						<div role="group" aria-label="按优先级筛选">
+							优先级{' '}
+							{(
+								[
+									['all', '全部'],
+									['blocking', '阻塞交付'],
+									['important', '重要'],
+									['advisory', '建议'],
+								] as const
+							).map(([value, title]) => (
+								<Tag.CheckableTag
+									key={value}
+									checked={priority === value}
+									onChange={() => setPriority(value)}
+								>
+									{title}
+								</Tag.CheckableTag>
+							))}
+						</div>
+					</div>
+					{!filtered.length && <p>没有符合筛选条件的待办。</p>}
+					{waiting.length > 0 && (
+						<small>待确认 {waiting.length} 项 · 确认并处理后勾选完成。归档不会替代任务审批或验收。</small>
+					)}
+					{waiting.map(row)}
+					{!!completed.length && (
+						<Disclosure title={'已完成 · ' + completed.length + ' 项'}>{completed.map(row)}</Disclosure>
+					)}
+				</>
+			)}
+		</Drawer>
 	);
 }

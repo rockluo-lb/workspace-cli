@@ -19,6 +19,7 @@
 	background: white;
 	border-bottom: 1px solid #e2e6ef;
 }
+.detailBar,
 .bar,
 :global(main) {
 	width: min(1180px, 92%);
@@ -273,4 +274,39 @@
 }
 .milestones > a {
 	font-weight: 500;
+}
+
+.detailBar,
+.crumb {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	flex-wrap: wrap;
+}
+.detailBar {
+	min-height: 58px;
+	padding: 10px 0;
+	gap: 8px 18px;
+}
+.detailBar .brand {
+	font-size: 20px;
+}
+.crumb {
+	color: #a3a9b7;
+	font-size: 13px;
+}
+.crumb::before {
+	content: '/';
+}
+.crumb a {
+	color: #60697e;
+}
+.crumb a:hover {
+	color: #405aca;
+}
+.crumb b {
+	color: #242d40;
+}
+.detailBar .live {
+	flex-wrap: wrap;
 }

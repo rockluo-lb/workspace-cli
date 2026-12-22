@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Spin } from 'antd';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Link, NavLink, Route, Routes, useLocation } from 'react-router';
+import { Link, NavLink, Route, Routes, useLocation, useMatch } from 'react-router';
 import { client } from './api/client';
 import { overview } from './api/tasks';
 import s from './shared/style.module.css';
@@ -14,6 +14,7 @@ export function App() {
 	const [connected, setConnected] = useState(false);
 	const location = useLocation();
 	const project = new URLSearchParams(location.search).get('workspace');
+	const detailKey = useMatch('/tasks/:key')?.params.key;
 	const memoryPage = location.pathname === '/memory';
 	const q = useQuery({ queryKey: ['overview', window.location.origin], queryFn: overview, enabled: !memoryPage });
 	const workspace = memoryPage ? undefined : q.data?.workspace;
@@ -37,10 +38,18 @@ export function App() {
 		};
 	}, [workspace]);
 	const data = q.data;
+	const sync = (
+		<span>
+			{q.dataUpdatedAt ? '最后同步 ' + new Date(q.dataUpdatedAt).toLocaleTimeString() : '正在同步'}{' '}
+			<Button size="small" type="text" loading={q.isFetching} onClick={() => void client.invalidateQueries()}>
+				刷新
+			</Button>
+		</span>
+	);
 	return (
 		<>
 			<header>
-				<div className={s.bar}>
+				<div className={detailKey ? s.detailBar : s.bar}>
 					<Link className={s.brand} to="/">
 						<svg width="32" height="32" viewBox="0 0 32 32">
 							<rect width="32" height="32" fill="#4662de" rx="9" />
@@ -55,27 +64,36 @@ export function App() {
 						</svg>
 						Vibe
 					</Link>
-					<nav>
-						{[
-							['/', '概览'],
-							['/decisions', '人工决策'],
-							['/acceptance', '验收与交付'],
-							[
-								project ? '/memory?view=project&workspace=' + encodeURIComponent(project) : '/memory',
-								'记忆宫殿',
-							],
-						].map(([url, title]) => (
-							<NavLink key={url} to={url}>
-								{title}
-							</NavLink>
-						))}
-					</nav>
+					{detailKey ? (
+						<div className={s.crumb}>
+							<Link to="/">任务概览</Link> / <b>{detailKey}</b>
+						</div>
+					) : (
+						<nav>
+							{[
+								['/', '概览'],
+								['/decisions', '人工决策'],
+								['/acceptance', '验收与交付'],
+								[
+									project
+										? '/memory?view=project&workspace=' + encodeURIComponent(project)
+										: '/memory',
+									'记忆宫殿',
+								],
+							].map(([url, title]) => (
+								<NavLink key={url} to={url}>
+									{title}
+								</NavLink>
+							))}
+						</nav>
+					)}
 					{memoryPage ? (
 						<div className={s.live}>仅本机 · 自建可编辑，导入只读</div>
 					) : (
 						<div className={s.live}>
 							<i style={{ background: connected ? '#16ab81' : '#e59328' }} />
-							{connected ? '已连接' : '连接中断 · 正在重连'}
+							{!connected ? '连接中断 · 正在重连' : detailKey ? null : '已连接'}
+							{detailKey && sync}
 						</div>
 					)}
 				</div>
@@ -87,27 +105,17 @@ export function App() {
 					</Suspense>
 				) : (
 					<>
-						<div className={s.meta}>
-							<span>
-								全部本地项目 · {data?.name} /{' '}
-								{[data?.approvalsEnabled && '决策确认', data?.feedbackEnabled && '验收反馈']
-									.filter(Boolean)
-									.join(' · ') || '本地任务管理'}
-							</span>
-							<span>
-								{q.dataUpdatedAt
-									? '最后同步 ' + new Date(q.dataUpdatedAt).toLocaleTimeString()
-									: '正在同步'}{' '}
-								<Button
-									size="small"
-									type="text"
-									loading={q.isFetching}
-									onClick={() => void client.invalidateQueries()}
-								>
-									刷新
-								</Button>
-							</span>
-						</div>
+						{!detailKey && (
+							<div className={s.meta}>
+								<span>
+									全部本地项目 · {data?.name} /{' '}
+									{[data?.approvalsEnabled && '决策确认', data?.feedbackEnabled && '验收反馈']
+										.filter(Boolean)
+										.join(' · ') || '本地任务管理'}
+								</span>
+								{sync}
+							</div>
+						)}
 						{q.isError && <Alert type="error" title={q.error.message} />}
 						{q.isPending && <Spin />}
 						{data && !q.isError && (
