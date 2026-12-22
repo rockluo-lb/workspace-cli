@@ -1,6 +1,7 @@
-import { Pagination, Select, Tag, Typography } from 'antd';
+import { Empty, Input, Pagination, Select, Tag } from 'antd';
 import { useState } from 'react';
 import type { LearningEvent, LearningItem } from '../../src/contracts/learning';
+import { MemoryButton } from './MemoryButton';
 import s from './Palace.module.css';
 const actions: Record<LearningEvent['action'], string> = {
 	'finding': '记录问题',
@@ -20,104 +21,161 @@ const labels = { pending: '待审核', observing: '观察中', accepted: '已采
 const kinds = { decision: '项目决策', review: '交接与修复', finding: '问题与偏差', files: '关联文件' };
 const statuses = { pending: '候选', approved: '已批准', rejected: '已拒绝' };
 const size = 8;
-export default function LearningPanel({ items }: { items: LearningItem[] }) {
-	const [filter, setFilter] = useState('all');
-	const [kind, setKind] = useState('all');
-	const [page, setPage] = useState(1);
-	const shown = items.filter(
-		(item) =>
-			(kind === 'all' || kind === item.kind) &&
-			(filter === 'all' ||
-				filter === item.status ||
-				(item.paused && filter === 'paused') ||
-				(filter === 'signals' && (item.paused || item.state !== 'observing')))
+const filters = { pending: '待审核', approved: '已批准', rejected: '已拒绝', signals: '纠正与复核', all: '全部' };
+type Filter = keyof typeof filters;
+function matches(item: LearningItem, filter: Filter) {
+	return (
+		filter === 'all' ||
+		item.status === filter ||
+		(filter === 'signals' && (item.paused || item.state !== 'observing'))
 	);
+}
+
+export default function LearningPanel({ items, workspace }: { items: LearningItem[]; workspace: string }) {
+	const [filter, setFilter] = useState<Filter>(items.some((i) => i.status === 'pending') ? 'pending' : 'all');
+	const [kind, setKind] = useState('all');
+	const [search, setSearch] = useState('');
+	const [page, setPage] = useState(1);
+	const query = search.trim().toLowerCase();
+	const visible = items.filter(
+		(item) =>
+			(kind === 'all' || item.kind === kind) &&
+			(!query ||
+				[item.text, item.suggestion, ...item.tasks].some((value) => value?.toLowerCase().includes(query)))
+	);
+	const shown = visible
+		.filter((item) => matches(item, filter))
+		.sort((a, b) => b.verified.length - a.verified.length || b.tasks.length - a.tasks.length);
 	const current = Math.min(page, Math.max(1, Math.ceil(shown.length / size)));
 	return (
-		<section>
-			<div className={s.row}>
-				<h2>学习记录 · {shown.length} 条</h2>
-				<Select
-					aria-label="经验分类"
-					value={kind}
-					onChange={(value) => {
-						setKind(value);
-						setPage(1);
-					}}
-					options={[
-						{ value: 'all', label: '全部分类' },
-						...Object.entries(kinds).map(([value, label]) => ({ value, label })),
-					]}
-				/>
-				<Select
-					aria-label="复盘范围"
-					style={{ minWidth: 155 }}
-					value={filter}
-					onChange={(value) => {
-						setFilter(value);
-						setPage(1);
-					}}
-					options={[
-						...Object.entries(statuses).map(([value, label]) => ({ value, label })),
-						{ value: 'signals', label: '纠正建议与失效项' },
-						{ value: 'paused', label: '仅待复核' },
-						{ value: 'all', label: '全部项目经验' },
-					]}
-				/>
-			</div>
-			<small>同一工单只计一次。仅已批准且有效的经验可供其他任务检索。采纳纠正建议后仍需单独批准经验。</small>
-			{!shown.length && <p>当前没有匹配的记录。</p>}
-			{shown.slice((current - 1) * size, current * size).map((item) => (
-				<div className={s.item} key={item.revision}>
-					<Tag>{kinds[item.kind]}</Tag>
-					<Tag color={item.status === 'approved' ? 'green' : 'default'}>{statuses[item.status]}</Tag>
-					{(item.paused || item.state !== 'observing') && (
-						<Tag color={item.paused ? 'red' : 'blue'}>
-							{item.paused ? '暂停 · 待复核' : labels[item.state]}
-						</Tag>
-					)}
-					<b>{item.text}</b>
-					<p>
-						{item.tasks.length} 张工单 · {item.verified.length} 次独立验证 · {item.tasks.join('、')}
-					</p>
-					{item.suggestion && (
-						<details>
-							<summary>查看建议与说明</summary>
-							{item.suggestion}
-						</details>
-					)}
-					{item.distill && !item.paused && item.state !== 'rejected' && (
-						<p>可另立任务，将验证方法整理为 Skill、回归测试或 CLI 检查。</p>
-					)}
-					{item.blocked.map((reason) => (
-						<p key={reason}>请先核对关联项 · {reason}</p>
+		<section className={s.inbox}>
+			<div className={s.heading}>
+				<div className={s.filters}>
+					{(Object.keys(filters) as Filter[]).map((key) => (
+						<button
+							type="button"
+							key={key}
+							aria-pressed={key === filter}
+							onClick={() => {
+								setFilter(key);
+								setPage(1);
+							}}
+						>
+							{filters[key]} <span>{visible.filter((i) => matches(i, key)).length}</span>
+						</button>
 					))}
-					<details>
-						<summary>来源、版本与操作</summary>
-						{item.sources.map((source, i) => (
-							<div key={i}>
-								<small>{source}</small>
-							</div>
-						))}
-						{item.history.map((e) => (
-							<div key={e.version}>
-								v{e.version} · {actions[e.action]} · {e.source} {e.detail}{' '}
-								<small>{new Date(e.time).toLocaleString()}</small>
-							</div>
-						))}
-						{item.actions
-							.filter((action) => !['counterexample', 'track-file', 'track-dependency'].includes(action))
-							.map((action) => (
-								<div className={s.command} key={action}>
-									<b>{actions[action]}</b>
-									<Typography.Text code copyable>
-										{'vibe memory revise --action ' + action + ' --revision ' + item.revision}
-									</Typography.Text>
-								</div>
-							))}
-					</details>
 				</div>
-			))}
+				<div className={s.controls}>
+					<Select
+						aria-label="经验分类"
+						value={kind}
+						onChange={(value) => {
+							setKind(value);
+							setPage(1);
+						}}
+						options={[
+							{ value: 'all', label: '全部分类' },
+							...Object.entries(kinds).map(([value, label]) => ({ value, label })),
+						]}
+					/>
+					<Input
+						allowClear
+						aria-label="搜索项目经验"
+						placeholder="搜索内容、建议或工单号"
+						value={search}
+						onChange={(e) => {
+							setSearch(e.target.value);
+							setPage(1);
+						}}
+					/>
+				</div>
+			</div>
+			<p className={s.hint}>批准后，其他任务可检索这条经验。拒绝后停止引用，可在「已拒绝」中重新批准。</p>
+			{!shown.length && (
+				<Empty
+					image={Empty.PRESENTED_IMAGE_SIMPLE}
+					description={filter === 'pending' && !query && kind === 'all' ? '暂无待审核经验' : '暂无匹配记录'}
+				/>
+			)}
+			{shown.slice((current - 1) * size, current * size).map((item) => {
+				const { id, revision, status } = item;
+				const canApprove = !item.paused && item.state !== 'rejected';
+				return (
+					<article className={s.lesson} key={id}>
+						<div>
+							<div className={s.tags}>
+								<Tag color={item.kind === 'finding' ? 'gold' : 'geekblue'}>{kinds[item.kind]}</Tag>
+								{item.tasks.join('、')}
+								{!!item.verified.length && <Tag color="green">已验证 · {item.verified.length}</Tag>}
+								{status !== filter && <Tag>{statuses[status]}</Tag>}
+								{item.paused && <Tag color="red">已暂停</Tag>}
+								{item.state !== 'observing' && <Tag>纠正建议 · {labels[item.state]}</Tag>}
+							</div>
+							<details className={s.evidence}>
+								<summary>
+									<strong>{item.text}</strong>
+									{item.suggestion && <em>{item.suggestion}</em>}
+									<span>查看详情</span>
+								</summary>
+
+								{item.distill && <p>可考虑整理为项目规范或回归检查。</p>}
+								<b>来源与历史</b>
+								{item.sources.map((source, i) => (
+									<div key={i}>{source}</div>
+								))}
+								{item.history.map((e) => (
+									<div key={e.version}>
+										{new Date(e.time).toLocaleString('zh-CN')} · {actions[e.action]} · {e.source}{' '}
+										{e.detail}
+									</div>
+								))}
+							</details>
+							{item.blocked.map((reason) => (
+								<p key={reason}>请先核对关联项 · {reason}</p>
+							))}
+							{item.state === 'pending' && <small>采纳纠正建议后，仍需单独批准经验。</small>}
+							{item.actions.map((action) => {
+								if (
+									action !== 'accept' &&
+									action !== 'reject' &&
+									action !== 'undo' &&
+									action !== 'restore'
+								)
+									return null;
+								return (
+									<MemoryButton
+										key={action}
+										size="small"
+										type="link"
+										decision={{ type: 'correction', workspace, revision, action }}
+									>
+										{actions[action]}
+									</MemoryButton>
+								);
+							})}
+						</div>
+						<div className={s.controls}>
+							{status !== 'rejected' && (
+								<MemoryButton
+									decision={{ type: 'lesson', workspace, revision, id, status: 'rejected' }}
+								>
+									拒绝
+								</MemoryButton>
+							)}
+							{status !== 'approved' && (
+								<MemoryButton
+									type="primary"
+									disabled={!canApprove}
+									title={!canApprove ? '请先恢复使用或撤销纠正建议的拒绝决定' : undefined}
+									decision={{ type: 'lesson', workspace, revision, id, status: 'approved' }}
+								>
+									{status === 'rejected' ? '重新批准' : '批准'}
+								</MemoryButton>
+							)}
+						</div>
+					</article>
+				);
+			})}
 			<Pagination
 				hideOnSinglePage
 				showSizeChanger={false}

@@ -1,22 +1,3 @@
-.grid {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 16px;
-	margin-top: 20px;
-}
-.grid section {
-	margin: 0;
-}
-.lock {
-	grid-column: span 2;
-	color: #596781;
-}
-.value {
-	display: block;
-	font-size: 32px;
-	color: #3856ce;
-	margin-bottom: 8px;
-}
 .row,
 .command {
 	display: flex;
@@ -39,15 +20,6 @@
 }
 .item div {
 	margin-top: 6px;
-}
-@media (max-width: 800px) {
-	.grid {
-		grid-template-columns: 1fr;
-		gap: 10px;
-	}
-	.lock {
-		grid-column: auto;
-	}
 }
 .item summary {
 	cursor: pointer;
@@ -119,4 +91,113 @@
 	overflow-wrap: anywhere;
 	max-height: 65vh;
 	overflow: auto;
+}
+
+.inbox {
+	margin-top: 0;
+}
+.filters,
+.controls,
+.tags {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.controls {
+	flex-wrap: nowrap;
+	max-width: 100%;
+}
+.filters button {
+	background: transparent;
+	border: 0;
+	border-radius: 8px;
+	padding: 8px 10px;
+	color: #50607b;
+	font: inherit;
+	cursor: pointer;
+}
+.filters button:hover,
+.filters button[aria-pressed='true'] {
+	color: #2d49c1;
+	background: #edf1ff;
+}
+.filters button[aria-pressed='true'] {
+	font-weight: 650;
+}
+.filters span {
+	font-variant-numeric: tabular-nums;
+}
+.hint,
+.tags {
+	color: #596781;
+	font-size: 13px;
+}
+.lesson {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 16px;
+	padding: 18px 0;
+	border-top: 1px solid #e7ebf4;
+	overflow-wrap: anywhere;
+}
+.evidence {
+	font-size: 13px;
+	color: #55637c;
+}
+.evidence summary {
+	cursor: pointer;
+	list-style: none;
+	margin-top: 7px;
+}
+.evidence strong {
+	display: block;
+	color: #19253d;
+	font-size: 15px;
+	font-weight: 560;
+}
+.evidence:not([open]) strong {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+.evidence em {
+	display: block;
+	font-style: normal;
+}
+.evidence:not([open]) em {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.evidence summary span {
+	color: #3653cc;
+}
+.evidence[open] summary span {
+	font-size: 0;
+}
+.evidence[open] summary span::after {
+	content: '收起详情';
+	font-size: 13px;
+}
+.evidence[open] em {
+	color: #243756;
+	background: #f6f8fc;
+	padding: 10px 14px;
+	border-radius: 8px;
+	white-space: pre-wrap;
+}
+@media (max-width: 640px) {
+	.lesson {
+		grid-template-columns: 1fr;
+		gap: 8px;
+	}
+	.filters {
+		gap: 3px;
+	}
+	.filters button {
+		padding: 6px;
+	}
 }

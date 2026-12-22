@@ -84,7 +84,7 @@ In **工作台概览 → 全部任务**, select **删除** and check the project
 
 #### 项目规范与技能
 
-任务初始化、构建上下文及生成计划评审简报时，Vibe 自动同步当前项目的规范和技能到本地记忆宫殿。打开 **记忆宫殿 → 项目级 → 项目规范与技能** 可查看数量、来源和最近更新时间。同步无需绑定或迁移经验库，内容未变时不会重复写入。删除的来源在下次同步时移除。同步失败时直接使用当前项目文件。
+任务初始化、构建上下文及生成计划评审简报时，Vibe 自动同步当前项目的规范和技能到本地记忆宫殿。打开 **记忆宫殿 → 项目级 → 规范与技能** 可查看数量、来源和最近更新时间。同步无需绑定或迁移经验库，内容未变时不会重复写入。删除的来源在下次同步时移除。同步失败时直接使用当前项目文件。
 
 规范来源包括根目录的 `AGENTS.md`、`CLAUDE.md`、`.github/copilot-instructions.md` 和 `.cursor/rules`、`.claude/rules` 下的 Markdown 规则。技能优先遵循 `vibe.skills.json` 的显式路由。没有清单时，从项目内的 `.cursor`、`.agents`、`.claude`、`.codex`、`.github` 下发现 `skills/*/SKILL.md`，按真实路径去重，跳过项目外链接和大于 1 MiB 的技能文件。仅限手动调用的技能不加入自动参考列表。
 
@@ -110,7 +110,7 @@ Use a private local state root outside the working directory (default `~/.vibe`)
 
 ### Local preferences and decisions (M2)
 
-After enabling a directory, open **记忆宫殿 → 偏好与裁决**. Review the proposed value, overlapping roles, earlier versions and sources. Choose a scope and run the command displayed by the dashboard in the same directory. Refresh to check the result. To propose a preference independently of a task, use a stable topic and a distinct source identifier for each observation.
+Open **记忆宫殿 → 项目级 → 偏好裁决** to compare proposals, roles, earlier versions and sources. Select a scope and confirm in the panel. Use 当前偏好 to undo the current version. To propose a preference independently of a task, use a stable topic and a distinct source identifier for each observation.
 
 ```bash
 vibe memory propose --topic tests.policy --value 'Add unit tests on request' --source manual-1 --role coding
@@ -147,7 +147,7 @@ Set `VIBE_MEMORY_MAX_ITEMS` or `VIBE_MEMORY_MAX_TOKENS` to lower either cap. Set
 
 In an enabled directory, `vibe learn KEY` counts distinct tasks after the existing verification gates pass. Two tasks with the same finding produce a single correction for review. Two independently verified fixes can suggest a separate Skill, test or CLI improvement. Each fix requires a resolved finding in a later passing review and evidence for each linked acceptance criterion in the current passing verification. No business files are modified.
 
-Use **记忆宫殿 → 复盘与纠正** or `vibe memory learning` for history and available actions. Run one of these commands with the latest item revision, then refresh.
+Use **记忆宫殿 → 项目级 → 经验审核** to approve or reject project lessons. The 纠正与复核 filter shows correction decisions and suspended items. The panel checks the selected workspace and revision on each write. CLI users can inspect history with `vibe memory learning` and run the following actions with the latest item revision.
 
 ```bash
 vibe memory revise --action accept --revision <digest>

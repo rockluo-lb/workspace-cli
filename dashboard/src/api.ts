@@ -8,6 +8,7 @@ import {
 	type Task,
 } from '../../src/contracts/dashboard';
 import { learningSchema } from '../../src/contracts/learning';
+import type { MemoryDecision } from '../../src/contracts/memory-decision';
 import { palaceSchema } from '../../src/contracts/palace';
 import { preferencesSchema } from '../../src/contracts/preferences';
 import { recallResult, type RecallRequest } from '../../src/contracts/recall';
@@ -133,8 +134,16 @@ export async function userSkill(name: string) {
 	return skillDocument.parse(await (await request('/memory/skills/' + encodeURIComponent(name))).json());
 }
 export async function saveSkill(input: SkillChange) {
+	return postMemory('skills', input);
+}
+
+export function decideMemory(input: MemoryDecision) {
+	return postMemory('decisions', input);
+}
+
+async function postMemory(route: 'skills' | 'decisions', input: SkillChange | MemoryDecision) {
 	const { csrf } = await (await request('/csrf')).json();
-	const response = await fetch(api + '/memory/skills', {
+	const response = await fetch(api + '/memory/' + route, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', 'X-Vibe-CSRF': csrf },
 		body: JSON.stringify(input),

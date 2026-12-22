@@ -2,6 +2,7 @@ import { Input, Select, Tabs, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import type { Preferences } from '../../src/contracts/preferences';
 import { Disclosure } from './Disclosure';
+import { MemoryButton } from './MemoryButton';
 import s from './Palace.module.css';
 
 const scopes = { project: '项目例外', user: '个人偏好' };
@@ -19,10 +20,10 @@ const hints = {
 	project: '只修改当前目录的设置，保留个人默认值。',
 	once: '只记录本次任务选择，不修改长期偏好或任务审批。',
 	keep: '拒绝这条建议，保留现有设置。',
-	defer: '保留在待处理列表，原确认命令将失效。',
+	defer: '保留在待处理列表，稍后可重新选择。',
 };
 type Pending = Preferences['pending'][number];
-function Decision({ item }: { item: Pending }) {
+function Decision({ item, workspace }: { item: Pending; workspace: string }) {
 	const [choice, setChoice] = useState<keyof typeof labels>();
 	return (
 		<div className={s.item}>
@@ -59,17 +60,20 @@ function Decision({ item }: { item: Pending }) {
 					onChange={setChoice}
 					options={item.options.map((value) => ({ value, label: labels[value] }))}
 				/>
-				{choice && <span>{hints[choice]}</span>}
+				{choice && (
+					<MemoryButton
+						type="primary"
+						confirm={hints[choice]}
+						decision={{ workspace, type: 'preference', revision: item.revision, choice }}
+					>
+						确认选择
+					</MemoryButton>
+				)}
 			</div>
-			{choice && (
-				<Typography.Text code copyable>
-					{'vibe memory resolve --choice ' + choice + ' --revision ' + item.revision}
-				</Typography.Text>
-			)}
 		</div>
 	);
 }
-export default function PreferencePanel({ data }: { data: Preferences }) {
+export default function PreferencePanel({ data, workspace }: { data: Preferences; workspace: string }) {
 	const [query, setQuery] = useState('');
 	const match = ({ topic }: { topic: string }) => topic.includes(query.trim().toLowerCase());
 	const pending = data.pending.filter(match);
@@ -89,14 +93,14 @@ export default function PreferencePanel({ data }: { data: Preferences }) {
 					onChange={(event) => setQuery(event.target.value)}
 				/>
 			</div>
-			<p>在当前目录执行复制的命令，然后刷新查看结果。符合条件的偏好仅影响后续简报。</p>
+			<p>选择作用范围并确认后，偏好将在后续简报中生效。</p>
 			<Tabs
 				items={[
 					{
 						key: 'pending',
 						label: '待处理 · ' + pending.length,
 						children: pending.length ? (
-							pending.map((item) => <Decision key={item.revision} item={item} />)
+							pending.map((item) => <Decision workspace={workspace} key={item.revision} item={item} />)
 						) : (
 							<p>暂无匹配的待处理提案。</p>
 						),
@@ -112,13 +116,12 @@ export default function PreferencePanel({ data }: { data: Preferences }) {
 									<p>{item.value}</p>
 									<Disclosure title="查看来源">{item.sources.join('、')}</Disclosure>
 									{item.undo && (
-										<details>
-											<summary>撤销此版本</summary>
-											<p>恢复上一版本。首个版本将归档。</p>
-											<Typography.Text code copyable>
-												{'vibe memory undo --revision ' + item.undo}
-											</Typography.Text>
-										</details>
+										<MemoryButton
+											confirm={'撤销' + scopes[item.scope] + '并恢复上一版本？首个版本将归档。'}
+											decision={{ workspace, type: 'undoPreference', revision: item.undo }}
+										>
+											撤销此版本
+										</MemoryButton>
 									)}
 								</div>
 							))
