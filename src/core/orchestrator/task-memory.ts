@@ -1,12 +1,13 @@
+import { workspaceId } from '../shared/state-paths.js';
 import path from 'node:path';
 import { requireDecisions } from '../approval/decision.js';
-import { learnLessons, listLessons } from '../memory/backend.js';
+import { listLessons } from '../memory/backend.js';
 import { selectMemory } from '../memory/brief-memory.js';
-import { candidatesFromTask, latestHandoffByStep, renderHandoff } from '../memory/lessons.js';
-import { findingCandidates, retrospective } from '../memory/retrospective.js';
+import { latestHandoffByStep, renderHandoff } from '../memory/lessons.js';
+import { retrospective } from '../memory/retrospective.js';
+import { learnDelivery } from '../memory/workflow-learning.js';
 import { loadProjectRules } from '../repo/project-rules.js';
 import { AppError } from '../shared/errors.js';
-import { workspaceId } from '../shared/state-paths.js';
 import type {
 	BriefOptions,
 	BriefResult,
@@ -157,14 +158,7 @@ export async function learnTask(
 	const { plan, progress, verified } = await requireDelivery(services, jiraKey, 'learn');
 	const results = await runHistory(services, jiraKey, progress);
 	const retro = options?.retro === false ? undefined : await writeRetro(services, jiraKey, progress, plan, results);
-	const scope = workspaceId(services.deps.rootDir);
-	const handoffLog = (await services.deps.taskStore.readLog(jiraKey, 'handoff.md')) ?? '';
-	const merged = await learnLessons(services.deps.rootDir, jiraKey, [
-		...candidatesFromTask(jiraKey, plan, handoffLog, scope),
-		...findingCandidates(results, scope, plan, verified),
-	]);
-
-	await services.deps.taskStore.appendLog(jiraKey, 'learn.log', `created=${merged.created} merged=${merged.merged}`);
+	const merged = await learnDelivery(services.deps, progress, plan, results, verified);
 	return {
 		jiraKey,
 		...(retro && { retroPath: retro.reportPath }),

@@ -1,8 +1,8 @@
 import type { RoleResult } from '../contracts/role-result-schema.js';
 import { workspaceId } from '../shared/state-paths.js';
-import type { LocalFix, WorkflowOrchestratorDeps } from '../shared/types.js';
+import type { ExecutionPlan, LocalFix, ProgressState, WorkflowOrchestratorDeps } from '../shared/types.js';
 import { learnLessons } from './backend.js';
-import type { LessonCandidate } from './lessons.js';
+import { candidatesFromTask, type LessonCandidate } from './lessons.js';
 import { ensureProjectMemory } from './palace.js';
 import { findingCandidates } from './retrospective.js';
 
@@ -38,6 +38,30 @@ export function repairCandidates(key: string, scope: string, fixes: LocalFix[]):
 				]
 			: []
 	);
+}
+
+export async function learnDelivery(
+	deps: WorkflowOrchestratorDeps,
+	progress: ProgressState,
+	plan: ExecutionPlan,
+	results: RoleResult[],
+	verified?: RoleResult
+) {
+	const key = progress.jiraKey;
+	const root = deps.rootDir;
+	const scope = workspaceId(root);
+	const handoff = (await deps.taskStore.readLog(key, 'handoff.md')) ?? '';
+	if (progress.portable && !(await ensureProjectMemory(root)))
+		throw Error('Project memory inactive. Check vibe memory status.');
+	const candidates = [
+		...candidatesFromTask(key, plan, handoff, scope),
+		...findingCandidates(results, scope, plan, verified),
+		...results.flatMap((r) => observations(r, scope)),
+		...repairCandidates(key, scope, progress.fixes ?? []),
+	];
+	const merged = await learnLessons(root, key, candidates, !!progress.portable);
+	await deps.taskStore.appendLog(key, 'learn.log', 'created=' + merged.created + ' merged=' + merged.merged);
+	return merged;
 }
 
 export async function observeStage(deps: WorkflowOrchestratorDeps, key: string, event: RoleResult | LocalFix) {
