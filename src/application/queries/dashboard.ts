@@ -1,5 +1,6 @@
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { z } from 'zod';
 import {
 	detailSchema,
 	keySchema,
@@ -13,6 +14,7 @@ import { renderSpec } from '../../core/contracts/task-spec.js';
 import { createQueryApp } from '../../core/create-app.js';
 import { acceptanceMapping, repairFiles } from '../../core/portable/acceptance.js';
 import { hash } from '../../core/portable/artifacts.js';
+import { checkScreenshotFiles } from '../../core/portable/screenshots.js';
 import { workspaceId } from '../../core/shared/state-paths.js';
 import type { AcceptanceFeedback, ExecutionPlan, ProgressState, TaskStatus } from '../../core/shared/types.js';
 import { readUsage } from '../../core/state/host-usage.js';
@@ -141,6 +143,14 @@ function feedbackState(
 	if (!reviewed) return 'review';
 	return passed ? 'passed' : 'verify';
 }
+
+const screenshotLinks = z.array(
+	z.object({
+		criteria: z.array(z.string()).min(1),
+		reference: z.string().startsWith('screenshots/'),
+		observation: z.string().trim().min(1),
+	})
+);
 
 export async function dashboardQueries(root: string, approvalsEnabled = false, feedbackEnabled = false) {
 	const { taskStore, orchestrator, stateRoot } = await createQueryApp(root);
@@ -411,6 +421,34 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 
 		return { usage, todos };
 	}
+	async function addScreenshotLinks({ dir, files, receipts }: Activity, matrix: Task['matrix']) {
+		const result = receipts.verification;
+		if (result?.role !== 'verify' || !matrix.length) return;
+		const name = 'attempts/' + result.attemptId + '/screenshot-links.json';
+		if (!files.has(name)) return;
+		const links = screenshotLinks.parse(JSON.parse(await readFile(path.join(dir, name), 'utf8')));
+		await checkScreenshotFiles(
+			path.dirname(path.join(dir, name)),
+			result.jiraKey,
+			new Set(links.map((link) => link.reference))
+		);
+		for (const item of matrix) {
+			if (!item.verification) continue;
+			const extra = links
+				.filter((link) => link.criteria.includes(item.id))
+				.map(({ reference, observation }) => ({
+					kind: 'visual',
+					reference,
+					observation: '补充对照 · ' + observation,
+				}));
+			if (extra.length)
+				item.verification = {
+					...item.verification,
+					evidence: [...(item.verification.evidence ?? []), ...extra],
+				};
+		}
+	}
+
 	async function snapshot(key: string) {
 		const taskData = await readActivity(key);
 		const { dir, files, p, plan, issue, runId } = taskData;
@@ -465,6 +503,9 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 						)
 					: [],
 		});
+		await addScreenshotLinks(taskData, parsed.matrix).catch(() =>
+			parsed.warnings.push('补充截图对照无法核实，已隐藏。')
+		);
 		if ((await inventory(dir)).revision !== taskData.inventoryRevision) throw new SnapshotChanged();
 		const task: Task = JSON.parse(JSON.stringify(parsed, (_k, v) => (typeof v === 'string' ? redact(v) : v)));
 		return {

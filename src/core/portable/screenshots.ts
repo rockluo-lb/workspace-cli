@@ -78,6 +78,10 @@ export async function checkScreenshots(dir: string, result: RoleResult) {
 			);
 		for (const shot of shots) refs.add(shot.reference);
 	}
+	return checkScreenshotFiles(dir, result.jiraKey, refs);
+}
+
+export async function checkScreenshotFiles(dir: string, jiraKey: string, refs: Set<string>) {
 	if (!refs.size) return;
 	const root = await realpath(dir);
 	for (const ref of refs) {
@@ -85,7 +89,7 @@ export async function checkScreenshots(dir: string, result: RoleResult) {
 		const file = path.join(root, ref);
 		if (
 			!match ||
-			!ref.startsWith('screenshots/' + result.jiraKey + '-') ||
+			!ref.startsWith('screenshots/' + jiraKey + '-') ||
 			(await realpath(file).catch(() => null)) !== file
 		)
 			throw invalid('Use a screenshot reference from this verification attempt.');
