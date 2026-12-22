@@ -170,6 +170,7 @@ export async function assembleBrief(input: {
 			'Check applicable project rules and existing patterns first. Apply settled defaults without a TODO. Report actual conflicts, implementation deviations and missing designs in deviations with stable id, kind (implementation or design-gap), expected, observed and disposition. Use priority blocking for unresolved delivery blockers, important by default or advisory for suggestions. Include source and evidence when available. Reviewers and verifiers should name the responsible dev. Reuse IDs on follow-up and flag unresolved blockers.',
 			...(options.role === 'coding'
 				? [
+						'Comment only to explain a non-obvious critical constraint or why the implementation deviates from the expected behavior. Skip comments that restate the code.',
 						devOwner(selectedStep!).startsWith('infra')
 							? 'Infrastructure Dev: inspect existing components and callers. Prefer reuse, composition and configuration. Build shared capabilities only for demonstrated needs and hand off compatibility constraints.'
 							: 'Business Dev: use agreed shared capabilities for pages, logic, APIs, permissions and failure states. Consult Lead before changing a shared contract.',
