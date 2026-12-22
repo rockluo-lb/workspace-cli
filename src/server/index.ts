@@ -24,11 +24,12 @@ import {
 	keySchema,
 	todoInput,
 } from '../contracts/dashboard.js';
+import { memoryDecision } from '../contracts/memory-decision.js';
 import { recallRequest, recallResult } from '../contracts/recall.js';
 import { linkParams, skillChange, skillName } from '../contracts/user-skills.js';
-import { learning } from '../core/memory/backend.js';
+import { learning, reviseLearning, setLessonStatus } from '../core/memory/backend.js';
 import { palaceStatus } from '../core/memory/palace.js';
-import { preferences } from '../core/memory/preferences.js';
+import { preferences, resolveProposal, undoPreference } from '../core/memory/preferences.js';
 import { recall } from '../core/memory/retrieval.js';
 import { changeSkill, listSkills, readLinkedSkill, readSkill, SkillConflict } from '../core/memory/user-skills.js';
 import { AppError } from '../core/shared/errors.js';
@@ -245,6 +246,39 @@ export async function createDashboardServer(
 		if (!selected) return;
 		return { root: selected.root, projects: projects.map(({ id, name }) => ({ id, name: redact(name) })) };
 	}
+	app.post(api + '/memory/decisions', async (req, reply) => {
+		if (
+			req.headers.origin !== 'http://' + host ||
+			req.headers['x-vibe-csrf'] !== csrf ||
+			Object.keys(req.query as object).length
+		)
+			return reply.code(403).send();
+		const parsed = memoryDecision.safeParse(req.body);
+		if (!parsed.success) return reply.code(400).send();
+		const input = parsed.data;
+		const selected = await memoryProject({ workspace: input.workspace });
+		if (!selected) return reply.code(404).send();
+		const { root } = selected;
+		try {
+			switch (input.type) {
+				case 'lesson':
+					await setLessonStatus(root, input.id, input.status, input.revision);
+					break;
+				case 'correction':
+					await reviseLearning(root, input.revision, input.action);
+					break;
+				case 'preference':
+					await resolveProposal(root, input.revision, input.choice);
+					break;
+				case 'undoPreference':
+					await undoPreference(root, input.revision);
+					break;
+			}
+			return reply.code(204).send();
+		} catch {
+			return reply.code(409).send({ error: '未能保存决策，请核对最新记录和项目库状态。' });
+		}
+	});
 	app.post(api + '/memory/recall', async (req, reply) => {
 		if (req.headers.origin !== 'http://' + host) return reply.code(403).send();
 		const parsed = recallRequest.safeParse(req.body);

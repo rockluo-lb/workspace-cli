@@ -95,10 +95,20 @@ export async function learnLessons(root: string, key: string, candidates: Lesson
 		})
 	);
 }
-export async function setLessonStatus(root: string, id: string, status: 'approved' | 'rejected') {
+export async function setLessonStatus(root: string, id: string, status: 'approved' | 'rejected', revision?: string) {
 	await resolveIdentity(root);
 	return withMemoryLock(() =>
 		access(root, true, (rows, target) => {
+			if (revision !== undefined) {
+				if (!target) throw Error('Project library inactive.');
+				const item = learningView(root, target.lib.db, target.actor, rows).find((row) => row.id === id);
+				if (
+					!item ||
+					item.revision !== revision ||
+					(status === 'approved' && (item.paused || item.state === 'rejected'))
+				)
+					throw Error('Refresh the current lesson before review.');
+			}
 			if (target) return review(target.lib, target.actor, id, status, workspaceId(root));
 			const lesson = rows.find((item) => item.id === id);
 			if (!lesson) throw new AppError('STATE_CORRUPTED', `No lesson with id ${id}.`);
