@@ -87,6 +87,8 @@ function project(root: string, lesson: LessonRecord, history: LearningEvent[], a
 	const revision = digest(JSON.stringify(['learning-v1', actor, lesson, history, blocked, actions]));
 	return {
 		id: lesson.id,
+		kind: lesson.kind,
+		status: lesson.status,
 		text: lesson.text,
 		suggestion: lesson.evidence.find((e) => e.suggestion)?.suggestion,
 		tasks: [...new Set(lesson.evidence.map((e) => e.jiraKey))],

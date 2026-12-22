@@ -21,6 +21,8 @@ export type LearningEvent = z.infer<typeof eventSchema>;
 export const learningSchema = z.array(
 	z.object({
 		id: z.string(),
+		kind: z.enum(['decision', 'review', 'finding', 'files']),
+		status: z.enum(['pending', 'approved', 'rejected']),
 		text: z.string(),
 		suggestion: z.string().optional(),
 		tasks: z.array(z.string()),

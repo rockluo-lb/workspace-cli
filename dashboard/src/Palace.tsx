@@ -108,7 +108,7 @@ function ProjectMemory() {
 				<Disclosure title={`项目规范与技能 · ${guidance.sources.length - skills} 份规范 · ${skills} 项技能`}>
 					<p>
 						最近更新于 {new Date(guidance.updatedAt).toLocaleString('zh-CN')}
-						。准备任务和计划评审时自动同步，独立于经验库的绑定状态。
+						。任务初始化、构建上下文和计划评审时自动同步，独立于经验库的绑定状态。
 					</p>
 					{guidance.sources.map((item) => (
 						<div className={s.item} key={item.file}>
@@ -156,7 +156,7 @@ function ProjectMemory() {
 				)}
 				{hidden ? (
 					<section className={s.lock}>
-						<h2>项目库 · 当前目录</h2>确认当前目录绑定并连接 SQLite
+						<h2>项目库 · 所选项目</h2>确认当前目录绑定并连接 SQLite
 						后，可查看偏好统计和项目经验。任务回执仍按工作区隔离。
 					</section>
 				) : (
@@ -169,7 +169,7 @@ function ProjectMemory() {
 							}}
 						/>
 						<Summary
-							title="项目库 · 当前目录"
+							title="项目库 · 所选项目"
 							counts={{
 								...project,
 								approved: project.approved + active.filter((h) => h.scope === 'project').length,
@@ -179,7 +179,7 @@ function ProjectMemory() {
 				)}
 			</div>
 			{review && <RecallPanel key={workspace} workspace={workspace} />}
-			{q.data.insights && <LearningPanel items={q.data.insights} />}
+			{q.data.insights && <LearningPanel key={workspace} items={q.data.insights} />}
 			{review && <Preferences data={review} />}
 			<section>
 				<h2>记忆迁移</h2>
@@ -197,7 +197,7 @@ function ProjectMemory() {
 					{driver && (
 						<>
 							<p>
-								在当前项目根目录执行命令，完成后点击上方「刷新」。
+								在所选项目根目录执行命令，完成后点击上方「刷新」。
 								{stale
 									? '旧文件有变化，请重新导入并核对。'
 									: mode === 'staged'

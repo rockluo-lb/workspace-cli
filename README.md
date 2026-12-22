@@ -48,7 +48,7 @@ This panel is for human engineers only. The host and workers use workflow CLI co
 
 From any directory, use `vibe dashboard PROJ-123` to open the task in its recorded project. With or without a key, the overview, decisions, acceptance and activity lists include all local projects. Search by partial key, title or project. Each row links to its own workspace, even for duplicate keys.
 
-Discovery uses current task records under the same local state root. The project must still exist and match the recorded workspace ID. When multiple projects have the same key, the current project takes priority. Otherwise select one of the printed IDs with `vibe dashboard PROJ-123 --workspace <id>`. To enable approvals, launch the selected project with `--allow-approvals` in an interactive terminal. Cross-project detail links never enable approvals or feedback or switch the memory library.
+Discovery uses current task records under the same local state root. The project must still exist and match the recorded workspace ID. When multiple projects have the same key, the current project takes priority. Otherwise select one of the printed IDs with `vibe dashboard PROJ-123 --workspace <id>`. To enable approvals, launch the selected project with `--allow-approvals` in an interactive terminal. Cross-project detail links keep approval and feedback permissions unchanged. The Memory Palace link carries the selected task workspace into the project view.
 
 ```bash
 vibe dashboard
@@ -84,7 +84,7 @@ In **工作台概览 → 全部任务**, select **删除** and check the project
 
 #### 项目规范与技能
 
-任务构建上下文及生成计划评审简报时，Vibe 自动同步当前项目的规范和技能到本地记忆宫殿。打开 **记忆宫殿 → 项目记忆 → 项目规范与技能** 可查看数量、来源和最近更新时间。同步无需绑定或迁移经验库，内容未变时不会重复写入。删除的来源在下次同步时移除。同步失败时直接使用当前项目文件。
+任务初始化、构建上下文及生成计划评审简报时，Vibe 自动同步当前项目的规范和技能到本地记忆宫殿。打开 **记忆宫殿 → 项目级 → 项目规范与技能** 可查看数量、来源和最近更新时间。同步无需绑定或迁移经验库，内容未变时不会重复写入。删除的来源在下次同步时移除。同步失败时直接使用当前项目文件。
 
 规范来源包括根目录的 `AGENTS.md`、`CLAUDE.md`、`.github/copilot-instructions.md` 和 `.cursor/rules`、`.claude/rules` 下的 Markdown 规则。技能优先遵循 `vibe.skills.json` 的显式路由。没有清单时，从项目内的 `.cursor`、`.agents`、`.claude`、`.codex`、`.github` 下发现 `skills/*/SKILL.md`，按真实路径去重，跳过项目外链接和大于 1 MiB 的技能文件。仅限手动调用的技能不加入自动参考列表。
 
@@ -92,7 +92,9 @@ In **工作台概览 → 全部任务**, select **删除** and check the project
 
 #### 经验库与用户技能
 
-Open **记忆宫殿** at `/memory` in the authenticated dashboard. It shows the workspace, project fingerprint, migration counts and a sample of up to eight project records after binding. Refresh after each change. Project binding, migration and preference decisions still use CLI commands in the current local directory.
+在 **记忆宫殿 → 项目级** 切换本地项目。项目记录和检索预览使用同一工作区。只有一个任务项目时默认选中该项目。用户技能仍由本机用户共享。
+
+使用导入工单启动工作流时，新项目会自动启用本地经验库。已回退、目录变更、待迁移的项目保留原状态。评审问题、偏差、验收失败和已完成的轻量修复自动记录为候选。验收通过时合并决策、手写交接、修复和验证证据。候选需经批准才可用于其他任务。记忆不可用时研发流程可继续。历史任务满足交付检查后可在对应项目运行 `vibe learn KEY --no-retro` 补录，保留原复盘报告。
 
 Opening **记忆宫殿 → 用户记忆目录 · Skills** initializes an empty private directory at `<state-root>/memory-palace/users/<user-id>/skills` without binding a project or enabling SQLite. Projects under the same account and state root share this directory. Use **新建 Skill** to save Markdown as `<name>/SKILL.md`. Use **查看 / 编辑** to update or delete it. Deleting removes the managed file and preserves unrelated files. Click **复制引用参数** and append the copied `--skill` argument to a new `vibe start PROJ-123` command. Skills are opt-in. Existing run snapshots keep their original content.
 
