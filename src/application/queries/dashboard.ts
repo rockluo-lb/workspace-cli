@@ -1,23 +1,35 @@
 import path from 'node:path';
-import {
-	detailSchema,
-	keySchema,
-	overviewSchema,
-	overviewTaskSchema,
-	type Summary,
-	type Task,
-} from '../../contracts/dashboard.js';
+import { keySchema, overviewTaskSchema, type Summary } from '../../contracts/dashboard.js';
 import { createQueryApp } from '../../core/create-app.js';
 import { workspaceId } from '../../core/shared/state-paths.js';
-import { humanReviewItems } from '../../core/templates/human-review.js';
+import { readUsage } from '../../core/state/host-usage.js';
+import { redactTask, toDashboardOverview, toDashboardTask } from '../transforms/dashboard/task.js';
+
 import { inventory, readArtifact, redact } from './files.js';
 import { taskWorkspaces } from './task-workspaces.js';
+import { activityTodos } from './todos.js';
 
 import { acceptanceDetails } from './acceptance.js';
-import { activityReader } from './activity.js';
+import { activityReader, type Activity } from './activity.js';
 import { addScreenshotLinks, taskArtifacts } from './dashboard/artifacts.js';
-import { decisionDetails, localRecords, planDetails, taskScores } from './dashboard/presentation.js';
 import { taskGuidance, taskStatus } from './dashboard/status.js';
+
+async function localRecords(task: Activity) {
+	const { dir, runId, files, warnings } = task;
+	const usage =
+		runId && files.has('host-usage.json')
+			? await readUsage(dir, runId).catch(() => {
+					warnings.push('工具使用记录暂不可读。');
+					return undefined;
+				})
+			: undefined;
+	const todos = await activityTodos(task).catch(() => {
+		warnings.push('待办记录暂不可读，已暂停清单操作，请检查本机归档文件。');
+		return [];
+	});
+
+	return { usage, todos };
+}
 
 class SnapshotChanged extends Error {}
 
@@ -27,63 +39,28 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 	const { readActivity, canonicalTasks, tasksDir, run } = activityReader(root, app);
 	async function snapshot(key: string) {
 		const taskData = await readActivity(key);
-		const { dir, files, p, plan, issue, runId } = taskData;
-		const { attempts, role, timeline, committed, dispatched } = taskData;
+		const { dir, files, runId, attempts } = taskData;
+
 		const { matrix, acceptance } = acceptanceDetails(taskData, feedbackEnabled);
 		const { displayStatus: phase, blocker } = await taskStatus(orchestrator.portable, taskData, acceptance);
 		const { displayStatus, nextAction, actionKind } = await taskGuidance(orchestrator, taskData, phase);
 		const { artifacts, available } = taskArtifacts(key, runId, files, attempts, displayStatus);
-		timeline.sort((a, b) => b.at.localeCompare(a.at));
-		const decision = decisionDetails(taskData, approvalsEnabled);
-
-		const { usage, todos } = await localRecords(taskData);
-		const parsed = detailSchema.parse({
-			fixes: p.fixes,
-			actionKind,
-			todos,
-			pendingTodos: todos.filter((item) => !item.completion).length,
-			hosts: usage?.hosts,
-			hostUsage: usage?.items,
-			scores: taskScores(p),
-			jiraKey: key,
-			title: issue.summary,
-			runId,
-			status: p.status,
-			profile: p.classification?.profile,
-			displayStatus,
-			revision: taskData.revision,
-			steps: { total: taskData.steps.length, committed },
+		const parsed = toDashboardTask(taskData, {
+			matrix,
 			acceptance,
-			role,
-			canDelete: !dispatched,
+			displayStatus,
 			blocker,
 			nextAction,
-			latest: timeline[0],
-			...decision,
-			description: issue.description ?? '',
-			criteria: issue.acceptanceCriteria ?? [],
-			branch: p.branch,
-			currentStep: p.currentStep,
-			plan: plan && planDetails(plan),
-			timeline,
-			attempts,
-			reviews: attempts.filter((a) => a.role.endsWith('review')),
-			matrix,
+			actionKind,
 			artifacts,
-			warnings: taskData.warnings,
-			guidance:
-				displayStatus === 'Ready' && plan
-					? humanReviewItems(
-							{ plan, progress: p, acceptance: taskData.receipts.verification?.acceptance },
-							'zh-CN'
-						)
-					: [],
+			approvalsEnabled,
+			...(await localRecords(taskData)),
 		});
 		await addScreenshotLinks(taskData, parsed.matrix).catch(() =>
 			parsed.warnings.push('补充截图对照无法核实，已隐藏。')
 		);
 		if ((await inventory(dir)).revision !== taskData.inventoryRevision) throw new SnapshotChanged();
-		const task: Task = JSON.parse(JSON.stringify(parsed, (_k, v) => (typeof v === 'string' ? redact(v) : v)));
+		const task = redactTask(parsed);
 		return {
 			task,
 			async artifact(id: string) {
@@ -93,7 +70,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 			},
 		};
 	}
-	// Only share in-flight reads. Mutations always validate a fresh snapshot under the write lock.
+	// Only share in-flight reads.
 	const reading = new Map<string, ReturnType<typeof snapshot>>();
 	async function fresh(key: string) {
 		for (let attempt = 0; ; attempt++) {
@@ -151,23 +128,14 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 				unreadable.push(redact(project.name));
 			}
 		}
-		tasks.sort((a, b) => (b.latest?.at ?? '').localeCompare(a.latest?.at ?? ''));
-		const count = (...states: Summary['displayStatus'][]) =>
-			tasks.filter((t) => states.includes(t.displayStatus)).length;
-		return overviewSchema.parse({
-			workspace: workspaceId(root),
-			approvalsEnabled,
-			feedbackEnabled,
-			name: path.basename(root),
+		return toDashboardOverview({
 			tasks,
 			unreadable,
-			counts: {
-				running: count('Planning', 'Developing', 'Reviewing', 'Verifying'),
-				pending: count('Awaiting Decision'),
-				blocked: count('Blocked'),
-				ready: count('Ready'),
-			},
+			workspace: workspaceId(root),
+			name: redact(path.basename(root)),
+			approvalsEnabled,
+			feedbackEnabled,
 		});
 	}
-	return { get, fresh, overview, projectTasks, tasksDir, run };
+	return { get, overview, projectTasks, tasksDir, run };
 }

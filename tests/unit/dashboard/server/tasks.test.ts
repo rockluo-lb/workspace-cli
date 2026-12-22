@@ -20,6 +20,7 @@ it('keeps approval permissions local when reading another project with the same 
 	expect((await detail()).availableActions).toContain('approve');
 	expect((await write(taskPath + '/decisions/approve?workspace=' + other.workspace, {})).statusCode).toBe(403);
 	expect(confirm).not.toHaveBeenCalled();
+	expect((await get(taskPath + '/reviews')).json()).toEqual([]);
 	expect((await get(taskPath + '/plan')).json()).toMatchObject({ summary: '编辑' });
 	expect((await get(taskPath + '/acceptance')).json()).toMatchObject({ matrix: [], runId: 'run1' });
 	await fs.outputFile(path.join(local.dir, 'reports/test.md'), 'token=hidden');

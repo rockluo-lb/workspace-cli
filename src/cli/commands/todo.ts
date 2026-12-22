@@ -49,7 +49,7 @@ export async function readTodos(app: QueryContext, key: string) {
 	if (!runId) throw new AppError('PLAN_INVALID', 'The task has no run ID.');
 	const dir = await realpath(app.taskStore.taskDir(key));
 	const { files } = await inventory(dir);
-	const { deviations } = await attemptsFor(dir, files, key, p.portable?.runId ?? null, []);
+	const { deviations } = await attemptsFor(dir, files, key, p.portable?.runId ?? null);
 	const plan = await app.taskStore.loadPlan(key);
 	const items = await activityTodos({ dir, runId, plan, deviations, files });
 	return { items, runId, dir };

@@ -1,8 +1,7 @@
+import type { Task } from '../../../contracts/dashboard.js';
 import { renderSpec } from '../../../core/contracts/task-spec.js';
 import type { ExecutionPlan, ProgressState } from '../../../core/shared/types.js';
-import { readUsage } from '../../../core/state/host-usage.js';
-import { decisionActions, type Activity } from '../activity.js';
-import { activityTodos } from '../todos.js';
+import { decisionActions, type Activity } from '../../queries/activity.js';
 export function decisionDetails(task: Activity, enabled: boolean) {
 	const { p, pending, dispatched } = task;
 	const availableActions = decisionActions(task, enabled);
@@ -50,19 +49,30 @@ export function taskScores(p: ProgressState) {
 
 	return scores;
 }
-export async function localRecords(task: Activity) {
-	const { dir, runId, files, warnings } = task;
-	const usage =
-		runId && files.has('host-usage.json')
-			? await readUsage(dir, runId).catch(() => {
-					warnings.push('工具使用记录暂不可读。');
-					return undefined;
-				})
-			: undefined;
-	const todos = await activityTodos(task).catch(() => {
-		warnings.push('待办记录暂不可读，已暂停清单操作，请检查本机归档文件。');
-		return [];
-	});
+export function taskTimeline({ p, feedback, attempts }: Activity) {
+	const timeline: Task['timeline'] = (p.statusHistory ?? []).map((h) => ({
+		at: h.at,
+		label: h.status === 'failed' ? '检查失败 · failed' : h.status,
+	}));
+	for (const { at, value } of p.human?.approvals ?? []) timeline.push({ at, label: '人工确认 · ' + value.stage });
+	for (const change of p.human?.changes ?? []) {
+		timeline.push({ at: change.at, label: '要求调整 · ' + change.stage });
+		if (change.revisedAt) timeline.push({ at: change.revisedAt, label: '已修订方案 · ' + change.stage });
+	}
+	for (const attempt of attempts) {
+		const { dispatchedAt, stoppedAt, acceptedAt, role, verdict } = attempt;
+		if (dispatchedAt) timeline.push({ at: dispatchedAt, label: '已派发 · ' + role });
+		if (stoppedAt) timeline.push({ at: stoppedAt, label: '已停止 · ' + role });
+		if (acceptedAt) timeline.push({ at: acceptedAt, label: '收到结果 · ' + role + ' · ' + verdict });
+	}
+	for (const item of feedback) {
+		timeline.push({ at: item.at, label: '验收反馈 · ' + item.acceptanceId });
+		if (item.fix)
+			timeline.push({
+				at: item.fix.at,
+				label: '追加 Fix · ' + item.acceptanceId + ' · ' + (item.fix.fixId ?? 'Step ' + item.fix.stepId),
+			});
+	}
 
-	return { usage, todos };
+	return timeline.sort((a, b) => b.at.localeCompare(a.at));
 }

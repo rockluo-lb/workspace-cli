@@ -152,7 +152,7 @@ export const detailSchema = summarySchema.extend({
 	timeline: z.array(event),
 	scores: list,
 	attempts: z.array(attempt),
-	reviews: z.array(attempt),
+
 	guidance: list,
 	matrix: z.array(
 		z.object({

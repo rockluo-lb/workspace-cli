@@ -35,6 +35,7 @@ export function registerTasksRoutes({ app, root, queries }: RouteContext) {
 	for (const section of sections)
 		app.get<{ Params: { key: string } }>(api + '/tasks/:key/' + section, async (req) => {
 			const { task } = await readTask(req.params.key, req.query);
+			if (section === 'reviews') return task.attempts.filter((a) => a.role.endsWith('review'));
 			return section === 'acceptance'
 				? { runId: task.runId, revision: task.revision, counts: task.acceptance, matrix: task.matrix }
 				: task[section];

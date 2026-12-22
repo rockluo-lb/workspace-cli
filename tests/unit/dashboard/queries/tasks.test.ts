@@ -83,8 +83,12 @@ it('limits evidence to published files and detects changes after listing', async
 
 it('archives and reopens a TODO only against its current snapshot', async () => {
 	const { project } = await dashboardFixture();
-	const { queries, workspace } = await project('a');
+	const { queries, workspace, dir, taskStore } = await project('a');
+	const plan = (await taskStore.loadPlan(key))!;
+	plan.spec!.deviations![0]!.observed = 'token=fixture';
+	await taskStore.savePlan(key, plan);
 	const { task } = await queries.get(key);
+	expect(task.todos[0]!.observed).toBe('token=[redacted]');
 	const input = {
 		workspace,
 		revision: task.revision,
@@ -96,6 +100,8 @@ it('archives and reopens a TODO only against its current snapshot', async () => 
 	await expect(changeTodo(key, { ...input, runId: 'old' })).rejects.toThrow(TodoConflict);
 	await changeTodo(key, input);
 	const done = (await queries.get(key)).task;
+	expect(done.todos[0]!.observed).toBe('token=[redacted]');
+	expect((await fs.readJson(path.join(dir, 'todo-archive.json'))).items[0].observed).toBe('token=fixture');
 	expect(done.todos[0]?.completion?.by).toBe('human');
 	await expect(changeTodo(key, { ...input, done: false })).rejects.toThrow(TodoConflict);
 	await changeTodo(key, { ...input, revision: done.revision, done: false });

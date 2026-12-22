@@ -9,13 +9,7 @@ import { hash } from '../../core/portable/artifacts.js';
 import type { ReportedDeviation } from './todos.js';
 
 const receiptSchema = z.object({ acceptedAt: z.string(), result: roleResultSchema });
-export async function attemptsFor(
-	dir: string,
-	files: Map<string, string>,
-	key: string,
-	runId: string | null,
-	timeline: Task['timeline']
-) {
+export async function attemptsFor(dir: string, files: Map<string, string>, key: string, runId: string | null) {
 	const attempts: Task['attempts'] = [];
 	const deviations: ReportedDeviation[] = [];
 	if (!runId) return { attempts, deviations };
@@ -58,10 +52,6 @@ export async function attemptsFor(
 				result.role !== brief.role)
 		)
 			throw Error('Invalid receipt');
-		if (dispatchedAt) timeline.push({ at: dispatchedAt, label: '已派发 · ' + brief.role });
-		if (stoppedAt) timeline.push({ at: stoppedAt, label: '已停止 · ' + brief.role });
-		if (receipt)
-			timeline.push({ at: receipt.acceptedAt, label: '收到结果 · ' + brief.role + ' · ' + result?.verdict });
 		if (active === id && !receipt && !stoppedAt) role = brief.role;
 		if (!dispatchedAt && !receipt) continue;
 		if (receipt)

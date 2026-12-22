@@ -4,7 +4,7 @@ import { keySchema, type Summary, type Task } from '../../contracts/dashboard.js
 import { pendingDecision } from '../../core/approval/decision.js';
 import type { createQueryApp } from '../../core/create-app.js';
 import { hash } from '../../core/portable/artifacts.js';
-import type { ProgressState, TaskStatus } from '../../core/shared/types.js';
+import type { TaskStatus } from '../../core/shared/types.js';
 import { attemptsFor } from './attempts.js';
 import { directory, inventory } from './files.js';
 
@@ -21,33 +21,6 @@ export const phases: Record<TaskStatus, Summary['displayStatus']> = {
 	failed: 'Blocked',
 	aborted: 'Aborted',
 };
-
-function taskTimeline(p: ProgressState) {
-	const timeline: Task['timeline'] = (p.statusHistory ?? []).map((h) => ({
-		at: h.at,
-		label: h.status === 'failed' ? '检查失败 · failed' : h.status,
-	}));
-	for (const { at, value } of p.human?.approvals ?? []) timeline.push({ at, label: '人工确认 · ' + value.stage });
-	for (const change of p.human?.changes ?? []) {
-		timeline.push({ at: change.at, label: '要求调整 · ' + change.stage });
-		if (change.revisedAt) timeline.push({ at: change.revisedAt, label: '已修订方案 · ' + change.stage });
-	}
-	return timeline;
-}
-
-function taskFeedback(p: ProgressState, runId: string | null, timeline: Task['timeline']) {
-	const feedback = (p.acceptanceFeedback ?? []).filter((f) => f.runId === runId);
-	for (const item of feedback) {
-		timeline.push({ at: item.at, label: '验收反馈 · ' + item.acceptanceId });
-		if (item.fix)
-			timeline.push({
-				at: item.fix.at,
-				label: '追加 Fix · ' + item.acceptanceId + ' · ' + (item.fix.fixId ?? 'Step ' + item.fix.stepId),
-			});
-	}
-
-	return feedback;
-}
 
 export type QueryApp = Awaited<ReturnType<typeof createQueryApp>>;
 export function activityReader(root: string, { taskStore, orchestrator, stateRoot }: QueryApp) {
@@ -110,8 +83,8 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 	async function readActivity(key: string) {
 		const taskData = await readTask(key);
 		const { dir, files, p, plan, runId } = taskData;
-		const timeline = taskTimeline(p);
-		const activity = await attemptsFor(dir, files, key, p.portable?.runId ?? null, timeline);
+
+		const activity = await attemptsFor(dir, files, key, p.portable?.runId ?? null);
 		const pending = pendingDecision(p, plan);
 		const steps = plan?.steps ?? [];
 		const committed = steps.filter((s) => s.status === 'committed').length;
@@ -124,13 +97,12 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 
 		const trace = !!(p.portable || plan?.spec?.verificationMethods);
 		const dispatched = !!role || files.has('active-dispatch.json');
-		const feedback = taskFeedback(p, runId, timeline);
+		const feedback = (p.acceptanceFeedback ?? []).filter((item) => item.runId === runId);
 
 		return {
 			...taskData,
 			...activity,
 			key,
-			timeline,
 			pending,
 			steps,
 			committed,
