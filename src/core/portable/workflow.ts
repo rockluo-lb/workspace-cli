@@ -22,7 +22,7 @@ import type {
 } from '../shared/types.js';
 import { assertValidJiraKey } from '../shared/validation.js';
 import { assertTaskTransition } from '../state/state-machine.js';
-import { requirementPath } from '../state/task-store.js';
+import { requirementVersion } from '../state/task-store.js';
 import {
 	renderAcceptanceOutcomes,
 	renderBranchReviewEvidence,
@@ -150,7 +150,7 @@ export class PortableWorkflow {
 		);
 	}
 	private async issueVersion(key: string) {
-		return hash(await fs.readFile(await requirementPath(this.taskDir(key))));
+		return requirementVersion(this.taskDir(key));
 	}
 	private async latestReview(
 		key: string,

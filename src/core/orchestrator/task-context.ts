@@ -4,7 +4,6 @@ import path from 'node:path';
 import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
 import { syncProjectGuidance } from '../memory/project-guidance.js';
 import { identifyCriteria } from '../portable/acceptance.js';
-import { hash } from '../portable/artifacts.js';
 import { issueImportSchema, materialSchema } from '../portable/issue-import.js';
 import { guidanceIndex, loadProjectRules } from '../repo/project-rules.js';
 import { describeProfile } from '../routing/profile.js';
@@ -145,10 +144,6 @@ async function addMaterials(services: WorkflowServices, jiraKey: string, file: s
 		links.push(link);
 	}
 	await services.deps.taskStore.saveRequirement(jiraKey, issueImportSchema.parse(imported));
-	await services.deps.taskStore.saveProgress(jiraKey, {
-		...progress,
-		requirementsHash: hash(JSON.stringify(imported)),
-	});
 	await services.deps.taskStore.appendLog(
 		jiraKey,
 		'context.log',

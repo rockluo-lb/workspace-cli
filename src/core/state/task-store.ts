@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { hash } from '../portable/artifacts.js';
 import { writeJsonAtomic } from '../shared/fs-utils.js';
 import type {
 	ExecutionPlan,
@@ -18,6 +19,10 @@ export async function requirementPath(dir: string) {
 	const imported = path.join(dir, 'issue-import.json');
 	return (await fs.pathExists(imported)) ? imported : path.join(dir, 'issue.json');
 }
+export async function requirementVersion(dir: string) {
+	return hash(await fs.readFile(await requirementPath(dir)));
+}
+
 export class FileTaskStore implements TaskStore {
 	constructor(private readonly stateRoot: string) {}
 
@@ -103,11 +108,18 @@ export class FileTaskStore implements TaskStore {
 	}
 
 	async loadProgress(jiraKey: string): Promise<ProgressState | null> {
-		return this.readJson<ProgressState>(jiraKey, 'progress.json');
+		const progress = await this.readJson<ProgressState>(jiraKey, 'progress.json');
+		if (!progress) return null;
+		progress.requirementsHash = await requirementVersion(this.taskDir(jiraKey)).catch((error) => {
+			if (error.code === 'ENOENT' && !progress.portable && !progress.requirementsHash) return undefined;
+			throw error;
+		});
+		return progress;
 	}
 
 	async saveProgress(jiraKey: string, progress: ProgressState): Promise<void> {
-		await this.writeJson(jiraKey, 'progress.json', progress);
+		const { requirementsHash: _derived, ...state } = progress;
+		await this.writeJson(jiraKey, 'progress.json', state);
 	}
 
 	async writeReport(jiraKey: string, name: string, content: string): Promise<string> {

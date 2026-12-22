@@ -8,7 +8,6 @@ import { resolveBaseRef } from '../git/base-ref.js';
 import { assertGroupId } from '../group/task-group.js';
 import { ensureProjectMemory } from '../memory/palace.js';
 import { syncProjectGuidance } from '../memory/project-guidance.js';
-import { hash } from '../portable/artifacts.js';
 import { readIssueImport } from '../portable/issue-import.js';
 import { loadProjectRules } from '../repo/project-rules.js';
 import { classify } from '../routing/profile.js';
@@ -119,7 +118,6 @@ export async function startTask(
 		const progress: ProgressState = {
 			awaitingBase,
 			runId,
-			requirementsHash: hash(JSON.stringify(requirement)),
 			sensitiveRequirements: requirementRisks(issue, classification.signals.includes('permissionChange')),
 			classification,
 			...(imported

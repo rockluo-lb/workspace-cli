@@ -35,13 +35,8 @@ const progress: ProgressState = {
 	commits: [],
 	portable: { runId: 'run', baseSha: 'base', leadSessionId: 'lead' },
 };
-const sensitive = {
-	...progress,
-	sensitiveRequirements: requirementRisks(
-		{ key, summary: '支付', links: [], labels: [], acceptanceCriteria: ['save'] },
-		false
-	),
-};
+const issue = { key, summary: '支付', links: [], labels: [], acceptanceCriteria: ['save'] };
+const sensitive = { ...progress, sensitiveRequirements: requirementRisks(issue, false) };
 describe('human decisions', () => {
 	it('keeps permission, missing criteria and financial risk independent', () => {
 		const issue = { key, summary: 'Edit', links: [], labels: ['PII'], acceptanceCriteria: [] };
@@ -71,9 +66,10 @@ describe('human decisions', () => {
 		const root = await createTempDir('decision-');
 		onTestFinished(() => fs.remove(root));
 		const store = new FileTaskStore(root);
+		await store.saveIssue(key, issue);
 		await store.saveProgress(key, sensitive);
 		await store.savePlan(key, plan);
-		const pending = pendingDecision(sensitive, plan)!;
+		const pending = pendingDecision((await store.loadProgress(key))!, plan)!;
 		expect(pending.second?.stage).toBe('architecture');
 		const receipt = {
 			jiraKey: key,
@@ -95,6 +91,11 @@ describe('human decisions', () => {
 		expect(pendingDecision(saved, { ...plan, steps: [step, { ...fix, expectedFiles: ['c'] }] })?.stage).toBe(
 			'architecture'
 		);
-		expect(pendingDecision({ ...saved, requirementsHash: 'changed' }, plan)?.stage).toBe('requirement');
+		await store.saveRequirement(key, {
+			version: '1.0.0',
+			issue,
+			materials: [{ reference: 'design', content: '调整' }],
+		});
+		expect(pendingDecision((await store.loadProgress(key))!, plan)?.stage).toBe('requirement');
 	});
 });
