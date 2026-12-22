@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { LearningEvent, LearningItem } from '../../../src/contracts/learning';
 import { MemoryButton } from './MemoryButton';
 import s from './Palace.module.css';
+import { PrivateEntry } from './PrivateEntry';
 const actions: Record<LearningEvent['action'], string> = {
 	'finding': '记录问题',
 	'verified': '验证修复',
@@ -66,6 +67,7 @@ export default function LearningPanel({ items, workspace }: { items: LearningIte
 					))}
 				</div>
 				<div className={s.controls}>
+					{workspace === 'user' && <PrivateEntry />}
 					<Select
 						aria-label="经验分类"
 						value={kind}
@@ -80,7 +82,7 @@ export default function LearningPanel({ items, workspace }: { items: LearningIte
 					/>
 					<Input
 						allowClear
-						aria-label="搜索项目经验"
+						aria-label="搜索经验"
 						placeholder="搜索内容、建议或工单号"
 						value={search}
 						onChange={(e) => {
@@ -90,7 +92,10 @@ export default function LearningPanel({ items, workspace }: { items: LearningIte
 					/>
 				</div>
 			</div>
-			<p className={s.hint}>批准后，其他任务可检索这条经验。拒绝后停止引用，可在「已拒绝」中重新批准。</p>
+			<p className={s.hint}>
+				批准后，{workspace === 'user' ? '本机各项目的任务' : '本项目其他任务'}
+				可检索这条经验。拒绝后停止引用，可在「已拒绝」中重新批准。
+			</p>
 			{!shown.length && (
 				<Empty
 					image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -165,6 +170,11 @@ export default function LearningPanel({ items, workspace }: { items: LearningIte
 							{status !== 'approved' && (
 								<MemoryButton
 									type="primary"
+									confirm={
+										workspace === 'user'
+											? '批准后，本机其他项目也可检索此经验。确认批准？'
+											: undefined
+									}
 									disabled={!canApprove}
 									title={!canApprove ? '请先恢复使用或撤销纠正建议的拒绝决定' : undefined}
 									decision={{ type: 'lesson', workspace, revision, id, status: 'approved' }}

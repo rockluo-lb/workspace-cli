@@ -21,7 +21,7 @@ export default function UserSkills() {
 		<section>
 			<div className={s.heading}>
 				<h2>
-					用户记忆目录 · Skills{' '}
+					私人技能{' '}
 					{data && <small>{data.names.length + data.links.reduce((n, l) => n + l.items.length, 0)} 个</small>}
 				</h2>
 				<div className={s.row}>

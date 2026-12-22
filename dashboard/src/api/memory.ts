@@ -6,6 +6,11 @@ import { preferencesSchema } from '../../../src/contracts/preferences';
 import { recallResult, type RecallRequest } from '../../../src/contracts/recall';
 import { skillDirectory, skillDocument, type SkillChange } from '../../../src/contracts/user-skills';
 import { api, request } from './client';
+export async function privateMemory() {
+	return z
+		.object({ workspace: z.literal('user'), review: preferencesSchema, insights: learningSchema })
+		.parse(await (await request('/memory?workspace=user')).json());
+}
 export async function palace(workspace: string | null) {
 	return palaceSchema
 		.extend({

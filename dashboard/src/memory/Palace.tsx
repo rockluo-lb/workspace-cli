@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Select, Spin, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Select, Spin, Tabs, Tag } from 'antd';
 import { useSearchParams } from 'react-router';
-import type { PalaceOperation, PalaceView } from '../../../src/contracts/palace';
-import { palace } from '../api/memory';
-import { Disclosure } from '../shared/Disclosure';
+
+import { palace, privateMemory } from '../api/memory';
 import common from '../shared/style.module.css';
 import LearningPanel from './LearningPanel';
 import s from './Palace.module.css';
 import Preferences from './Preferences';
+import { ProjectSettings } from './ProjectSettings';
 import RecallPanel from './RecallPanel';
 import UserSkills from './UserSkills';
 
@@ -19,23 +19,6 @@ const labels = {
 	active: '已启用',
 	rollback: '已回退',
 };
-const steps = { bind: '确认绑定', migrate: '备份并导入', enable: '启用项目库', rollback: '导出增量并回退' };
-function total(counts: PalaceView['user']) {
-	return counts.approved + counts.pending + counts.rejected;
-}
-function actions(mode: PalaceView['mode']): PalaceOperation[] {
-	switch (mode) {
-		case 'changed':
-		case 'unbound':
-			return ['bind'];
-		case 'staged':
-			return ['enable', 'migrate', 'rollback'];
-		case 'active':
-			return ['rollback'];
-		default:
-			return ['migrate'];
-	}
-}
 export default function Palace() {
 	const [params, setParams] = useSearchParams();
 	return (
@@ -46,8 +29,8 @@ export default function Palace() {
 				onChange={(view) => setParams({ ...Object.fromEntries(params), view })}
 				tabBarStyle={{ marginBottom: 0 }}
 				items={[
-					{ key: 'project', label: '项目级', children: <ProjectMemory /> },
-					{ key: 'user', label: '用户级技能', children: <UserSkills /> },
+					{ key: 'project', label: '项目', children: <ProjectMemory /> },
+					{ key: 'user', label: '私人', children: <PrivateMemory /> },
 				]}
 			/>
 		</>
@@ -55,7 +38,7 @@ export default function Palace() {
 }
 function ProjectMemory() {
 	const [params, setParams] = useSearchParams();
-	const selected = params.get('workspace');
+	const selected = params.get('workspace') === 'user' ? null : params.get('workspace');
 	const q = useQuery({ queryKey: ['memory', selected], queryFn: () => palace(selected) });
 	const refresh = (
 		<Button size="small" type="text" loading={q.isFetching} onClick={() => void q.refetch()}>
@@ -63,10 +46,10 @@ function ProjectMemory() {
 		</Button>
 	);
 	if (!q.data) return q.isError ? <Alert type="error" title={q.error.message} action={refresh} /> : <Spin />;
-	const { mode, stale, driver, fts, workspace, projectId, scan, revision } = q.data;
+	const { mode, driver, workspace } = q.data;
 	const guidance = q.data.guidance;
 	const skills = guidance?.sources.filter((item) => item.kind === 'skill').length ?? 0;
-	const review = q.data.review;
+
 	return (
 		<>
 			{q.isError && <Alert type="error" title={q.error.message} action={refresh} />}
@@ -92,128 +75,134 @@ function ProjectMemory() {
 					title="请使用支持 node:sqlite 的 Node 24。旧模式可继续使用，已启用的库暂停读写。"
 				/>
 			)}
-			<Tabs
-				key={workspace}
-				defaultActiveKey={review ? 'learning' : guidance ? 'sources' : 'settings'}
-				items={[
-					{
-						key: 'learning',
-						label:
-							'经验审核 · ' +
-							(q.data.insights?.filter((item) => item.status === 'pending').length ?? 0) +
-							' 待审',
-						disabled: !review,
-						children: <LearningPanel workspace={workspace} items={q.data.insights ?? []} />,
-					},
-					{
-						key: 'preferences',
-						label: '偏好裁决 · ' + (review?.pending.length ?? 0),
-						disabled: !review,
-						children: review && <Preferences workspace={workspace} data={review} />,
-					},
-					{
-						key: 'sources',
-						label: '规范与技能 · ' + (guidance?.sources.length ?? 0),
-						children: (
-							<section>
-								{guidance ? (
-									<>
-										<h2>
-											{guidance.sources.length - skills} 份规范 · {skills} 项技能
-										</h2>
-										<p>
-											最近同步于 {new Date(guidance.updatedAt).toLocaleString('zh-CN')}
-											，任务初始化、构建上下文和计划评审时自动更新。
-										</p>
-										{guidance.sources.map((item) => (
-											<div key={item.file} className={s.item}>
-												<Tag color={item.kind === 'skill' ? 'purple' : 'blue'}>
-													{item.kind === 'skill' ? '技能' : '规范'}
-												</Tag>
-												<b>{item.file}</b>
-												{item.description && <div>{item.description}</div>}
-											</div>
-										))}
-									</>
-								) : (
-									'暂无项目规范与技能'
-								)}
-							</section>
-						),
-					},
-					{
-						key: 'recall',
-						label: '检索预览',
-						disabled: !review,
-						children: <RecallPanel key={revision} workspace={workspace} />,
-					},
-					{
-						key: 'settings',
-						label: '项目设置',
-						children: (
+			<MemoryTabs
+				{...q.data}
+				sourcesFirst={!!guidance}
+				sourceLabel={'规范与技能 · ' + (guidance?.sources.length ?? 0)}
+				sources={
+					<section>
+						{guidance ? (
 							<>
-								<Disclosure title="工作区详情">
-									<p>
-										用户经验 {total(q.data.user)} 条 · 项目经验 {total(q.data.project)} 条
-									</p>
-									<div className={s.row}>
-										<span>工作区 {workspace}</span>
-										<span>
-											目录标识 ·{' '}
-											<Typography.Text copyable={{ text: projectId }}>
-												{projectId.slice(0, 16)}
-											</Typography.Text>
-										</span>
-										<Tag>
-											{!driver ? 'SQLite 不可用' : fts ? 'SQLite · FTS5' : 'SQLite · 仅精确匹配'}
+								<h2>
+									{guidance.sources.length - skills} 份规范 · {skills} 项技能
+								</h2>
+								<p>
+									最近同步于 {new Date(guidance.updatedAt).toLocaleString('zh-CN')}
+									，任务初始化、构建上下文和计划评审时自动更新。
+								</p>
+								{guidance.sources.map((item) => (
+									<div key={item.file} className={s.item}>
+										<Tag color={item.kind === 'skill' ? 'purple' : 'blue'}>
+											{item.kind === 'skill' ? '技能' : '规范'}
 										</Tag>
+										<b>{item.file}</b>
+										{item.description && <div>{item.description}</div>}
 									</div>
-								</Disclosure>
-								<section>
-									<h2>记忆迁移</h2>
-									{stale && <Alert type="warning" title="旧记录有变化，需重新导入并核对。" />}
-									<Disclosure title={`查看迁移详情与操作 · 当前目录 ${total(scan.eligible)} 条`}>
-										<p>
-											旧文件共 {scan.total} 条，仅导入当前工作区的 {total(scan.eligible)}{' '}
-											条。以下记录保留在原文件中。
-										</p>
-										<div className={s.row}>
-											<span>全局 {scan.global}</span>
-											<span>缺少作用域 {scan.missingScope}</span>
-											<span>其他工作区 {scan.other}</span>
-											<span>格式异常或重复 {scan.invalid}</span>
-										</div>
-										{driver && (
-											<>
-												<p>
-													在所选项目根目录执行命令，完成后点击上方「刷新」。
-													{stale
-														? '旧文件有变化，请重新导入并核对。'
-														: mode === 'staged'
-															? '请核对数量和样本后再启用。'
-															: mode === 'active'
-																? '回退会保留 SQLite 文件，恢复旧文件读写。'
-																: '导入会先备份原文件，启用前仍使用旧文件。'}
-												</p>
-												{actions(mode)
-													.filter((action) => !stale || action !== 'enable')
-													.map((action) => (
-														<div className={s.command} key={action}>
-															<b>{steps[action]}</b>
-															<Typography.Text code copyable>
-																{'vibe memory ' + action + ' --revision ' + revision}
-															</Typography.Text>
-														</div>
-													))}
-											</>
-										)}
-									</Disclosure>
-								</section>
+								))}
 							</>
-						),
-					},
-				]}
+						) : (
+							'暂无项目规范与技能'
+						)}
+					</section>
+				}
+				settings={<ProjectSettings data={q.data} />}
 			/>
 		</>
+	);
+}
+
+function PrivateMemory() {
+	const q = useQuery({ queryKey: ['memory', 'user'], queryFn: privateMemory });
+	const items = q.data?.insights ?? [];
+	return (
+		<>
+			<div className={common.meta}>
+				<Tag color="blue">仅本机</Tag>
+				<span>同一账号跨项目共用，项目偏好优先。</span>
+				<Button size="small" type="text" loading={q.isFetching} onClick={() => void q.refetch()}>
+					刷新
+				</Button>
+			</div>
+			{q.isError && <Alert type="error" title={q.error.message} />}
+			{q.isPending ? (
+				<Spin />
+			) : (
+				<MemoryTabs
+					workspace="user"
+					insights={items}
+					review={q.data?.review}
+					sourcesFirst
+					sourceLabel="规范与技能"
+					sources={<UserSkills />}
+					settings={
+						<section>
+							<h2>私人记忆</h2>
+							<p>
+								经验共 {items.length} 条，已批准 {items.filter((i) => i.status === 'approved').length}{' '}
+								条。可在经验审核中拒绝已批准的经验，在偏好裁决中撤销偏好。
+							</p>
+							<p>
+								私人记忆保存在本机，无需绑定项目。项目任务不会自动写入私人经验，技能需在任务中主动引用。
+							</p>
+						</section>
+					}
+				/>
+			)}
+		</>
+	);
+}
+
+function MemoryTabs({
+	workspace,
+	review,
+	insights,
+	revision,
+	sourcesFirst,
+	sourceLabel,
+	sources,
+	settings,
+}: Pick<Awaited<ReturnType<typeof palace>>, 'workspace' | 'review' | 'insights'> & {
+	revision?: string;
+	sourcesFirst: boolean;
+	sourceLabel: string;
+	sources: React.ReactNode;
+	settings: React.ReactNode;
+}) {
+	return (
+		<Tabs
+			key={workspace}
+			defaultActiveKey={review ? 'learning' : sourcesFirst ? 'sources' : 'settings'}
+			items={[
+				{
+					key: 'learning',
+					label:
+						'经验审核 · ' + (insights?.filter((item) => item.status === 'pending').length ?? 0) + ' 待审',
+					disabled: !review,
+					children: <LearningPanel workspace={workspace} items={insights ?? []} />,
+				},
+				{
+					key: 'preferences',
+					label: '偏好裁决 · ' + (review?.pending.length ?? 0),
+					disabled: !review,
+					children: review && <Preferences workspace={workspace} data={review} />,
+				},
+				{
+					key: 'sources',
+					label: sourceLabel,
+					children: sources,
+				},
+				{
+					key: 'recall',
+					label: '检索预览',
+					disabled: !review,
+					children: <RecallPanel key={revision} workspace={workspace} />,
+				},
+				{
+					key: 'settings',
+					label: '设置',
+					children: settings,
+				},
+			]}
+		/>
 	);
 }

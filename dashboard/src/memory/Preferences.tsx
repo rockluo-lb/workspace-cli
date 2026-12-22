@@ -4,6 +4,7 @@ import type { Preferences } from '../../../src/contracts/preferences';
 import { Disclosure } from '../shared/Disclosure';
 import { MemoryButton } from './MemoryButton';
 import s from './Palace.module.css';
+import { PrivateEntry } from './PrivateEntry';
 
 const scopes = { project: '项目例外', user: '个人偏好' };
 const labels = { ...scopes, once: '仅本次', keep: '保留旧值', defer: '暂缓' };
@@ -84,6 +85,7 @@ export default function PreferencePanel({ data, workspace }: { data: Preferences
 		<section>
 			<div className={s.row}>
 				<h2>偏好与裁决</h2>
+				{workspace === 'user' && <PrivateEntry preference />}
 				<Input
 					allowClear
 					style={{ maxWidth: 260 }}
@@ -160,13 +162,15 @@ export default function PreferencePanel({ data, workspace }: { data: Preferences
 					},
 				]}
 			/>
-			<details>
-				<summary>如何添加偏好</summary>
-				<p>使用独立来源标识提出建议，核对后再确认。下面是一个示例。</p>
-				<Typography.Text code copyable>
-					vibe memory propose --topic tests.policy --value '按需新增单元测试' --source manual-1
-				</Typography.Text>
-			</details>
+			{workspace !== 'user' && (
+				<details>
+					<summary>如何添加偏好</summary>
+					<p>使用独立来源标识提出建议，核对后再确认。下面是一个示例。</p>
+					<Typography.Text code copyable>
+						vibe memory propose --topic tests.policy --value '按需新增单元测试' --source manual-1
+					</Typography.Text>
+				</details>
+			)}
 		</section>
 	);
 }

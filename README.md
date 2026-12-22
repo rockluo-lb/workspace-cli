@@ -84,19 +84,21 @@ In **工作台概览 → 全部任务**, select **删除** and check the project
 
 #### 项目规范与技能
 
-任务初始化、构建上下文及生成计划评审简报时，Vibe 自动同步当前项目的规范和技能到本地记忆宫殿。打开 **记忆宫殿 → 项目级 → 规范与技能** 可查看数量、来源和最近更新时间。同步无需绑定或迁移经验库，内容未变时不会重复写入。删除的来源在下次同步时移除。同步失败时直接使用当前项目文件。
+任务初始化、构建上下文及生成计划评审简报时，Vibe 自动同步当前项目的规范和技能到本地记忆宫殿。打开 **记忆宫殿 → 项目 → 规范与技能** 可查看数量、来源和最近更新时间。同步无需绑定或迁移经验库，内容未变时不会重复写入。删除的来源在下次同步时移除。同步失败时直接使用当前项目文件。
 
 规范来源包括根目录的 `AGENTS.md`、`CLAUDE.md`、`.github/copilot-instructions.md` 和 `.cursor/rules`、`.claude/rules` 下的 Markdown 规则。技能优先遵循 `vibe.skills.json` 的显式路由。没有清单时，从项目内的 `.cursor`、`.agents`、`.claude`、`.codex`、`.github` 下发现 `skills/*/SKILL.md`，按真实路径去重，跳过项目外链接和大于 1 MiB 的技能文件。仅限手动调用的技能不加入自动参考列表。
 
 计划与评审使用当前文件，按索引打开适用内容。项目已有明确约定且满足需求时直接采用。需求冲突、真实实现偏差和仍缺失的设计继续记录为 TODO。历史待办不会自动删除。
 
-#### 经验库与用户技能
+#### 项目与私人记忆
 
-在 **记忆宫殿 → 项目级** 切换本地项目。项目记录和检索预览使用同一工作区。只有一个任务项目时默认选中该项目。用户技能仍由本机用户共享。
+在 **记忆宫殿 → 项目** 切换本地项目。项目记录和检索预览使用同一工作区。只有一个任务项目时默认选中该项目。
+
+**记忆宫殿 → 私人** 无需绑定项目。手动新增的经验和偏好先进入待审列表，确认后可供本机同一账号的项目检索。私人检索预览只读取私人库。项目经验不会自动转入私人库。
 
 使用导入工单启动工作流时，新项目会自动启用本地经验库。已回退、目录变更、待迁移的项目保留原状态。评审问题、偏差、验收失败和已完成的轻量修复自动记录为候选。验收通过时合并决策、手写交接、修复和验证证据。候选需经批准才可用于其他任务。记忆不可用时研发流程可继续。历史任务满足交付检查后可在对应项目运行 `vibe learn KEY --no-retro` 补录，保留原复盘报告。
 
-Opening **记忆宫殿 → 用户记忆目录 · Skills** initializes an empty private directory at `<state-root>/memory-palace/users/<user-id>/skills` without binding a project or enabling SQLite. Projects under the same account and state root share this directory. Use **新建 Skill** to save Markdown as `<name>/SKILL.md`. Use **查看 / 编辑** to update or delete it. Deleting removes the managed file and preserves unrelated files. Click **复制引用参数** and append the copied `--skill` argument to a new `vibe start PROJ-123` command. Skills are opt-in. Existing run snapshots keep their original content.
+Opening **记忆宫殿 → 私人 → 规范与技能** initializes an empty private directory at `<state-root>/memory-palace/users/<user-id>/skills` without binding a project. Projects under the same account and state root share this directory. Use **新建 Skill** to save Markdown as `<name>/SKILL.md`. Use **查看 / 编辑** to update or delete it. Deleting removes the managed file and preserves unrelated files. Click **复制引用参数** and append the copied `--skill` argument to a new `vibe start PROJ-123` command. Skills are opt-in. Existing run snapshots keep their original content.
 
 Use **导入目录** with an absolute path or `~/` path such as `~/.codex/skills`. Vibe links each Skill separately under `skills/.imports/`, scanning a single root `SKILL.md` or immediate non-hidden child directories on import. **刷新列表** reads only the saved links. **解除链接** removes one Skill, while **解除目录** removes the entire group. Only **手动同步** reconciles the group with the source, restoring previously unlinked Skills and removing missing ones. Use it once to convert older directory links. Content edits remain visible through existing symlinks. Vibe never edits the source files or their permissions.
 
@@ -110,7 +112,7 @@ Use a private local state root outside the working directory (default `~/.vibe`)
 
 ### Local preferences and decisions (M2)
 
-Open **记忆宫殿 → 项目级 → 偏好裁决** to compare proposals, roles, earlier versions and sources. Select a scope and confirm in the panel. Use 当前偏好 to undo the current version. To propose a preference independently of a task, use a stable topic and a distinct source identifier for each observation.
+Open **记忆宫殿 → 项目 → 偏好裁决** to compare proposals, roles, earlier versions and sources. Select a scope and confirm in the panel. Use 当前偏好 to undo the current version. To propose a preference independently of a task, use a stable topic and a distinct source identifier for each observation.
 
 ```bash
 vibe memory propose --topic tests.policy --value 'Add unit tests on request' --source manual-1 --role coding
@@ -125,7 +127,7 @@ vibe memory undo --revision <current-undo-digest>
 
 ### Role retrieval (M3)
 
-Use **记忆宫殿 → 角色检索预览** or run a local query. Preview does not select a task or apply a one-time task choice.
+Use **记忆宫殿 → 项目或私人 → 检索预览** or run a local query. Preview does not select a task or apply a one-time task choice.
 
 ```bash
 vibe memory recall --role coding --profile quick --query '订单筛选 OrderList' --files src/OrderList.tsx
@@ -147,7 +149,7 @@ Set `VIBE_MEMORY_MAX_ITEMS` or `VIBE_MEMORY_MAX_TOKENS` to lower either cap. Set
 
 In an enabled directory, `vibe learn KEY` counts distinct tasks after the existing verification gates pass. Two tasks with the same finding produce a single correction for review. Two independently verified fixes can suggest a separate Skill, test or CLI improvement. Each fix requires a resolved finding in a later passing review and evidence for each linked acceptance criterion in the current passing verification. No business files are modified.
 
-Use **记忆宫殿 → 项目级 → 经验审核** to approve or reject project lessons. The 纠正与复核 filter shows correction decisions and suspended items. The panel checks the selected workspace and revision on each write. CLI users can inspect history with `vibe memory learning` and run the following actions with the latest item revision.
+Use **记忆宫殿 → 项目 → 经验审核** to approve or reject project lessons. The 纠正与复核 filter shows correction decisions and suspended items. The panel checks the selected workspace and revision on each write. CLI users can inspect history with `vibe memory learning` and run the following actions with the latest item revision.
 
 ```bash
 vibe memory revise --action accept --revision <digest>
