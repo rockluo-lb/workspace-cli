@@ -1,10 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Drawer, Image, Spin, Tag } from 'antd';
+import { Alert, Button, Drawer, Image, Spin, Tag } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { Task } from '../../../../src/contracts/dashboard';
 import { artifactUrl, report } from '../../api/tasks';
-import { Disclosure } from '../../shared/Disclosure';
 
 import { SafeText } from '../TaskText';
 import s from './Evidence.module.css';
@@ -105,29 +104,39 @@ export function ScreenshotGallery({
 	onSelect: (id: string) => void;
 }) {
 	const [params] = useSearchParams();
+	const [all, setAll] = useState(false);
+	if (!shots.size) return null;
 	return (
-		shots.size > 0 && (
-			<Disclosure title={'验证截图 · ' + shots.size + ' 张'}>
-				<div className={s.screenshots}>
-					{[...shots.values()].map((shot) => (
-						<button
-							key={shot.id}
-							type="button"
-							onClick={() => onSelect(shot.id)}
-							aria-label={'放大查看' + shot.title}
-						>
-							<Image
-								preview={false}
-								width="100%"
-								loading="lazy"
-								alt={shot.title}
-								src={artifactUrl(task.jiraKey, shot.id, params.get('workspace'))}
-							/>
-							<ShotCaption shot={shot} />
-						</button>
-					))}
-				</div>
-			</Disclosure>
-		)
+		<div className={s.gallery}>
+			<div className={s.heading}>
+				<h2>
+					验证截图 <small>{shots.size}</small>
+				</h2>
+				{shots.size > 4 && (
+					<Button type="link" size="small" aria-expanded={all} onClick={() => setAll(!all)}>
+						{all ? '收起' : '查看全部 ↗'}
+					</Button>
+				)}
+			</div>
+			<div className={s.screenshots}>
+				{[...shots.values()].slice(0, all ? shots.size : 4).map((shot) => (
+					<button
+						key={shot.id}
+						type="button"
+						onClick={() => onSelect(shot.id)}
+						aria-label={'放大查看' + shot.title}
+					>
+						<Image
+							preview={false}
+							width="100%"
+							loading="lazy"
+							alt={shot.title}
+							src={artifactUrl(task.jiraKey, shot.id, params.get('workspace'))}
+						/>
+						<ShotCaption shot={shot} />
+					</button>
+				))}
+			</div>
+		</div>
 	);
 }
