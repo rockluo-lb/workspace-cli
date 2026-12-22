@@ -85,6 +85,9 @@ export async function verifyTask(
 				headSha: prior.headSha,
 				receiptPath: prior.receiptPath,
 				ids: prior.acceptance.map((a) => a.id),
+				recheckIds: (plan.acceptanceCriteria ?? [])
+					.map((c) => c.id)
+					.filter((id) => !prior.acceptance.some((a) => a.id === id)),
 			},
 		}),
 		reportPath,

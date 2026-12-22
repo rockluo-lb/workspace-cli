@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { devOwner } from '../contracts/dev.js';
-import type { ExecutionPlan, PlanStep } from '../shared/types.js';
+import type { ExecutionPlan, LocalFix, PlanStep, ProgressState } from '../shared/types.js';
 import { planVersion } from './artifacts.js';
 
 export function coversFile(step: PlanStep, file: string) {
@@ -54,12 +54,28 @@ export function coveredRepairs(plan: ExecutionPlan, count: number, approvedHash:
 	});
 }
 
+export function localRepairTail(progress: ProgressState, priorHead: string, planHash: string) {
+	const count = progress.commits.length;
+	const fixes = (progress.fixes ?? []).filter((f) => f.afterSteps === count);
+	const base = [progress.commits.at(-1)?.sha, ...fixes.map((f) => f.sha)].indexOf(priorHead);
+	if (base < 0) return [];
+	const tail = fixes.slice(base);
+	return tail.every(
+		(f) => f.sha && f.planHash === planHash && f.checks?.length && f.checks.every((c) => c.code === 0)
+	)
+		? tail
+		: [];
+}
+
 // One changed file can affect several steps, including through overlapping scopes.
-export function unaffectedCriteria(plan: ExecutionPlan, count: number, files: string[]) {
-	const repairs = plan.steps.slice(count);
+export function unaffectedCriteria(plan: ExecutionPlan, repairs: (PlanStep | LocalFix)[], files: string[]) {
 	if (!files.length || files.some((file) => !repairs.some((step) => step.expectedFiles.includes(file)))) return [];
-	const touched = new Set(repairs);
-	for (const step of plan.steps) if (files.some((file) => coversFile(step, file))) touched.add(step);
+	const touched = new Set<PlanStep | LocalFix>(repairs);
+	for (const file of files) {
+		const owners = plan.steps.filter((step) => coversFile(step, file));
+		if (!owners.length) return [];
+		for (const step of owners) touched.add(step);
+	}
 	const affected = new Set([...touched].flatMap((step) => step.acceptanceIds ?? []));
 	// Propagate impact through criteria shared across multiple steps.
 	for (const id of affected) {
@@ -69,7 +85,12 @@ export function unaffectedCriteria(plan: ExecutionPlan, count: number, files: st
 			for (const related of step.acceptanceIds) affected.add(related);
 		}
 	}
-	if ([...touched].some((step) => !step.acceptanceIds?.length || devOwner(step).startsWith('infra'))) return [];
+	if (
+		[...touched].some(
+			(step) => (typeof step.id === 'number' && !step.acceptanceIds?.length) || devOwner(step).startsWith('infra')
+		)
+	)
+		return [];
 	return (plan.acceptanceCriteria ?? [])
 		.map((c) => c.id)
 		.filter((id) => !affected.has(id) && plan.steps.some((step) => step.acceptanceIds?.includes(id)));

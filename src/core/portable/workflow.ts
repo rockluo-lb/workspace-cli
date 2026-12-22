@@ -50,7 +50,7 @@ import {
 	type NextAction,
 	type WorkerRole,
 } from './next-action.js';
-import { coveredRepairs, unaffectedCriteria } from './repair.js';
+import { coveredRepairs, localRepairTail, unaffectedCriteria } from './repair.js';
 import { assertCurrentChecks, assertFindings, readChecks } from './result-evidence.js';
 import { checkScreenshots, storeScreenshot } from './screenshots.js';
 import { assertSessionAvailable, codingDelta, isReview, readAssignments, reviewWorker, selectDev } from './sessions.js';
@@ -657,7 +657,7 @@ export class PortableWorkflow {
 		const { progress, plan, current } = await this.context(key);
 		if (
 			!current.clean ||
-			plan.steps.at(-1)?.origin !== 'fix' ||
+			(plan.steps.at(-1)?.origin !== 'fix' && !progress.fixes?.length) ||
 			plan.sharedImpacts?.length ||
 			progress.classification?.signals.some((s) =>
 				['sharedComponent', 'apiContractChange', 'permissionChange'].includes(s)
@@ -675,7 +675,13 @@ export class PortableWorkflow {
 		)
 			return;
 		const count = progress.commits.findIndex((c) => c.sha === prior.headSha) + 1;
-		if (!coveredRepairs(plan, count, last.snapshot.planHash, this.deps.config.verify.stepCommands)) return;
+		const local = current.planHash === last.snapshot.planHash;
+		const repairs = local
+			? localRepairTail(progress, prior.headSha, current.planHash)
+			: coveredRepairs(plan, count, last.snapshot.planHash, this.deps.config.verify.stepCommands)
+				? plan.steps.slice(count)
+				: [];
+		if (!repairs.length) return;
 		const { brief, briefHash, snapshot: original } = await this.envelope(key, prior.attemptId);
 		if (
 			brief.role !== 'verify' ||
@@ -688,7 +694,7 @@ export class PortableWorkflow {
 		await git.raw(['merge-base', '--is-ancestor', prior.headSha, current.headSha]);
 		const changed = await git.raw(['diff', '--name-only', '--no-renames', '-z', prior.headSha, current.headSha]);
 		const files = changed.split('\0').filter(Boolean);
-		const eligible = unaffectedCriteria(plan, count, files);
+		const eligible = unaffectedCriteria(plan, repairs, files);
 		if (!eligible.length) return;
 		const dir = this.attemptDir(key, prior.attemptId);
 		this.validateTrace(brief, prior);
