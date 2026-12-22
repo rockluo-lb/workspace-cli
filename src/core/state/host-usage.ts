@@ -3,7 +3,7 @@ import { open, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
-import { hostToolSchema } from '../../contracts/dashboard.js';
+import { hostToolSchema } from '../../contracts/host-usage.js';
 import { hash } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
 import { writeJsonAtomic } from '../shared/fs-utils.js';

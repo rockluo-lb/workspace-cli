@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hostToolSchema } from './host-usage.js';
 import { todoSchema, todoToken } from './todos.js';
 
 const str = z.string();
@@ -97,12 +98,6 @@ const attempt = z.object({
 	verdict: str.optional(),
 	notes: list,
 	current: z.boolean().optional(),
-});
-export const hostToolSchema = z.strictObject({
-	kind: z.enum(['skill', 'mcp', 'tool']),
-	name: z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,159}$/),
-	source: z.enum(['claude', 'host']),
-	count: z.number().int().positive(),
 });
 export const detailSchema = summarySchema.extend({
 	actionKind: str.optional(),
