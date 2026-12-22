@@ -30,7 +30,7 @@ export async function login() {
 async function request(route: string) {
 	const response = await fetch(api + route);
 	if (response.status === 401) throw Error('会话已失效，请重新启动 vibe dashboard 并使用新链接。');
-	if (route === '/memory' && response.status === 503) throw Error((await response.json()).reason);
+	if (route.startsWith('/memory') && response.status === 503) throw Error((await response.json()).reason);
 	if (!response.ok) throw Error('文件暂不可读、任务不存在或正在同步，请稍后重试。');
 	return response;
 }
@@ -103,14 +103,20 @@ async function postTask(key: string, route: string, body: Record<string, unknown
 	throw Error('请求未完成（HTTP ' + response.status + '），请刷新后核对任务状态。');
 }
 
-export async function palace() {
+export async function palace(workspace: string | null) {
 	return palaceSchema
-		.extend({ review: preferencesSchema.optional(), insights: learningSchema.optional() })
-		.parse(await (await request('/memory')).json());
+		.extend({
+			projects: z.array(z.object({ id: z.string(), name: z.string() })),
+			review: preferencesSchema.optional(),
+			insights: learningSchema.optional(),
+		})
+		.parse(
+			await (await request('/memory' + (workspace ? '?workspace=' + encodeURIComponent(workspace) : ''))).json()
+		);
 }
 
-export async function previewRecall(input: RecallRequest) {
-	const response = await fetch(api + '/memory/recall', {
+export async function previewRecall(input: RecallRequest, workspace: string) {
+	const response = await fetch(api + '/memory/recall?workspace=' + encodeURIComponent(workspace), {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(input),

@@ -32,6 +32,7 @@ import { preferences } from '../core/memory/preferences.js';
 import { recall } from '../core/memory/retrieval.js';
 import { changeSkill, listSkills, readLinkedSkill, readSkill, SkillConflict } from '../core/memory/user-skills.js';
 import { AppError } from '../core/shared/errors.js';
+import { workspaceId } from '../core/shared/state-paths.js';
 import { WorkspaceBusy } from '../core/state/write-lock.js';
 import { taskEvents } from './events.js';
 
@@ -234,20 +235,34 @@ export async function createDashboardServer(
 			throw error;
 		}
 	});
-	// A preview only accepts text and roles. Its directory and user come from the dashboard session.
+	async function memoryProject(query: unknown) {
+		const { workspace } = z.object({ workspace: z.string().optional() }).parse(query);
+		const projects = await taskWorkspaces();
+		const local = { root, id: workspaceId(root), name: path.basename(root) };
+		const fallback = projects.length === 1 ? projects[0]! : local;
+		if (!projects.some((p) => p.id === local.id)) projects.push(local);
+		const selected = workspace ? projects.find((p) => p.id === workspace) : fallback;
+		if (!selected) return;
+		return { root: selected.root, projects: projects.map(({ id, name }) => ({ id, name: redact(name) })) };
+	}
 	app.post(api + '/memory/recall', async (req, reply) => {
 		if (req.headers.origin !== 'http://' + host) return reply.code(403).send();
 		const parsed = recallRequest.safeParse(req.body);
 		if (!parsed.success) return reply.code(400).send();
-		const result = await recall(root, parsed.data);
+		const selected = await memoryProject(req.query);
+		if (!selected) return reply.code(404).send();
+		const result = await recall(selected.root, parsed.data);
 		if (!result) return reply.code(409).send();
 		return recallResult.parse({
 			...result,
 			selected: result.selected.map((row) => ({ ...row, text: redact(row.text), id: redact(row.id) })),
 		});
 	});
-	app.get(api + '/memory', async (_, reply) => {
+	app.get(api + '/memory', async (req, reply) => {
 		try {
+			const selected = await memoryProject(req.query);
+			if (!selected) return reply.code(404).send();
+			const { root, projects } = selected;
 			const view = await palaceStatus(root);
 			const review = view.driver && view.mode === 'active' ? await preferences(root) : undefined;
 			const insights = review
@@ -280,6 +295,7 @@ export async function createDashboardServer(
 			}
 			return {
 				...view,
+				projects,
 				guidance: view.guidance && {
 					...view.guidance,
 					sources: view.guidance.sources.map((item) => ({

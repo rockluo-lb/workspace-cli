@@ -30,12 +30,14 @@ const reasons: Record<string, string> = {
 	value: '正文',
 	...roles,
 };
-export default function RecallPanel() {
+export default function RecallPanel({ workspace }: { workspace: string }) {
 	const [role, setRole] = useState<RecallRequest['role']>('coding');
 	const [profile, setProfile] = useState<RecallRequest['profile']>('standard');
 	const [query, setQuery] = useState('');
 	const [file, setFile] = useState('');
-	const { mutate, data, isPending, error, reset } = useMutation({ mutationFn: previewRecall });
+	const { mutate, data, isPending, error, reset } = useMutation({
+		mutationFn: (input: RecallRequest) => previewRecall(input, workspace),
+	});
 	const summary = data?.summary;
 	return (
 		<section>

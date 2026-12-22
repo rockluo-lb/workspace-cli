@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Spin, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Select, Spin, Tabs, Tag, Typography } from 'antd';
 import { useSearchParams } from 'react-router';
 import type { PalaceOperation, PalaceView } from '../../src/contracts/palace';
 import { palace } from './api';
@@ -60,7 +60,7 @@ export default function Palace() {
 			<h1>记忆宫殿</h1>
 			<Tabs
 				activeKey={params.get('view') === 'project' ? 'project' : 'user'}
-				onChange={(view) => setParams({ view })}
+				onChange={(view) => setParams({ ...Object.fromEntries(params), view })}
 				tabBarStyle={{ marginBottom: 0 }}
 				items={[
 					{ key: 'user', label: '用户级', children: <UserSkills /> },
@@ -71,7 +71,9 @@ export default function Palace() {
 	);
 }
 function ProjectMemory() {
-	const q = useQuery({ queryKey: ['memory'], queryFn: palace });
+	const [params, setParams] = useSearchParams();
+	const selected = params.get('workspace');
+	const q = useQuery({ queryKey: ['memory', selected], queryFn: () => palace(selected) });
 	const refresh = (
 		<Button size="small" type="text" loading={q.isFetching} onClick={() => void q.refetch()}>
 			刷新
@@ -88,7 +90,13 @@ function ProjectMemory() {
 		<>
 			{q.isError && <Alert type="error" title={q.error.message} action={refresh} />}
 			<div className={common.meta}>
-				<span>本地工作区</span>
+				<Select
+					aria-label="项目工作区"
+					value={workspace}
+					style={{ minWidth: 230 }}
+					options={q.data.projects.map((p) => ({ value: p.id, label: p.name + ' · ' + p.id.slice(0, 6) }))}
+					onChange={(workspace) => setParams({ view: 'project', workspace })}
+				/>
 				<span>
 					最后同步 {new Date(q.dataUpdatedAt).toLocaleTimeString()} {refresh}
 				</span>
@@ -170,7 +178,7 @@ function ProjectMemory() {
 					</>
 				)}
 			</div>
-			{review && <RecallPanel />}
+			{review && <RecallPanel key={workspace} workspace={workspace} />}
 			{q.data.insights && <LearningPanel items={q.data.insights} />}
 			{review && <Preferences data={review} />}
 			<section>

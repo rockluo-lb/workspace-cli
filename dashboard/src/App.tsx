@@ -12,6 +12,7 @@ const Detail = lazy(() => import('./Detail'));
 export function App() {
 	const [connected, setConnected] = useState(false);
 	const location = useLocation();
+	const project = new URLSearchParams(location.search).get('workspace');
 	const memoryPage = location.pathname === '/memory';
 	const q = useQuery({ queryKey: ['overview', window.location.origin], queryFn: overview, enabled: !memoryPage });
 	const workspace = memoryPage ? undefined : q.data?.workspace;
@@ -58,7 +59,10 @@ export function App() {
 							['/', '概览'],
 							['/decisions', '人工决策'],
 							['/acceptance', '验收与交付'],
-							['/memory', '记忆宫殿'],
+							[
+								project ? '/memory?view=project&workspace=' + encodeURIComponent(project) : '/memory',
+								'记忆宫殿',
+							],
 						].map(([url, title]) => (
 							<NavLink key={url} to={url}>
 								{title}
