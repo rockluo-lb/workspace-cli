@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Drawer, message, Spin, Tabs, Tag } from 'antd';
 import { Fragment, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import type { Overview } from '../../../src/contracts/dashboard';
 import { detail } from '../api/tasks';
 import { Disclosure } from '../shared/Disclosure';
@@ -41,7 +41,6 @@ export default function Detail({ data }: { data: Overview }) {
 	if (!task || q.isError)
 		return (
 			<>
-				<Link to="/">← 返回概览</Link>
 				{!workspace && q.isError && <WorkspaceMatches taskKey={key} current={data.workspace} />}
 				{q.isPending ? <Spin /> : <Alert type="warning" title={q.error?.message ?? '正在同步'} />}
 			</>

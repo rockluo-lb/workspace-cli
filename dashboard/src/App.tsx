@@ -49,7 +49,7 @@ export function App() {
 	return (
 		<>
 			<header>
-				<div className={detailKey ? s.detailBar : s.bar}>
+				<div className={s.bar}>
 					<Link className={s.brand} to="/">
 						<svg width="32" height="32" viewBox="0 0 32 32">
 							<rect width="32" height="32" fill="#4662de" rx="9" />
@@ -64,36 +64,27 @@ export function App() {
 						</svg>
 						Vibe
 					</Link>
-					{detailKey ? (
-						<div className={s.crumb}>
-							<Link to="/">任务概览</Link> / <b>{detailKey}</b>
-						</div>
-					) : (
-						<nav>
-							{[
-								['/', '概览'],
-								['/decisions', '人工决策'],
-								['/acceptance', '验收与交付'],
-								[
-									project
-										? '/memory?view=project&workspace=' + encodeURIComponent(project)
-										: '/memory',
-									'记忆宫殿',
-								],
-							].map(([url, title]) => (
-								<NavLink key={url} to={url}>
-									{title}
-								</NavLink>
-							))}
-						</nav>
-					)}
+					<nav>
+						{[
+							['/', '概览'],
+							['/decisions', '人工决策'],
+							['/acceptance', '验收与交付'],
+							[
+								project ? '/memory?view=project&workspace=' + encodeURIComponent(project) : '/memory',
+								'记忆宫殿',
+							],
+						].map(([url, title]) => (
+							<NavLink key={url} to={url}>
+								{title}
+							</NavLink>
+						))}
+					</nav>
 					{memoryPage ? (
 						<div className={s.live}>仅本机 · 自建可编辑，导入只读</div>
 					) : (
 						<div className={s.live}>
 							<i style={{ background: connected ? '#16ab81' : '#e59328' }} />
-							{!connected ? '连接中断 · 正在重连' : detailKey ? null : '已连接'}
-							{detailKey && sync}
+							{connected ? '已连接' : '连接中断 · 正在重连'}
 						</div>
 					)}
 				</div>
@@ -105,7 +96,16 @@ export function App() {
 					</Suspense>
 				) : (
 					<>
-						{!detailKey && (
+						{detailKey ? (
+							<div className={s.meta}>
+								<span className={s.taskBack}>
+									<Link to="/">← 返回概览</Link>
+									<span>/</span>
+									<b>{detailKey}</b>
+								</span>
+								{sync}
+							</div>
+						) : (
 							<div className={s.meta}>
 								<span>
 									全部本地项目 · {data?.name} /{' '}
