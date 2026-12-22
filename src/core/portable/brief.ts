@@ -115,6 +115,21 @@ export async function assembleBrief(input: {
 	const handoff = [];
 	const log = path.join(taskDir, 'logs/handoff.md');
 	for (const entry of latestHandoffByStep((await fs.pathExists(log)) ? await fs.readFile(log, 'utf8') : '')) {
+		if (selectedStep && options.role === 'coding') {
+			const prior = plan.steps.find((step) => step.id === entry.stepId);
+			if (
+				!prior ||
+				!(
+					prior.id === selectedStep.id ||
+					prior.expectedFiles.some((file) => files.includes(file)) ||
+					prior.acceptanceIds?.some((id) => selectedStep.acceptanceIds?.includes(id)) ||
+					plan.sharedImpacts?.some(
+						({ stepIds }) => stepIds.includes(prior.id) && stepIds.includes(selectedStep.id)
+					)
+				)
+			)
+				continue;
+		}
 		handoff.push({
 			from: 'coding' as const,
 			sourceId: await source('handoff', `${issue.key} step ${entry.stepId}`, entry.text),
@@ -152,7 +167,10 @@ export async function assembleBrief(input: {
 		summary: issue.summary,
 		spec: plan.spec,
 		classification: progress.classification,
-		acceptanceCriteria: issue.acceptanceCriteria,
+		acceptanceCriteria:
+			options.role === 'coding' && acceptanceTrace
+				? acceptanceTrace.map((item) => item.text)
+				: issue.acceptanceCriteria,
 		acceptanceTrace,
 		...(requirementRevisions.length && { requirementRevisions }),
 		...(sharedImpacts?.length && { sharedImpacts }),

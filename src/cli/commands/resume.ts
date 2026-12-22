@@ -88,7 +88,7 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 				'--from <plan.json>',
 				'--from - (JSON on stdin or use planDraftPath)'
 			);
-			printValue('Resume Task', { ...result, hosts: usage?.hosts });
+			printValue('Resume Task', { ...result, currentStep: progress.currentStep, hosts: usage?.hosts });
 			if (result.actionKind === 'repair') return guideResume(result);
 			printValue(
 				'Workflow Guide',

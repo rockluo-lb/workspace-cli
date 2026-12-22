@@ -816,6 +816,8 @@ export interface DevSession {
 	sessionId?: string;
 }
 export interface ResumeResult {
+	questions?: string[];
+	blocker?: string;
 	worker?: DevSession;
 	devSession?: DevSession;
 	actionKind?:

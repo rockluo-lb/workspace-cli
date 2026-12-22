@@ -1243,6 +1243,10 @@ export class PortableWorkflow {
 							: undefined,
 					blocked: result.verdict === 'blocked',
 					questions: result.openQuestions,
+					reason:
+						('findings' in result && result.findings[0]?.problem) ||
+						('acceptance' in result && result.acceptance?.find((item) => item.reason)?.reason) ||
+						undefined,
 					evidence: path.join(this.attemptDir(key, result.attemptId), 'receipt.json'),
 				};
 			},

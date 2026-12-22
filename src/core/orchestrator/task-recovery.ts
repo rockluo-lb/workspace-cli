@@ -16,6 +16,8 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 			status: progress.status,
 			pendingSteps,
 			actionKind: 'base',
+			questions: [`分支 ${progress.branch} 应基于哪个分支开发？`],
+			blocker: '尚未指定基线分支',
 			nextAction:
 				'Ask the user in Simplified Chinese for the base branch of ' +
 				progress.branch +
@@ -24,8 +26,25 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 				' --base <branch>',
 		};
 	const pending = pendingDecision(progress, plan);
-	if (pending)
-		return { jiraKey, status: progress.status, nextAction: pending.nextAction, pendingSteps, decision: pending };
+	if (pending) {
+		const reasons = pending.reasons.join(' / ');
+		const subject = pending.stage === 'architecture' ? '架构方案' : '需求范围';
+		const questions =
+			pending.action === 'revise'
+				? undefined
+				: pending.action === 'clarify'
+					? pending.reasons
+					: [`是否确认本次${subject}（${reasons}）？如需调整，请说明修改意见。`];
+		return {
+			jiraKey,
+			status: progress.status,
+			nextAction: pending.nextAction,
+			pendingSteps,
+			decision: pending,
+			questions,
+			blocker: reasons,
+		};
+	}
 	const currentStepStatus = plan?.steps.find((step) => step.id === progress.currentStep)?.status;
 	if (
 		!progress.portable &&
@@ -95,6 +114,7 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 	return {
 		jiraKey,
 		status: progress.status,
+		...(progress.status === 'failed' && { blocker: progress.lastError }),
 		...(progress.status === 'pr_ready' && { actionKind: 'pr' as const }),
 		nextAction,
 		pendingSteps,
