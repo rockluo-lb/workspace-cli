@@ -152,6 +152,40 @@ function importRows(lib: Library, actor: string, source: string, rows: LessonRec
 		}
 	});
 }
+async function createLibraries(identity: Identity) {
+	const users = await openLibrary(identity, 'user', true);
+	users.db.close();
+	const lib = await openLibrary(identity, 'project', true);
+	try {
+		transaction(lib.db, () =>
+			audit(lib.db, identity.store!.userId, 'bind', identity.workspace, null, identity.projectId)
+		);
+		return Number(lib.db.prepare('SELECT max(event_id) AS id FROM audit').get()?.id ?? 0);
+	} finally {
+		lib.db.close();
+	}
+}
+
+export async function ensureProjectMemory(root: string) {
+	const identity = await resolveIdentity(root, true);
+	const store = identity.store;
+	if (!store || !(await capabilities())) return false;
+	return withMemoryLock(async () => {
+		const state = await binding(identity);
+		if (state) return state.mode === 'active' && state.projectId === identity.projectId;
+		const { stats } = await scan(identity, true);
+		if (stats.total !== stats.other || (await statIfPresent(store.projectDb))) return false;
+		const baseline = await createLibraries(identity);
+		await save(store.binding, {
+			projectId: identity.projectId,
+			legacyProject: identity.projectId,
+			mode: 'active',
+			baseline,
+		});
+		return true;
+	});
+}
+
 export async function managePalace(root: string, action: PalaceOperation, expected: string, principal?: Principal) {
 	if (!(await capabilities())) throw Error('SQLite unavailable. Keep the legacy backend.');
 	if (action === 'bind' && (await palaceStatus(root, principal)).revision !== expected)
@@ -168,14 +202,7 @@ export async function managePalace(root: string, action: PalaceOperation, expect
 		let output: string | undefined;
 		if (action === 'bind') {
 			if (view.mode !== 'unbound' && view.mode !== 'changed') throw Error('Project already bound.');
-			const users = await openLibrary(identity, 'user', true);
-			users.db.close();
-			const lib = await openLibrary(identity, 'project', true);
-			try {
-				transaction(lib.db, () => audit(lib.db, actor, 'bind', workspace, null, projectId));
-			} finally {
-				lib.db.close();
-			}
+			await createLibraries(identity);
 			await save(store.binding, { projectId, legacyProject: state?.legacyProject ?? projectId, mode: 'bound' });
 		} else {
 			if (!state || state.projectId !== projectId) throw Error('Confirm the local directory binding first.');

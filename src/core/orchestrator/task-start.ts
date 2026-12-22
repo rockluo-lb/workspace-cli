@@ -6,8 +6,11 @@ import { resolveDefinitions } from '../definitions/resolver.js';
 import { snapshotDefinitions } from '../definitions/snapshot.js';
 import { resolveBaseRef } from '../git/base-ref.js';
 import { assertGroupId } from '../group/task-group.js';
+import { ensureProjectMemory } from '../memory/palace.js';
+import { syncProjectGuidance } from '../memory/project-guidance.js';
 import { hash } from '../portable/artifacts.js';
 import { readIssueImport } from '../portable/issue-import.js';
+import { loadProjectRules } from '../repo/project-rules.js';
 import { classify } from '../routing/profile.js';
 import { AppError } from '../shared/errors.js';
 import { slimIssue } from '../shared/issue-text.js';
@@ -161,6 +164,17 @@ export async function startTask(
 		if (options?.group) await services.groups.join(options.group, jiraKey, groupMember(services, progress));
 		return { currentBranch, definitions };
 	});
+	if (imported) {
+		const root = services.deps.rootDir;
+		if (!(await ensureProjectMemory(root).catch(() => false)))
+			warnings.push('Project memory inactive. Check local library status. Workflow can continue.');
+		try {
+			const warning = await syncProjectGuidance(root, await loadProjectRules(root, []));
+			if (warning) warnings.push(warning);
+		} catch {
+			warnings.push('Project guidance unavailable at start. Retry during context.');
+		}
+	}
 	const confirmation = [
 		`Target repository: ${services.deps.rootDir}`,
 		`Base branch: ${baseBranch}${resolvedBase?.remoteBranch ? ` (PR target: ${resolvedBase.remoteBranch})` : ''}`,
