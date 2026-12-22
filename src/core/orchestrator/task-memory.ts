@@ -1,4 +1,3 @@
-import { workspaceId } from '../shared/state-paths.js';
 import path from 'node:path';
 import { requireDecisions } from '../approval/decision.js';
 import { listLessons } from '../memory/backend.js';
@@ -8,6 +7,7 @@ import { retrospective } from '../memory/retrospective.js';
 import { learnDelivery } from '../memory/workflow-learning.js';
 import { loadProjectRules } from '../repo/project-rules.js';
 import { AppError } from '../shared/errors.js';
+import { workspaceId } from '../shared/state-paths.js';
 import type {
 	BriefOptions,
 	BriefResult,
@@ -44,7 +44,7 @@ export async function buildBrief(
 	const repoContext = await requireRepoContext(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
 	requireDecisions(progress, plan);
-	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
+	const links = issue.links;
 
 	let step: PlanStep | undefined;
 	if (options.role !== 'branch-review') {

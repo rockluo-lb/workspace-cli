@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createApp } from '../core/create-app.js';
 import type { StateBaseInit } from '../core/shared/state-paths.js';
 import type { ResumeResult, ReviewResult } from '../core/shared/types.js';
+import { requirementPath } from '../core/state/task-store.js';
 import { output } from './output.js';
 import { renderValueScreen } from './render.js';
 import { draftPaths } from './workflow-files.js';
@@ -26,8 +27,7 @@ export async function taskFiles(app: QueryContext, key: string) {
 	const dir = app.taskStore.taskDir(key);
 	const files: Record<string, string> = {};
 	for (const name of [
-		'issue-import.json',
-		'issue.json',
+		path.basename(await requirementPath(dir)),
 		'plan.json',
 		'progress.json',
 		'host-usage.json',

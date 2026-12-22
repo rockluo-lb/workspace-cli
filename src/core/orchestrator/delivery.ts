@@ -117,7 +117,7 @@ export async function requireDelivery(services: WorkflowServices, jiraKey: strin
 
 export async function preparePR(services: WorkflowServices, jiraKey: string): Promise<PRResult> {
 	const issue = await requireIssue(services, jiraKey);
-	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
+	const links = issue.links;
 	const { plan, progress, verified } = await requireDelivery(services, jiraKey, 'pr');
 	const acceptance = verified?.role === 'verify' ? verified.acceptance : undefined;
 	const prContext =

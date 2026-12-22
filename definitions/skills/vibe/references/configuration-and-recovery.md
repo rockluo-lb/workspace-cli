@@ -18,13 +18,11 @@ The workspace uses `<state dir>/config.json`. Tasks live under `<state dir>/task
 
 | File                | Content                                                                                            |
 | ------------------- | -------------------------------------------------------------------------------------------------- |
-| `issue-import.json` | Retained Jira snapshot and additional materials |
+| `requirement.json` | Authoritative issue, links, source and retrieved materials |
 | `plan-draft.json`, `amendment.json`, `materials.json` | Assigned inputs. Drafts are never proof of acceptance. |
 | `attempts/<id>/result-draft.json` | Exact worker input for the current attempt |
 | `attempts/<id>/receipt.json` | Accepted worker result |
 | `host-usage.json` | Optional host attribution and tool usage, independent of task recovery |
-| `issue.json`        | Jira issue data                                                                                    |
-| `links.json`        | External links (Figma, Confluence)                                                                 |
 | `repo-context.json` | Local repo analysis                                                                                |
 | `plan.json`         | Execution plan with step statuses                                                                  |
 | `progress.json`     | Task progress, commits, current step, plan/code review iterations & last scores                    |

@@ -568,7 +568,12 @@ describe('workflow integration', () => {
 		});
 		const refreshed = await app.orchestrator.buildBrief('PJ-1', { role: 'branch-review' });
 		expect((await fs.readJson(refreshed.jsonPath!)).reviewBaseSha).toBe(branch.brief.repository.baseSha);
-		const links = (await app.taskStore.loadLinks('PJ-1')) ?? [];
+		const requirement = await app.taskStore.loadRequirement('PJ-1');
+		const links = requirement!.issue.links;
+		expect(requirement?.materials).toContainEqual(await fs.readJson(material));
+		const files = await fs.readdir(path.join(stateRoot, 'tasks/PJ-1'));
+		expect(files).toContain('requirement.json');
+		for (const legacy of ['issue-import.json', 'issue.json', 'links.json']) expect(files).not.toContain(legacy);
 		expect(links.some((link) => link.type === 'figma' && link.source === 'manual')).toBe(true);
 		expect(await fs.readFile(path.join(stateRoot, 'tasks/PJ-1/reports/context.md'), 'utf8')).toContain(
 			'Delivered design for the empty state'

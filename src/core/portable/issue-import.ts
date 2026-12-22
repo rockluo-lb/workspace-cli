@@ -23,6 +23,7 @@ export const issueImportSchema = z
 					url: z.url(),
 					source: z.enum(['description', 'remoteLink', 'comment', 'manual']),
 					title: text.optional(),
+					metadata: z.record(z.string(), z.string()).optional(),
 				})
 			),
 		}),

@@ -14,6 +14,7 @@ import type {
 	PortableDefinitions,
 	ProgressState,
 } from '../shared/types.js';
+import { requirementPath } from '../state/task-store.js';
 import { acceptanceMapping, renderAcceptanceMapping } from './acceptance.js';
 import { sharedSource, type Snapshot } from './artifacts.js';
 
@@ -68,7 +69,7 @@ export async function assembleBrief(input: {
 		const contract = (await resolveDefinitions()).teamContract;
 		await source('rule', 'roles.contract.md', contract.content);
 	}
-	await source('issue', issue.key, await fs.readFile(path.join(taskDir, 'issue-import.json'), 'utf8'));
+	await source('issue', issue.key, await fs.readFile(await requirementPath(taskDir), 'utf8'));
 	const context = await fs.readFile(path.join(taskDir, 'reports/context.md'), 'utf8');
 	await source('issue', `${issue.key} context`, context);
 	const contextPath = sources[sources.length - 1]!.snapshotPath;

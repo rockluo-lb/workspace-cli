@@ -114,13 +114,12 @@ export async function startTask(
 		if (!awaitingBase) await services.deps.gitService.createBranch(branch, resolvedBase?.sha);
 		const currentBranch = await services.deps.gitService.getCurrentBranch();
 
-		await store.saveIssue(jiraKey, issue);
-		await store.saveLinks(jiraKey, links);
-		if (imported) await store.writeTaskFile(jiraKey, 'issue-import.json', JSON.stringify(imported, null, 2));
+		const requirement = imported ? { ...imported, issue } : { version: '1.0.0' as const, issue, materials: [] };
+		await store.saveRequirement(jiraKey, requirement);
 		const progress: ProgressState = {
 			awaitingBase,
 			runId,
-			requirementsHash: hash(JSON.stringify(imported ?? issue)),
+			requirementsHash: hash(JSON.stringify(requirement)),
 			sensitiveRequirements: requirementRisks(issue, classification.signals.includes('permissionChange')),
 			classification,
 			...(imported

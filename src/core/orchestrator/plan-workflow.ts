@@ -37,7 +37,7 @@ export async function generatePlan(
 			'Portable tasks require an agent-authored plan: vibe plan --from <plan.json>'
 		);
 	const issue = await requireIssue(services, jiraKey);
-	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
+	const links = issue.links;
 	let repoContext = await services.deps.taskStore.loadRepoContext(jiraKey);
 	const progress = await requireProgress(services, jiraKey);
 	const previousPlan = await services.deps.taskStore.loadPlan(jiraKey);
@@ -244,7 +244,7 @@ async function validatePlanCommands(services: WorkflowServices, steps: PlanStep[
 
 export async function reviewPlan(services: WorkflowServices, jiraKey: string): Promise<ReviewResult> {
 	const issue = await requireIssue(services, jiraKey);
-	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
+	const links = issue.links;
 	const plan = await requirePlan(services, jiraKey);
 	const repoContext = await requireRepoContext(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);

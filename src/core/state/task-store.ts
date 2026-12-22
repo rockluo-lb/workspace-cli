@@ -4,13 +4,20 @@ import path from 'node:path';
 import { writeJsonAtomic } from '../shared/fs-utils.js';
 import type {
 	ExecutionPlan,
-	ExternalLink,
 	JiraIssueContext,
 	ProgressState,
 	RepoContext,
+	TaskRequirement,
 	TaskStore,
 } from '../shared/types.js';
 
+export const requirementFile = 'requirement.json';
+export async function requirementPath(dir: string) {
+	const current = path.join(dir, requirementFile);
+	if (await fs.pathExists(current)) return current;
+	const imported = path.join(dir, 'issue-import.json');
+	return (await fs.pathExists(imported)) ? imported : path.join(dir, 'issue.json');
+}
 export class FileTaskStore implements TaskStore {
 	constructor(private readonly stateRoot: string) {}
 
@@ -61,21 +68,24 @@ export class FileTaskStore implements TaskStore {
 	}
 
 	async loadIssue(jiraKey: string): Promise<JiraIssueContext | null> {
-		return this.readJson<JiraIssueContext>(jiraKey, 'issue.json');
+		return (await this.loadRequirement(jiraKey))?.issue ?? null;
 	}
-
-	async saveIssue(jiraKey: string, issue: JiraIssueContext): Promise<void> {
-		await this.writeJson(jiraKey, 'issue.json', issue);
+	async loadRequirement(jiraKey: string): Promise<TaskRequirement | null> {
+		const file = path.basename(await requirementPath(this.taskDir(jiraKey)));
+		if (file === 'issue.json') {
+			const issue = await this.readJson<JiraIssueContext>(jiraKey, file);
+			return issue ? { version: '1.0.0', issue, materials: [] } : null;
+		}
+		return this.readJson<TaskRequirement>(jiraKey, file);
 	}
-
-	async loadLinks(jiraKey: string): Promise<ExternalLink[] | null> {
-		return this.readJson<ExternalLink[]>(jiraKey, 'links.json');
+	async saveRequirement(jiraKey: string, requirement: TaskRequirement) {
+		if (requirement.issue.key !== jiraKey) throw Error('Requirement key mismatch');
+		await this.writeJson(jiraKey, requirementFile, requirement);
 	}
-
-	async saveLinks(jiraKey: string, links: ExternalLink[]): Promise<void> {
-		await this.writeJson(jiraKey, 'links.json', links);
+	async saveIssue(jiraKey: string, issue: JiraIssueContext) {
+		const previous = await this.loadRequirement(jiraKey);
+		await this.saveRequirement(jiraKey, { version: '1.0.0', materials: [], ...previous, issue });
 	}
-
 	async loadRepoContext(jiraKey: string): Promise<RepoContext | null> {
 		return this.readJson<RepoContext>(jiraKey, 'repo-context.json');
 	}

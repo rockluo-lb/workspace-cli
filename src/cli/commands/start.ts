@@ -113,7 +113,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 						'STATE_CORRUPTED',
 						'Could not verify initialization. Check the local task state first.'
 					);
-				// The validated issue-import.json is now authoritative. Avoid retaining another copy outside the run.
+				// The validated requirement.json is now authoritative. Avoid retaining another copy outside the run.
 				if (options.issue === '-') await unlink(intakePath(app, jiraKey)).catch(() => undefined);
 				plain(`Initialized · ${jiraKey} · run ${initialized.runId}\n`);
 				printValue('Start Task', {

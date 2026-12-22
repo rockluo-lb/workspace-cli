@@ -971,12 +971,18 @@ export interface VerifyService {
 	run(commands: string[]): Promise<CommandResult[]>;
 }
 
+export interface TaskRequirement {
+	version: '1.0.0';
+	issue: JiraIssueContext;
+	source?: { provider: string; url: string; fetchedAt: string };
+	materials: { reference: string; content: string }[];
+}
 export interface TaskStore {
 	startRun<T>(jiraKey: string, initialize: () => Promise<T>): Promise<T>;
 	loadIssue(jiraKey: string): Promise<JiraIssueContext | null>;
 	saveIssue(jiraKey: string, issue: JiraIssueContext): Promise<void>;
-	loadLinks(jiraKey: string): Promise<ExternalLink[] | null>;
-	saveLinks(jiraKey: string, links: ExternalLink[]): Promise<void>;
+	loadRequirement(jiraKey: string): Promise<TaskRequirement | null>;
+	saveRequirement(jiraKey: string, requirement: TaskRequirement): Promise<void>;
 	loadRepoContext(jiraKey: string): Promise<RepoContext | null>;
 	saveRepoContext(jiraKey: string, repoContext: RepoContext): Promise<void>;
 	loadPlan(jiraKey: string): Promise<ExecutionPlan | null>;
