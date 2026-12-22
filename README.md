@@ -32,6 +32,8 @@ pnpm dev -- skill
 | 补充材料 | `materialPath` | `materials.json` |
 | 角色结果 | 当前派发的 `resultDraftPath` | `attempts/ID/result-draft.json` |
 
+每项业务事实只有一个当前来源。新任务将 Jira 需求、链接和材料保存在 `requirement.json`，步骤状态取自 `plan.json`，运行阶段、提交和决策取自 `progress.json`。用 `vibe show KEY --markdown` 即时查看计划。角色简报引用本次派发的需求和仓库上下文快照。历史计划、回执、归档和截图用于追溯，不能替代当前状态。
+
 宿主按需使用 `vibe show KEY --json` 查看当前任务摘要。通过 `vibe show KEY --section plan --json` 读取单项，支持 `requirement`、`plan`、`progress`、`acceptance`、`todos`。使用 `--section full` 获取完整需求、计划和进度。摘要和各项查询均按需生成，无需额外同步。
 
 读取以 `resume` 和 `show KEY --files` 返回的本地文件为准。草稿仍需校验，已接收的计划和回执由 CLI 管理。宿主可通过 `--host NAME` 或 `VIBE_HOST` 记录名称，参与写入的宿主显示在「宿主工具调用」。切换宿主不会迁移原会话，已确认停止的角色按恢复指引更换。不要使用宿主缓存目录作为交接位置。

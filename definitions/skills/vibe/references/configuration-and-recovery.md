@@ -26,7 +26,7 @@ The workspace uses `<state dir>/config.json`. Tasks live under `<state dir>/task
 | `repo-context.json` | Local repo analysis                                                                                |
 | `plan.json`         | Execution plan with step statuses                                                                  |
 | `progress.json`     | Task progress, commits, current step, plan/code review iterations & last scores                    |
-| `reports/`          | Generated reports (context.md, plan.md, review.md, plan-check.md, verify-report.md, pr.md) |
+| `reports/`          | Generated reports (review.md, plan-check.md, verify-report.md, pr.md) |
 | `logs/`             | Operation logs                                                                                     |
 
 ## Configuration

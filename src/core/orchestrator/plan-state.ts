@@ -1,16 +1,15 @@
+import path from 'node:path';
 import type { ExecutionPlan, ProgressState, StepType } from '../shared/types.js';
-import { renderPlanMarkdown } from '../templates/plan-template.js';
 import type { WorkflowServices } from './workflow-services.js';
 
-export async function savePlanReport(
+export async function archivePlanVersion(
 	services: WorkflowServices,
 	key: string,
 	progress: ProgressState,
 	plan: ExecutionPlan
 ) {
-	const markdown = renderPlanMarkdown(plan);
-	if (progress.portable) await services.portable.archivePlan(key, progress, plan, markdown);
-	return services.deps.taskStore.writeTaskFile(key, 'plan.md', markdown);
+	if (progress.portable) await services.portable.archivePlan(key, progress, plan);
+	return path.join(services.deps.stateRoot, 'tasks', key, 'plan.json');
 }
 
 export function otherStepFiles(plan: ExecutionPlan, stepId: number): string[] {

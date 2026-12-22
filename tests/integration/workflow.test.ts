@@ -175,7 +175,7 @@ describe('workflow integration', () => {
 					{
 						id,
 						status: 'covered',
-						evidence: [{ reference: 'plan.md', observation: 'README update mapped to step 1' }],
+						evidence: [{ reference: 'plan.json', observation: 'README update mapped to step 1' }],
 					},
 				],
 			});
@@ -575,9 +575,11 @@ describe('workflow integration', () => {
 		expect(files).toContain('requirement.json');
 		for (const legacy of ['issue-import.json', 'issue.json', 'links.json']) expect(files).not.toContain(legacy);
 		expect(links.some((link) => link.type === 'figma' && link.source === 'manual')).toBe(true);
-		expect(await fs.readFile(path.join(stateRoot, 'tasks/PJ-1/reports/context.md'), 'utf8')).toContain(
-			'Delivered design for the empty state'
-		);
+		expect(await fs.pathExists(path.join(stateRoot, 'tasks/PJ-1/reports/context.md'))).toBe(false);
+		const retained = await fs.readJson(refreshed.jsonPath!);
+		expect((await fs.readJson(retained.contextPath)).materials).toContainEqual(await fs.readJson(material));
+		expect(refreshed.reportPath).toBe(refreshed.jsonPath);
+		expect(await fs.pathExists(path.join(path.dirname(refreshed.jsonPath!), 'brief.md'))).toBe(false);
 		expect(await fs.pathExists(coding.built.jsonPath!)).toBe(true);
 		expect(await fs.pathExists(branch.built.jsonPath!)).toBe(true);
 
@@ -672,7 +674,8 @@ describe('workflow integration', () => {
 
 		const plan = await app.orchestrator.generatePlan('CRMCN-1234');
 		expect(plan.plan.steps.length).toBeGreaterThanOrEqual(3);
-		expect(await fs.pathExists(path.join(stateRoot, 'tasks/CRMCN-1234/plan.md'))).toBe(true);
+		expect(await fs.pathExists(path.join(stateRoot, 'tasks/CRMCN-1234/plan.md'))).toBe(false);
+		expect(await fs.readJson(plan.reportPath)).toEqual(plan.plan);
 
 		await expect(app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true })).rejects.toThrow(/not approved/);
 

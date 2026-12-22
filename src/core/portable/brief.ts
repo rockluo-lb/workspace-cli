@@ -5,7 +5,7 @@ import { briefSchema, CONTRACT_VERSION, type ContextSource, type RoleBrief } fro
 import { resolveDefinitions } from '../definitions/resolver.js';
 import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
 import { latestHandoffByStep } from '../memory/lessons.js';
-import { activeRequirements, renderPlanTrace } from '../planning/plan-trace.js';
+import { activeRequirements } from '../planning/plan-trace.js';
 import { guidanceIndex, loadProjectRules, type ProjectRules } from '../repo/project-rules.js';
 import type {
 	BriefOptions,
@@ -15,7 +15,7 @@ import type {
 	ProgressState,
 } from '../shared/types.js';
 import { requirementPath } from '../state/task-store.js';
-import { acceptanceMapping, renderAcceptanceMapping } from './acceptance.js';
+import { acceptanceMapping } from './acceptance.js';
 import { sharedSource, type Snapshot } from './artifacts.js';
 
 export const visualBrowserPolicy =
@@ -70,9 +70,8 @@ export async function assembleBrief(input: {
 		await source('rule', 'roles.contract.md', contract.content);
 	}
 	await source('issue', issue.key, await fs.readFile(await requirementPath(taskDir), 'utf8'));
-	const context = await fs.readFile(path.join(taskDir, 'reports/context.md'), 'utf8');
-	await source('issue', `${issue.key} context`, context);
 	const contextPath = sources[sources.length - 1]!.snapshotPath;
+	await source('code', 'repo-context.json', await fs.readFile(path.join(taskDir, 'repo-context.json'), 'utf8'));
 	const selectedStep = plan.steps.find((step) => step.id === options.stepId);
 	const files =
 		options.role === 'coding'
@@ -166,7 +165,13 @@ export async function assembleBrief(input: {
 		...(memory.selection && { memory: memory.selection.summary }),
 		decisions,
 		notes: [
-			...(options.role === 'verify' ? [visualBrowserPolicy] : []),
+			...(options.role === 'verify'
+				? [
+						visualBrowserPolicy,
+						'Retain final visual checks via vibe screenshot KEY --from FILE --name STATE [--mock]. Cite its reference with kind visual and a Chinese observation.',
+					]
+				: []),
+			...(lessons.length ? [memoryNotice] : []),
 			'Write human-readable replies, handoffs, questions, review feedback, observations and blockers directly in Simplified Chinese. Preserve raw evidence, identifiers, commands, paths and enum values.',
 			'Check applicable project rules and existing patterns first. Apply settled defaults without a TODO. Report actual conflicts, implementation deviations and missing designs in deviations with stable id, kind (implementation or design-gap), expected, observed and disposition. Use priority blocking for unresolved delivery blockers, important by default or advisory for suggestions. Include source and evidence when available. Reviewers and verifiers should name the responsible dev. Reuse IDs on follow-up and flag unresolved blockers.',
 			...(options.role === 'coding'
@@ -224,36 +229,6 @@ export function resultTemplate(brief: RoleBrief) {
 		resolvedFindingIds: [],
 		...(brief.role === 'branch-review' && { checked: [], unreviewed: [] }),
 	};
-}
-
-export function renderPortableBrief(brief: RoleBrief): string {
-	const sourceInstructions =
-		'Read required sources once per content hash. Apply the shared contract and your assigned role card. Open optional sources only when relevant.';
-	const reviewInstructions = brief.reviewContext?.previousReviewPath
-		? ' Read the prior review receipt and explicitly close or carry forward its findings.'
-		: '';
-	const attachmentInstructions = brief.contextSources.some((source) => source.kind === 'attachment')
-		? ' Open skill-relative references from the retained skill location. Attachment snapshots may contain binary files. Use their listed snapshot paths.'
-		: '';
-	const acceptance = brief.acceptanceTrace
-		? renderAcceptanceMapping(brief.acceptanceTrace) || 'No acceptance criteria assigned to this step.'
-		: brief.acceptanceCriteria.map((item) => `- ${item}`).join('\n');
-	const acceptanceInstructions = !brief.acceptanceTrace
-		? ''
-		: brief.role === 'plan-review' || brief.role === 'branch-review'
-			? ' Return one acceptance outcome per criterion as covered, failed, blocked or not-covered. Covered requires evidence with a reference and observation, and other outcomes require a reason.'
-			: brief.role === 'verify'
-				? ' For visual checks, capture and inspect only the final UI state. Run vibe screenshot KEY --from FILE --name STATE [--mock] and use its reference with kind visual and a Chinese observation. Return one acceptance outcome per criterion as passed, failed, blocked or not-covered. Passed requires evidence with a reference and observation. If verificationMethods are specified, include a matching evidence.kind, and other outcomes require a reason.'
-				: '';
-	const trace = renderPlanTrace(brief);
-	const traceInstructions = brief.requirementRevisions?.length
-		? ' Apply active decisions to their linked criteria and retain the original Jira criterion IDs in your result.'
-		: '';
-	const findingInstructions =
-		brief.acceptanceTrace && brief.role === 'branch-review'
-			? ' Include the trigger, impact, and concrete evidence for must-fix findings. When passing, give checked evidence and list any unreviewed scope explicitly.'
-			: '';
-	return `# ${brief.role}: ${brief.jiraKey}\n\n${brief.summary}\n\n${sourceInstructions}${reviewInstructions}${attachmentInstructions}${acceptanceInstructions}${traceInstructions}${findingInstructions} Use this brief and its referenced materials. ${brief.lessons.length ? memoryNotice + ' ' : ''}Return open questions to lead. Return compact JSON only. Fill resultTemplate with a pass, fail or blocked verdict and a Chinese summary. Supply actual evidence for positive outcomes and a reason for each other outcome. Never write report.md or edit attempt files. The CLI generates the report.\n\n## Acceptance criteria\n${acceptance}\n\n${trace ? `${trace}\n\n` : ''}## Canonical input\n\nThe following is the same validated data as brief.json.\n\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n`;
 }
 
 // Keep the full, hashed brief authoritative. Only the delivery view is reduced.

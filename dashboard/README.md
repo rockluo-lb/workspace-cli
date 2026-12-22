@@ -22,8 +22,9 @@
 
 - `src/server/index.ts` 组装服务和静态资源，`session.ts` 管理本地会话，`events.ts` 提供事件通知。
 - `src/server/routes/` 按任务读取、任务变更、项目记忆、用户技能注册路由，负责 HTTP 输入校验和响应。
-- `src/application/queries/dashboard.ts` 组装任务快照，处理并发读取、重试和跨项目概览。相邻的 `dashboard/` 目录分别处理活动与回执、状态判断、验收矩阵、证据及展示字段。
-- `src/application/commands/` 处理任务变更。记忆与技能操作复用 `src/core/memory/` 中的本地存储和版本校验。
+- `src/application/queries/dashboard.ts` 组装任务快照，处理并发读取、重试和跨项目概览。`queries/activity.ts` 和 `queries/acceptance.ts` 从当前记录读取活动、回执及验收结果。
+- `src/application/transforms/dashboard/` 负责详情、时间线、统计、记忆及脱敏展示。转换结果只用于响应，不落盘。
+- `src/application/commands/` 在写锁内重新读取原始记录，核对运行 ID、版本和操作权限后处理变更。禁止从 Dashboard 展示结果恢复业务数据。记忆与技能操作复用 `src/core/memory/` 中的本地存储和版本校验。
 
 例如排查截图缺失，先看 `queries/dashboard/artifacts.ts` 的文件清单和补充关联，再看 `task/acceptance/screenshots.ts` 的分组，最后检查 `Evidence.tsx` 的预览。
 

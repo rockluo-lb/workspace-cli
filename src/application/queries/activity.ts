@@ -1,26 +1,12 @@
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { keySchema, type Summary, type Task } from '../../contracts/dashboard.js';
+import { keySchema, type TaskAttempt } from '../../contracts/task-activity.js';
 import { pendingDecision } from '../../core/approval/decision.js';
 import type { createQueryApp } from '../../core/create-app.js';
 import { hash } from '../../core/portable/artifacts.js';
-import type { TaskStatus } from '../../core/shared/types.js';
+import { taskStatuses } from '../../core/shared/types.js';
 import { attemptsFor } from './attempts.js';
 import { directory, inventory } from './files.js';
-
-export const phases: Record<TaskStatus, Summary['displayStatus']> = {
-	initialized: 'Planning',
-	context_ready: 'Planning',
-	planned: 'Reviewing',
-	reviewing: 'Reviewing',
-	plan_approved: 'Developing',
-	coding: 'Developing',
-	code_review: 'Reviewing',
-	verifying: 'Verifying',
-	pr_ready: 'Ready',
-	failed: 'Blocked',
-	aborted: 'Aborted',
-};
 
 export type QueryApp = Awaited<ReturnType<typeof createQueryApp>>;
 export function activityReader(root: string, { taskStore, orchestrator, stateRoot }: QueryApp) {
@@ -43,7 +29,7 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 			!p ||
 			p.jiraKey !== key ||
 			p.targetRoot !== root ||
-			!Object.hasOwn(phases, p.status) ||
+			!taskStatuses.includes(p.status) ||
 			issue?.key !== key ||
 			(plan && plan.jiraKey !== key)
 		)
@@ -55,7 +41,7 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 
 		return { dir, files, inventoryRevision, p, plan, issue, revision, runId };
 	}
-	async function currentReceipts(key: string, eligible: boolean, attempts: Task['attempts'], warnings: string[]) {
+	async function currentReceipts(key: string, eligible: boolean, attempts: TaskAttempt[], warnings: string[]) {
 		// Open steps invalidate delivery receipts even before a worker changes Git.
 		const outcomes =
 			eligible && attempts.some((a) => a.acceptedAt && (a.role === 'branch-review' || a.role === 'verify'))

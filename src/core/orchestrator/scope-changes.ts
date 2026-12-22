@@ -9,7 +9,7 @@ import { AppError } from '../shared/errors.js';
 import type { AddStepOptions, ExecutionPlan, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';
 import { assertValidCommitMessage, commitBody } from '../shared/validation.js';
 import { queueLocalFix } from './local-fix.js';
-import { savePlanReport, STEP_LABELS } from './plan-state.js';
+import { archivePlanVersion, STEP_LABELS } from './plan-state.js';
 import type { WorkflowServices } from './workflow-services.js';
 import { requirePlan, requireProgress, updateTaskStatus } from './workflow-state.js';
 
@@ -54,7 +54,7 @@ export async function addStepScope(
 	}
 	await services.deps.taskStore.savePlan(jiraKey, plan);
 	if (progress?.portable) {
-		await savePlanReport(services, jiraKey, progress, plan);
+		await archivePlanVersion(services, jiraKey, progress, plan);
 		if (progress.status !== 'planned')
 			await services.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(progress, 'planned'));
 	}
@@ -282,7 +282,7 @@ export async function addFixStep(
 	reopened.lastError = undefined;
 	if (options.replan) reopened.reviewIteration = 0;
 	await services.deps.taskStore.savePlan(jiraKey, plan);
-	await savePlanReport(services, jiraKey, progress, plan);
+	await archivePlanVersion(services, jiraKey, progress, plan);
 
 	await services.deps.taskStore.saveProgress(jiraKey, reopened);
 	await services.deps.taskStore.appendLog(

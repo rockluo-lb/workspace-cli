@@ -5,7 +5,6 @@ import { sameSnapshot, snapshot } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
 import type { PlanStep, StepType, SyncResult, TweakResult } from '../shared/types.js';
 import { assertValidCommitMessage, commitBody } from '../shared/validation.js';
-import { renderPlanMarkdown } from '../templates/plan-template.js';
 import { renderStepReport } from '../templates/report-template.js';
 import { STEP_LABELS } from './plan-state.js';
 import { resumeTask } from './task-recovery.js';
@@ -87,7 +86,6 @@ export async function tweakTask(
 	step.status = 'committed';
 	plan.steps = [...plan.steps, step];
 	await services.deps.taskStore.savePlan(jiraKey, plan);
-	await services.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', renderPlanMarkdown(plan));
 	const next = reopenForVerification(progress);
 	next.commits = [...next.commits, { step: stepId, sha, message: commitMessage }];
 	next.currentStep = stepId;
@@ -160,7 +158,6 @@ export async function syncTask(services: WorkflowServices, jiraKey: string): Pro
 	let next = progress;
 	if (adopted.length > 0 || missing.length > 0) {
 		await services.deps.taskStore.savePlan(jiraKey, plan);
-		await services.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', renderPlanMarkdown(plan));
 		next = reopenForVerification(progress);
 		next.commits = [...next.commits, ...adopted];
 		await services.deps.taskStore.saveProgress(jiraKey, next);

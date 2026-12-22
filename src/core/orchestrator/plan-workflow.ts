@@ -16,10 +16,9 @@ import type {
 	ReviewResult,
 	TaskStatus,
 } from '../shared/types.js';
-import { renderPlanMarkdown } from '../templates/plan-template.js';
 import { renderReviewReport } from '../templates/report-template.js';
 import { exchangeDecisions } from './group-workflow.js';
-import { savePlanReport } from './plan-state.js';
+import { archivePlanVersion } from './plan-state.js';
 import { buildContext } from './task-context.js';
 import { resumeTask } from './task-recovery.js';
 import type { WorkflowServices } from './workflow-services.js';
@@ -122,7 +121,7 @@ export async function generatePlan(
 		throw new AppError('PLAN_INVALID', 'Revise the plan to address the requested changes before resubmitting.');
 	const shared = progress.group ? await exchangeDecisions(services, jiraKey, progress.group, plan) : undefined;
 	await services.deps.taskStore.savePlan(jiraKey, plan);
-	const reportPath = await savePlanReport(services, jiraKey, progress, plan);
+	const reportPath = await archivePlanVersion(services, jiraKey, progress, plan);
 	const rebased =
 		progress.status === 'initialized' ? { ...progress, status: 'context_ready' as TaskStatus } : progress;
 	const nextProgress = updateTaskStatus(rebased, 'planned');
@@ -180,11 +179,7 @@ export async function amendPlan(
 	if (!current.clean) throw new AppError('GIT_DIRTY_WORKTREE', 'Amendments require a clean worktree');
 	const amendmentHash = hash(JSON.stringify(amendment));
 	if (previous.appliedAmendments?.includes(amendmentHash)) {
-		const reportPath = await services.deps.taskStore.writeTaskFile(
-			jiraKey,
-			'plan.md',
-			renderPlanMarkdown(previous)
-		);
+		const reportPath = await archivePlanVersion(services, jiraKey, progress, previous);
 		return { jiraKey, plan: previous, reportPath };
 	}
 	const lastStep = Math.max(0, ...previous.steps.map(({ id }) => id));
@@ -215,12 +210,11 @@ export async function amendPlan(
 	const nextProgress = updateTaskStatus(progress, 'planned');
 	nextProgress.currentStep = plan.steps.find((step) => step.status !== 'committed')?.id;
 	nextProgress.lastError = undefined;
-	const markdown = renderPlanMarkdown(plan);
-	await services.portable.archivePlan(jiraKey, progress, plan, markdown);
+	const reportPath = await archivePlanVersion(services, jiraKey, progress, plan);
 	// Reopen approval before publishing the amended plan so an interrupted write leaves a resumable stage.
 	await services.deps.taskStore.saveProgress(jiraKey, nextProgress);
 	await services.deps.taskStore.savePlan(jiraKey, plan);
-	const reportPath = await services.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', markdown);
+
 	await services.deps.taskStore.appendLog(
 		jiraKey,
 		'plan.log',

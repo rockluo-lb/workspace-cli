@@ -41,7 +41,7 @@ import {
 	writeOnce,
 	type Snapshot,
 } from './artifacts.js';
-import { assembleBrief, focusedBrief, renderPortableBrief, resultTemplate, visualBrowserPolicy } from './brief.js';
+import { assembleBrief, focusedBrief, resultTemplate, visualBrowserPolicy } from './brief.js';
 import { readCommitIntent } from './checked-commit.js';
 import { recoveryContext } from './continuity.js';
 import {
@@ -124,10 +124,9 @@ export class PortableWorkflow {
 			role === 'plan-review' || role === 'branch-review' ? await this.reviewer(key, progress) : undefined;
 		return reviewWorker(role, reviewer?.sessionId);
 	}
-	async archivePlan(key: string, progress: ProgressState, plan: ExecutionPlan, markdown: string) {
+	async archivePlan(key: string, progress: ProgressState, plan: ExecutionPlan) {
 		const dir = path.join(this.history(key, progress), 'plans', hash(JSON.stringify(plan)));
 		await retainBytes(Buffer.from(`${JSON.stringify(plan, null, 2)}\n`), path.join(dir, 'plan.json'));
-		await retainBytes(Buffer.from(markdown), path.join(dir, 'plan.md'));
 		return path.join(dir, 'plan.json');
 	}
 	async archivePlanCheck(key: string, progress: ProgressState, content: string) {
@@ -272,7 +271,7 @@ export class PortableWorkflow {
 			briefHash,
 			focusPath: path.join(dir, 'focus.json'),
 			jsonPath: path.join(dir, 'brief.json'),
-			reportPath: path.join(dir, 'brief.md'),
+			reportPath: path.join(dir, 'brief.json'),
 			resultReportPath: brief.reportPath,
 			resultTemplate: resultTemplate(brief),
 			recoveryPath: path.join(dir, 'recovery.json'),
@@ -416,10 +415,7 @@ export class PortableWorkflow {
 				previousReviewPath:
 					previous && path.join(this.attemptDir(key, previous.result.attemptId), 'receipt.json'),
 			},
-			planPath:
-				options.role === 'plan-review'
-					? await this.archivePlan(key, progress, plan, this.deps.planner.render(plan))
-					: undefined,
+			planPath: options.role === 'plan-review' ? await this.archivePlan(key, progress, plan) : undefined,
 			checkReportPath:
 				options.role === 'plan-review' && (await fs.pathExists(planCheck))
 					? ((await fs.readJson(planCheck)) as { file: string }).file
@@ -435,7 +431,6 @@ export class PortableWorkflow {
 		await writeOnce(path.join(dir, 'result-template.json'), workerForm(brief));
 		const briefHash = hash(await fs.readFile(path.join(dir, 'brief.json')));
 		await writeOnce(path.join(dir, 'envelope.json'), { briefHash, snapshot: current });
-		await fs.writeFile(path.join(dir, 'brief.md'), renderPortableBrief(brief), { flag: 'wx' });
 		return {
 			jiraKey: key,
 			role: options.role,
@@ -445,7 +440,7 @@ export class PortableWorkflow {
 			briefHash,
 			focusPath: path.join(dir, 'focus.json'),
 			jsonPath: path.join(dir, 'brief.json'),
-			reportPath: path.join(dir, 'brief.md'),
+			reportPath: path.join(dir, 'brief.json'),
 			resultReportPath: brief.reportPath,
 			resultTemplate: resultTemplate(brief),
 			recoveryPath: path.join(dir, 'recovery.json'),

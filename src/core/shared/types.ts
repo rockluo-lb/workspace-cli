@@ -12,18 +12,20 @@ export type JiraProviderMode = 'auto' | 'atlassian-mcp' | 'atlassian-plugin';
 export type FigmaProviderMode = 'figma-mcp' | 'figma-plugin';
 export type GitHubProviderMode = 'github-mcp' | 'github-plugin';
 export type PlanStepStatus = 'pending' | 'coded' | 'verified' | 'reviewed' | 'committed' | 'failed';
-export type TaskStatus =
-	| 'initialized'
-	| 'context_ready'
-	| 'planned'
-	| 'reviewing'
-	| 'plan_approved'
-	| 'coding'
-	| 'code_review'
-	| 'verifying'
-	| 'pr_ready'
-	| 'aborted'
-	| 'failed';
+export const taskStatuses = [
+	'initialized',
+	'context_ready',
+	'planned',
+	'reviewing',
+	'plan_approved',
+	'coding',
+	'code_review',
+	'verifying',
+	'pr_ready',
+	'aborted',
+	'failed',
+] as const;
+export type TaskStatus = (typeof taskStatuses)[number];
 export type AppErrorCode =
 	| 'INVALID_JIRA_KEY'
 	| 'JIRA_FETCH_FAILED'

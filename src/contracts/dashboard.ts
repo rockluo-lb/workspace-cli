@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { hostToolSchema } from './host-usage.js';
+import { attemptSchema, keySchema } from './task-activity.js';
 import { todoSchema, todoToken } from './todos.js';
 
 const str = z.string();
 const list = z.array(str);
 const count = z.number().int().nonnegative();
-export const keySchema = str.regex(/^[A-Z][A-Z0-9_]*-\d+$/);
+export { keySchema } from './task-activity.js';
 export const statuses = [
 	'Planning',
 	'Awaiting Decision',
@@ -83,22 +84,6 @@ const outcome = z.object({
 	reason: str.optional(),
 	evidence: z.array(z.object({ kind: str.optional(), reference: str, observation: str })).optional(),
 });
-const attempt = z.object({
-	active: z.boolean().optional(),
-	dev: str.optional(),
-	step: count.optional(),
-	devAction: z.enum(['CREATE', 'RESUME', 'REPLACE']).optional(),
-	sessionRef: str.optional(),
-	incremental: z.boolean().optional(),
-	id: str,
-	role: str,
-	dispatchedAt: str.optional(),
-	acceptedAt: str.optional(),
-	stoppedAt: str.optional(),
-	verdict: str.optional(),
-	notes: list,
-	current: z.boolean().optional(),
-});
 export const detailSchema = summarySchema.extend({
 	actionKind: str.optional(),
 	fixes: z
@@ -151,7 +136,7 @@ export const detailSchema = summarySchema.extend({
 		.nullable(),
 	timeline: z.array(event),
 	scores: list,
-	attempts: z.array(attempt),
+	attempts: z.array(attemptSchema),
 
 	guidance: list,
 	matrix: z.array(

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { assertGroupId, decisionsForPlan, mergeDecisions, type GroupMember } from '../group/task-group.js';
 import { AppError } from '../shared/errors.js';
 import type { ExecutionPlan, GroupResult, ProgressState, TaskStatus } from '../shared/types.js';
-import { savePlanReport } from './plan-state.js';
+import { archivePlanVersion } from './plan-state.js';
 import { resumeTask } from './task-recovery.js';
 import type { WorkflowServices } from './workflow-services.js';
 import { requireProgress } from './workflow-state.js';
@@ -77,7 +77,7 @@ export async function syncGroup(services: WorkflowServices, jiraKey: string): Pr
 		({ group, pushed, pulled, conflicts } = shared);
 		if (pulled > 0) {
 			await services.deps.taskStore.savePlan(jiraKey, plan);
-			await savePlanReport(services, jiraKey, progress, plan);
+			await archivePlanVersion(services, jiraKey, progress, plan);
 		}
 	}
 	const members = await Promise.all(

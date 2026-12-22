@@ -1,7 +1,7 @@
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import type { Task } from '../../contracts/dashboard.js';
+import type { TaskAttempt } from '../../contracts/task-activity.js';
 import { devOwner } from '../../contracts/dev.js';
 import { briefSchema } from '../../core/contracts/brief-schema.js';
 import { roleResultSchema } from '../../core/contracts/role-result-schema.js';
@@ -10,7 +10,7 @@ import type { ReportedDeviation } from './todos.js';
 
 const receiptSchema = z.object({ acceptedAt: z.string(), result: roleResultSchema });
 export async function attemptsFor(dir: string, files: Map<string, string>, key: string, runId: string | null) {
-	const attempts: Task['attempts'] = [];
+	const attempts: TaskAttempt[] = [];
 	const deviations: ReportedDeviation[] = [];
 	if (!runId) return { attempts, deviations };
 	const read = async (name: string) => JSON.parse(await readFile(path.join(dir, name), 'utf8'));

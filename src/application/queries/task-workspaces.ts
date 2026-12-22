@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { keySchema } from '../../contracts/dashboard.js';
+import { keySchema } from '../../contracts/task-activity.js';
 import { AppError } from '../../core/shared/errors.js';
 import {
 	listWorkspaceDirs,

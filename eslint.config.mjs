@@ -49,6 +49,38 @@ export default [
 		},
 	},
 	{
+		files: ['src/application/commands/**/*.ts', 'src/cli/context/**/*.ts'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							group: ['**/queries/dashboard.js', '**/queries/dashboard/**', '**/transforms/dashboard/**'],
+							message: 'Read task state directly. Dashboard projections are output only.',
+						},
+					],
+				},
+			],
+		},
+	},
+	{
+		files: ['src/core/**/*.ts'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							group: ['**/contracts/dashboard.js', '**/application/**', '**/server/**'],
+							message: 'Core owns workflow state and cannot depend on Dashboard or application adapters.',
+						},
+					],
+				},
+			],
+		},
+	},
+	{
 		files: ['**/*.test.{ts,tsx}', 'tests/helpers/**/*.ts'],
 		rules: {
 			'react-refresh/only-export-components': 'off',

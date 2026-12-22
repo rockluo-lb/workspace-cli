@@ -1,4 +1,5 @@
 import fs from 'fs-extra';
+import path from 'node:path';
 
 import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
 import { syncProjectGuidance } from '../memory/project-guidance.js';
@@ -77,13 +78,7 @@ export async function buildContext(
 
 	await services.deps.taskStore.saveRepoContext(jiraKey, repoContext);
 	const acceptanceCriteria = progress.portable ? identifyCriteria(issue.acceptanceCriteria) : undefined;
-	let content = renderContextMarkdown({
-		issue,
-		acceptanceCriteria,
-		repoContext,
-		figmaContexts,
-		confluencePages,
-	});
+	let reportPath: string;
 	if (progress.portable) {
 		const imported = issueImportSchema.parse(await services.deps.taskStore.loadRequirement(jiraKey));
 		const missing = links.filter(
@@ -96,12 +91,13 @@ export async function buildContext(
 				'CAPABILITY_UNAVAILABLE',
 				`Import retrieved material for: ${missing.map((link) => link.url).join(', ')}`
 			);
-		content += `\n## Retrieved issue\n${imported.issue.description ?? ''}\n`;
-		content += imported.materials.map((material) => `\n## ${material.reference}\n${material.content}\n`).join('');
+		reportPath = path.join(services.deps.stateRoot, 'tasks', jiraKey, 'repo-context.json');
+	} else {
+		let content = renderContextMarkdown({ issue, acceptanceCriteria, repoContext, figmaContexts, confluencePages });
+		if (progress.classification)
+			content += '\n## Delivery profile\n' + describeProfile(progress.classification) + '\n';
+		reportPath = await services.deps.taskStore.writeReport(jiraKey, 'context.md', content);
 	}
-	if (projectGuidance) content += '\n## Project guidance\n' + projectGuidance + '\n';
-	if (progress.classification) content += '\n## Delivery profile\n' + describeProfile(progress.classification) + '\n';
-	const reportPath = await services.deps.taskStore.writeReport(jiraKey, 'context.md', content);
 	// A context refresh must not replace a retryable portable failure with a request to regenerate its plan.
 	const retryingPlan =
 		progress.status === 'failed' && progress.portable && (await services.deps.taskStore.loadPlan(jiraKey));

@@ -1,6 +1,21 @@
 import { type Summary, type Task } from '../../../contracts/dashboard.js';
-import type { ProgressState } from '../../../core/shared/types.js';
-import { phases, type Activity, type QueryApp } from '../activity.js';
+import type { ProgressState, TaskStatus } from '../../../core/shared/types.js';
+import type { Activity, QueryApp } from '../activity.js';
+
+const phases: Record<TaskStatus, Summary['displayStatus']> = {
+	initialized: 'Planning',
+	context_ready: 'Planning',
+	planned: 'Reviewing',
+	reviewing: 'Reviewing',
+	plan_approved: 'Developing',
+	coding: 'Developing',
+	code_review: 'Reviewing',
+	verifying: 'Verifying',
+	pr_ready: 'Ready',
+	failed: 'Blocked',
+	aborted: 'Aborted',
+};
+
 function latestFailure(attempts: Task['attempts'], p: ProgressState) {
 	const last = attempts[0];
 	return last &&
