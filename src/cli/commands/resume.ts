@@ -5,7 +5,7 @@ import { taskHead } from '../../core/portable/artifacts.js';
 import { readCommitIntent } from '../../core/portable/checked-commit.js';
 import { recoveryContext } from '../../core/portable/continuity.js';
 import { readUsage } from '../../core/state/host-usage.js';
-import { plain } from '../output.js';
+import { output, plain } from '../output.js';
 import type { QueryContext } from '../runtime.js';
 import { guideLead, guideResume, printTaskFiles, printValue } from '../runtime.js';
 import { guideRevision } from '../skill-text.js';
@@ -104,7 +104,20 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 			const plan = await app.taskStore.loadPlan(jiraKey);
 			if (plan && progress.portable) {
 				const results = await app.orchestrator.portable.runResults(jiraKey, progress.portable.runId);
-				printValue('Task Continuity', recoveryContext(plan, results));
+				const context = recoveryContext(plan, results);
+				printValue(
+					'Task Continuity',
+					output.json
+						? {
+								goal: context.goal,
+								previous: context.previous,
+								revisions: context.revisions,
+								lastBranchFindings: context.lastBranchFindings,
+								lastVerification: context.lastVerification?.filter((item) => item.status !== 'passed'),
+								notice: context.notice,
+							}
+						: context
+				);
 			}
 			if (process.env.VIBE_MEMORY_RETRIEVAL !== '0') {
 				try {

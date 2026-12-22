@@ -32,6 +32,8 @@ pnpm dev -- skill
 | 补充材料 | `materialPath` | `materials.json` |
 | 角色结果 | 当前派发的 `resultDraftPath` | `attempts/ID/result-draft.json` |
 
+宿主按需使用 `vibe show KEY --json` 查看当前任务摘要。通过 `vibe show KEY --section plan --json` 读取单项，支持 `requirement`、`plan`、`progress`、`acceptance`、`todos`。使用 `--section full` 获取完整需求、计划和进度。摘要和各项查询均按需生成，无需额外同步。
+
 读取以 `resume` 和 `show KEY --files` 返回的本地文件为准。草稿仍需校验，已接收的计划和回执由 CLI 管理。宿主可通过 `--host NAME` 或 `VIBE_HOST` 记录名称，参与写入的宿主显示在「宿主工具调用」。切换宿主不会迁移原会话，已确认停止的角色按恢复指引更换。不要使用宿主缓存目录作为交接位置。
 
 In the target repository, the host runs `vibe skill` and `vibe resume PROJ-123`. On `TASK_NOT_INITIALIZED` it runs `vibe start PROJ-123 --issue -`. See [Vibe workflow](#vibe-workflow) for the full sequence.
