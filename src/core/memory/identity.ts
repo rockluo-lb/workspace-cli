@@ -86,3 +86,5 @@ export async function resolveIdentity(root: string, create = false, principal?: 
 	};
 }
 export type Identity = Awaited<ReturnType<typeof resolveIdentity>>;
+
+export type MemoryTarget = string | { privateRoot: string };

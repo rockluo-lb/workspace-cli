@@ -1,14 +1,15 @@
 import { AppError } from '../shared/errors.js';
 import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
 import type { LessonRecord } from '../shared/types.js';
-import { resolveIdentity } from './identity.js';
+import { resolveIdentity, type MemoryTarget } from './identity.js';
 import { collect } from './learning-events.js';
 import { learningView, revise } from './learning.js';
-import { approvedForBrief, loadLessons, saveLessons, type LessonCandidate } from './lessons.js';
+import { approvedForBrief, lessonId, loadLessons, saveLessons, type LessonCandidate } from './lessons.js';
 import { binding, validateLegacyFile, withMemoryLock } from './palace.js';
-import { ingest } from './policy.js';
+import { ingest, unsafeInput } from './policy.js';
+
 import { openLibrary, transaction } from './sqlite.js';
-import { records, review, type Library } from './store.js';
+import { persist, records, review, type Library } from './store.js';
 
 async function context(root: string) {
 	const identity = await resolveIdentity(root);
@@ -53,10 +54,20 @@ export async function briefLessons(root: string) {
 }
 
 async function access<T>(
-	root: string,
+	root: MemoryTarget,
 	write: boolean,
 	operation: (rows: LessonRecord[], target?: { lib: Library; actor: string }) => T
 ) {
+	if (typeof root !== 'string') {
+		const identity = await resolveIdentity(root.privateRoot, true);
+		const lib = await openLibrary(identity, 'user', true);
+		const run = () => operation(records(lib.db, 'global'), { lib, actor: identity.store!.userId });
+		try {
+			return write ? transaction(lib.db, run) : run();
+		} finally {
+			lib.db.close();
+		}
+	}
 	const ctx = await context(root);
 	const scope = workspaceId(root);
 	if (ctx?.state?.mode === 'active') {
@@ -95,13 +106,39 @@ export async function learnLessons(root: string, key: string, candidates: Lesson
 		})
 	);
 }
-export async function setLessonStatus(root: string, id: string, status: 'approved' | 'rejected', revision?: string) {
-	await resolveIdentity(root);
+export async function addPrivateLesson(root: string, text: string) {
+	if (!text.trim() || unsafeInput(text)) throw Error('Invalid lesson.');
+	await resolveIdentity(root, true);
+	return withMemoryLock(() =>
+		access({ privateRoot: root }, true, (rows, target) => {
+			const id = lessonId('review', text);
+			if (!target || rows.some((row) => row.id === id)) throw Error('Duplicate lesson.');
+			persist(target.lib, target.actor, {
+				id,
+				kind: 'review',
+				text,
+				scope: 'global',
+				status: 'pending',
+				evidence: [{ jiraKey: '私人', source: '手动录入' }],
+			});
+		})
+	);
+}
+export async function setLessonStatus(
+	root: MemoryTarget,
+	id: string,
+	status: 'approved' | 'rejected',
+	revision?: string
+) {
+	const personal = typeof root !== 'string';
+	const directory = personal ? root.privateRoot : root;
+	await resolveIdentity(directory, personal);
+	if (personal && !revision) throw Error('Missing revision.');
 	return withMemoryLock(() =>
 		access(root, true, (rows, target) => {
 			if (revision !== undefined) {
 				if (!target) throw Error('Project library inactive.');
-				const item = learningView(root, target.lib.db, target.actor, rows).find((row) => row.id === id);
+				const item = learningView(directory, target.lib.db, target.actor, rows).find((row) => row.id === id);
 				if (
 					!item ||
 					item.revision !== revision ||
@@ -109,7 +146,8 @@ export async function setLessonStatus(root: string, id: string, status: 'approve
 				)
 					throw Error('Refresh the current lesson before review.');
 			}
-			if (target) return review(target.lib, target.actor, id, status, workspaceId(root));
+			if (target)
+				return review(target.lib, target.actor, id, status, personal ? 'global' : workspaceId(directory));
 			const lesson = rows.find((item) => item.id === id);
 			if (!lesson) throw new AppError('STATE_CORRUPTED', `No lesson with id ${id}.`);
 			lesson.status = status;
@@ -119,12 +157,12 @@ export async function setLessonStatus(root: string, id: string, status: 'approve
 }
 
 async function activeLibrary<T>(
-	root: string,
+	root: MemoryTarget,
 	write: boolean,
 	operation: (rows: LessonRecord[], db: Library['db'], actor: string) => T
 ) {
-	const ctx = await context(root);
-	if (ctx?.state?.mode !== 'active') throw Error('Enable the local memory library first.');
+	if (typeof root !== 'string') await resolveIdentity(root.privateRoot, true);
+	else if ((await context(root))?.state?.mode !== 'active') throw Error('Enable the local memory library first.');
 	return withMemoryLock(() =>
 		access(root, write, (rows, target) => {
 			if (!target) throw Error('Library changed.');
@@ -132,9 +170,13 @@ async function activeLibrary<T>(
 		})
 	);
 }
-export function learning(root: string, check = false) {
-	return activeLibrary(root, check, (rows, db, actor) => learningView(root, db, actor, rows, check));
+export function learning(root: MemoryTarget, check = false) {
+	return activeLibrary(root, check, (rows, db, actor) =>
+		learningView(typeof root === 'string' ? root : root.privateRoot, db, actor, rows, check)
+	);
 }
-export function reviseLearning(root: string, revision: string, action: string, source?: string) {
-	return activeLibrary(root, true, (rows, db, actor) => revise(root, db, actor, rows, revision, action, source));
+export function reviseLearning(root: MemoryTarget, revision: string, action: string, source?: string) {
+	return activeLibrary(root, true, (rows, db, actor) =>
+		revise(typeof root === 'string' ? root : root.privateRoot, db, actor, rows, revision, action, source)
+	);
 }
