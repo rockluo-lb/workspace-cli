@@ -2,13 +2,13 @@ import fs from 'fs-extra';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { changeTodo, TodoConflict } from '../../src/application/commands/change-todo.js';
-import { deleteTask, TaskDeleteConflict } from '../../src/application/commands/delete-task.js';
-import { dashboardQueries } from '../../src/application/queries/dashboard.js';
-import { dashboardRoot, taskWorkspaces } from '../../src/application/queries/task-workspaces.js';
-import { hash } from '../../src/core/portable/artifacts.js';
-import { dashboardFixture, key } from '../helpers/dashboard-fixture.js';
-import { coding } from '../helpers/role-brief.js';
+import { changeTodo, TodoConflict } from '../../../../src/application/commands/change-todo.js';
+import { deleteTask, TaskDeleteConflict } from '../../../../src/application/commands/delete-task.js';
+import { dashboardQueries } from '../../../../src/application/queries/dashboard.js';
+import { dashboardRoot, taskWorkspaces } from '../../../../src/application/queries/task-workspaces.js';
+import { hash } from '../../../../src/core/portable/artifacts.js';
+import { coding } from '../../../helpers/role-brief.js';
+import { dashboardFixture, key } from '../helpers/fixture.js';
 
 it('resolves a unique task from anywhere and disambiguates duplicate IDs by workspace', async () => {
 	const { cwd, project } = await dashboardFixture();

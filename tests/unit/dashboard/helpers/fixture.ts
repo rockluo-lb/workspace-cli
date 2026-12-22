@@ -1,12 +1,12 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { onTestFinished, vi } from 'vitest';
-import { dashboardQueries } from '../../src/application/queries/dashboard.js';
-import { resolveSpec } from '../../src/core/contracts/task-spec.js';
-import { createQueryApp } from '../../src/core/create-app.js';
-import { workspaceId } from '../../src/core/shared/state-paths.js';
-import type { ProgressState } from '../../src/core/shared/types.js';
-import { createTempDir } from './test-env.js';
+import { dashboardQueries } from '../../../../src/application/queries/dashboard.js';
+import { resolveSpec } from '../../../../src/core/contracts/task-spec.js';
+import { createQueryApp } from '../../../../src/core/create-app.js';
+import { workspaceId } from '../../../../src/core/shared/state-paths.js';
+import type { ProgressState } from '../../../../src/core/shared/types.js';
+import { createTempDir } from '../../../helpers/test-env.js';
 
 export const key = 'PJ-1';
 export async function dashboardFixture() {

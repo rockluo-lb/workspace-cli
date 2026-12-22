@@ -2,8 +2,8 @@ import { EventEmitter } from 'node:events';
 import type { ServerResponse } from 'node:http';
 import path from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { taskEvents } from '../../src/server/events.js';
-import { dashboardFixture } from '../helpers/dashboard-fixture.js';
+import { taskEvents } from '../../../../src/server/events.js';
+import { dashboardFixture } from '../helpers/fixture.js';
 
 vi.mock('chokidar', () => ({ watch: () => watcher }));
 const watcher = new EventEmitter();

@@ -1,79 +1,11 @@
 import fs from 'fs-extra';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { expect, it, onTestFinished, vi } from 'vitest';
-import type { Confirmation } from '../../src/application/commands/decision.js';
-import type { Task } from '../../src/contracts/dashboard.js';
-import { createDashboardServer } from '../../src/server/index.js';
-import { dashboardFixture, key } from '../helpers/dashboard-fixture.js';
+import { expect, it, vi } from 'vitest';
+import { key } from '../helpers/fixture.js';
+import { dashboardServer as setup } from '../helpers/server.js';
 
-const host = '127.0.0.1:8787';
-const origin = 'http://' + host;
 const taskPath = '/tasks/' + key;
-
-async function setup(confirm?: Confirmation) {
-	const { cwd, project } = await dashboardFixture();
-	const local = await project('local', { sensitiveRequirements: ['权限变更'] });
-	await fs.outputFile(path.join(cwd, 'assets/app.js'), 'app');
-	await fs.outputFile(path.join(cwd, 'index.html'), 'shell');
-	const { app, url, close } = await createDashboardServer(cwd, 8787, cwd, key, confirm);
-	onTestFinished(close);
-	const login = () =>
-		app.inject({
-			method: 'POST',
-			url: '/api/v1/session',
-			headers: { host },
-			payload: { token: new URL(url).hash.slice(1) },
-		});
-	const session = await login();
-	expect(session.statusCode).toBe(204);
-	const cookie = String(session.headers['set-cookie']).split(';')[0]!;
-	const get = (route: string, headers: Record<string, string> = {}) =>
-		app.inject({ url: '/api/v1' + route, headers: { host, cookie, ...headers } });
-	const csrf = (await get('/csrf')).json().csrf as string;
-	const write = (
-		route: string,
-		payload: object,
-		method: 'POST' | 'DELETE' = 'POST',
-		headers: Record<string, string> = {}
-	) =>
-		app.inject({
-			url: '/api/v1' + route,
-			method,
-			payload,
-			headers: { host, cookie, origin, 'x-vibe-csrf': csrf, ...headers },
-		});
-	const detail = async () => (await get(taskPath)).json<Task>();
-	return { app, login, session, get, write, detail, local, project };
-}
-
-it('serves the shell and bundled assets but requires a live session for data', async () => {
-	const { app, session, get, login } = await setup();
-	for (const [url, body] of [
-		['/', 'shell'],
-		['/assets/app.js', 'app'],
-	] as const) {
-		const response = await app.inject({ url, headers: { host } });
-		expect(response.body).toBe(body);
-		expect(response.headers['cache-control']).toBe('no-store');
-	}
-	expect((await app.inject({ url: '/assets/missing.js', headers: { host } })).statusCode).toBe(404);
-	expect(session.headers['set-cookie']).toContain('HttpOnly; SameSite=Strict');
-	expect((await login()).statusCode).toBe(401);
-	expect((await get('/overview', { cookie: '' })).statusCode).toBe(401);
-	const rejected: Record<string, string>[] = [
-		{ host: 'localhost' },
-		{ origin: 'http://example.invalid' },
-		{ 'sec-fetch-site': 'cross-site' },
-	];
-	for (const headers of rejected) expect((await get('/overview', headers)).statusCode).toBe(403);
-	const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3600001);
-	try {
-		expect((await get('/overview')).statusCode).toBe(401);
-	} finally {
-		now.mockRestore();
-	}
-});
 
 it('keeps approval permissions local when reading another project with the same key', async () => {
 	const confirm = vi.fn(async () => true);

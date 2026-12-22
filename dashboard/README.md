@@ -29,4 +29,4 @@
 
 ## 验证
 
-在仓库根目录运行 `pnpm typecheck`、`pnpm build` 和 `pnpm test`。仅修改任务查询或服务路由时，可先运行 `pnpm exec vitest run tests/unit/dashboard-queries.test.ts tests/unit/dashboard-server.test.ts`。
+在仓库根目录运行 `pnpm typecheck`、`pnpm build` 和 `pnpm test`。仅修改任务查询或服务路由时，可先运行 `pnpm exec vitest run tests/unit/dashboard/`。
