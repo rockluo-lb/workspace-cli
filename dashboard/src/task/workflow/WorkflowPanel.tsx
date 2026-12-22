@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Task } from '../../src/contracts/dashboard';
-import { devLabel } from '../../src/core/contracts/dev';
-import { decisionTitle, label } from './taskLabels';
+import type { Task } from '../../../../src/contracts/dashboard';
+import { devLabel } from '../../../../src/contracts/dev';
+import { decisionTitle, label } from '../../shared/taskLabels';
 import s from './WorkflowPanel.module.css';
 import { localFixStatus, repairCriteria, repairStatus, returnsFor, stages, workflowProgress } from './workflowProgress';
 

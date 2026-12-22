@@ -1,6 +1,6 @@
 import { Empty, Input, Pagination, Select, Tag } from 'antd';
 import { useState } from 'react';
-import type { LearningEvent, LearningItem } from '../../src/contracts/learning';
+import type { LearningEvent, LearningItem } from '../../../src/contracts/learning';
 import { MemoryButton } from './MemoryButton';
 import s from './Palace.module.css';
 const actions: Record<LearningEvent['action'], string> = {

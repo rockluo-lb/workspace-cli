@@ -3,9 +3,9 @@ import { ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
-import { client, login } from './api';
+import { client, login } from './api/client';
 import { App } from './App';
-import './style.module.css';
+import './shared/style.module.css';
 
 const root = createRoot(document.getElementById('root')!);
 login()

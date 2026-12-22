@@ -1,4 +1,4 @@
-import { devLabel, devOwner } from '../contracts/dev.js';
+import { devLabel, devOwner } from '../../contracts/dev.js';
 import { renderSpec } from '../contracts/task-spec.js';
 import { renderPlanTrace } from '../planning/plan-trace.js';
 import { acceptanceMapping, renderAcceptanceMapping } from '../portable/acceptance.js';

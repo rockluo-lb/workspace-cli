@@ -1,5 +1,5 @@
+import { devOwner } from '../../contracts/dev.js';
 import type { RoleBrief } from '../contracts/brief-schema.js';
-import { devOwner } from '../contracts/dev.js';
 import type { RoleResult } from '../contracts/role-result-schema.js';
 import { activeRequirements } from '../planning/plan-trace.js';
 import type { ExecutionPlan } from '../shared/types.js';

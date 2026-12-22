@@ -1,7 +1,8 @@
 import { Alert, Button, Checkbox, Input, Modal, Tag } from 'antd';
 import { useState } from 'react';
-import type { Task } from '../../src/contracts/dashboard';
-import { client, submitAcceptance, type Criterion } from './api';
+import type { Task } from '../../../../src/contracts/dashboard';
+import { client } from '../../api/client';
+import { submitAcceptance, type Criterion } from '../../api/tasks';
 
 const stages = { open: '待处理', coding: '待修复', review: '待分支评审', verify: '待重新验证', passed: '重新验证通过' };
 type Props = { task: Task; item: Criterion; notify: (text: string, ok: boolean) => void };

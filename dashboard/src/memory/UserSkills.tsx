@@ -1,9 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Alert, Button, Empty, Input, Modal, Popconfirm, Spin, Tag, Typography } from 'antd';
 import { useState } from 'react';
-import { skillChange, type LinkedDirectory, type SkillDocument } from '../../src/contracts/user-skills';
-import { linkedSkill, saveSkill, userSkill, userSkills } from './api';
-import { Disclosure } from './Disclosure';
+import { skillChange, type LinkedDirectory, type SkillDocument } from '../../../src/contracts/user-skills';
+import { linkedSkill, saveSkill, userSkill, userSkills } from '../api/memory';
+import { Disclosure } from '../shared/Disclosure';
 import s from './Palace.module.css';
 
 function Editor({

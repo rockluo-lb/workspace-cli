@@ -1,8 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
 import { Alert, Button, Input, Select, Tag } from 'antd';
 import { useState } from 'react';
-import type { RecallRequest } from '../../src/contracts/recall';
-import { previewRecall } from './api';
+import type { RecallRequest } from '../../../src/contracts/recall';
+import { previewRecall } from '../api/memory';
 import s from './Palace.module.css';
 
 const roles = {

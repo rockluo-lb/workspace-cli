@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
+import { devOwner } from '../../contracts/dev.js';
 import { briefSchema, CONTRACT_VERSION, type ContextSource, type RoleBrief } from '../contracts/brief-schema.js';
-import { devOwner } from '../contracts/dev.js';
 import { resolveDefinitions } from '../definitions/resolver.js';
 import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
 import { latestHandoffByStep } from '../memory/lessons.js';

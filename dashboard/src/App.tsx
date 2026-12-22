@@ -2,12 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Spin } from 'antd';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router';
-import { client, overview } from './api';
-import s from './style.module.css';
+import { client } from './api/client';
+import { overview } from './api/tasks';
+import s from './shared/style.module.css';
 
-const Home = lazy(() => import('./Home'));
-const Palace = lazy(() => import('./Palace'));
-const Detail = lazy(() => import('./Detail'));
+const Home = lazy(() => import('./overview/Home'));
+const Palace = lazy(() => import('./memory/Palace'));
+const Detail = lazy(() => import('./task/Detail'));
 
 export function App() {
 	const [connected, setConnected] = useState(false);

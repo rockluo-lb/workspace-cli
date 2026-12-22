@@ -1,10 +1,11 @@
 import { Button, Empty, Input, message, Modal, Progress, Select, Space, Table, Tag } from 'antd';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { statuses, type Overview, type Summary } from '../../src/contracts/dashboard';
-import { client, deleteTask } from './api';
-import s from './style.module.css';
-import { decisionTitle, eventLabel, statusLabels } from './taskLabels';
+import { statuses, type Overview, type Summary } from '../../../src/contracts/dashboard';
+import { client } from '../api/client';
+import { deleteTask } from '../api/tasks';
+import s from '../shared/style.module.css';
+import { decisionTitle, eventLabel, statusLabels } from '../shared/taskLabels';
 
 const metrics = [
 	['running', '执行中', '#4762d9', 'M3 12h4l3-8 4 16 3-8h4'],

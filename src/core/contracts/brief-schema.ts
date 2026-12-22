@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { devSchema } from '../contracts/dev.js';
+import { devSchema } from '../../contracts/dev.js';
 import { classificationSchema } from '../routing/profile.js';
 import { planTraceFields } from './plan-trace-schema.js';
 import { evidenceKind, taskSpecSchema } from './task-spec.js';

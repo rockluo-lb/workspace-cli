@@ -1,4 +1,4 @@
-import type { Summary } from '../../src/contracts/dashboard';
+import type { Summary } from '../../../src/contracts/dashboard';
 
 export const statusLabels: Record<Summary['displayStatus'], string> = {
 	'Planning': '规划中',

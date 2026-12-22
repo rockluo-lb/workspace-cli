@@ -3,15 +3,16 @@ import { Alert, Button, Drawer, Image, Input, message, Spin, Steps, Tabs, Tag, T
 import { Fragment, useState } from 'react';
 import Markdown from 'react-markdown';
 import { Link, useParams, useSearchParams } from 'react-router';
-import type { DecisionAction, Overview, Task } from '../../src/contracts/dashboard';
-import { devLabel, devOwner } from '../../src/core/contracts/dev';
-import { artifactUrl, client, detail, report, submitDecision } from './api';
-import { Disclosure } from './Disclosure';
-import { Feedback } from './Feedback';
-import s from './style.module.css';
-import { decisionTitle, eventLabel, label, statusLabels } from './taskLabels';
+import type { DecisionAction, Overview, Task } from '../../../src/contracts/dashboard';
+import { devLabel, devOwner } from '../../../src/contracts/dev';
+import { client } from '../api/client';
+import { artifactUrl, detail, report, submitDecision } from '../api/tasks';
+import { Disclosure } from '../shared/Disclosure';
+import s from '../shared/style.module.css';
+import { decisionTitle, eventLabel, label, statusLabels } from '../shared/taskLabels';
+import { Feedback } from './acceptance/Feedback';
 import { TodoList } from './TodoList';
-import { WorkflowPanel } from './WorkflowPanel';
+import { WorkflowPanel } from './workflow/WorkflowPanel';
 import { WorkspaceMatches } from './WorkspaceMatches';
 
 function HostTools({ items, hosts }: { items: Task['hostUsage']; hosts?: string[] }) {

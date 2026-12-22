@@ -1,7 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
 import { Button, message, Popconfirm, type ButtonProps } from 'antd';
-import type { MemoryDecision } from '../../src/contracts/memory-decision';
-import { client, decideMemory } from './api';
+import type { MemoryDecision } from '../../../src/contracts/memory-decision';
+import { client } from '../api/client';
+import { decideMemory } from '../api/memory';
 
 export function MemoryButton({
 	decision,

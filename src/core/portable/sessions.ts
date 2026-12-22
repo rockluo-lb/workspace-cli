@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
+import { devOwner } from '../../contracts/dev.js';
 import { briefSchema, type RoleBrief } from '../contracts/brief-schema.js';
-import { devOwner } from '../contracts/dev.js';
 import type { DevSession, ResumeResult } from '../shared/types.js';
 import { hash } from './artifacts.js';
 

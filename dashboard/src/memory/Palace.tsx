@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Select, Spin, Tabs, Tag, Typography } from 'antd';
 import { useSearchParams } from 'react-router';
-import type { PalaceOperation, PalaceView } from '../../src/contracts/palace';
-import { palace } from './api';
-import { Disclosure } from './Disclosure';
+import type { PalaceOperation, PalaceView } from '../../../src/contracts/palace';
+import { palace } from '../api/memory';
+import { Disclosure } from '../shared/Disclosure';
+import common from '../shared/style.module.css';
 import LearningPanel from './LearningPanel';
 import s from './Palace.module.css';
 import Preferences from './Preferences';
 import RecallPanel from './RecallPanel';
-import common from './style.module.css';
 import UserSkills from './UserSkills';
 
 const labels = {

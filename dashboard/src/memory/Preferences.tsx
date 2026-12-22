@@ -1,7 +1,7 @@
 import { Input, Select, Tabs, Tag, Typography } from 'antd';
 import { useState } from 'react';
-import type { Preferences } from '../../src/contracts/preferences';
-import { Disclosure } from './Disclosure';
+import type { Preferences } from '../../../src/contracts/preferences';
+import { Disclosure } from '../shared/Disclosure';
 import { MemoryButton } from './MemoryButton';
 import s from './Palace.module.css';
 

@@ -1,12 +1,13 @@
 import { Button, Checkbox, Drawer, Tag } from 'antd';
 import { useState } from 'react';
-import type { Task } from '../../src/contracts/dashboard';
-import { devLabel } from '../../src/core/contracts/dev';
-import { client, submitTodo } from './api';
-import { Disclosure } from './Disclosure';
-import s from './style.module.css';
-import { label } from './taskLabels';
-import { localFixStatus, repairCriteria, repairStatus } from './workflowProgress';
+import type { Task } from '../../../src/contracts/dashboard';
+import { devLabel } from '../../../src/contracts/dev';
+import { client } from '../api/client';
+import { submitTodo } from '../api/tasks';
+import { Disclosure } from '../shared/Disclosure';
+import s from '../shared/style.module.css';
+import { label } from '../shared/taskLabels';
+import { localFixStatus, repairCriteria, repairStatus } from './workflow/workflowProgress';
 
 type Item = Task['todos'][number];
 export function TodoList({

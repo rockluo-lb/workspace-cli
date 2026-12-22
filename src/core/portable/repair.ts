@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { devOwner } from '../contracts/dev.js';
+import { devOwner } from '../../contracts/dev.js';
 import type { ExecutionPlan, LocalFix, PlanStep, ProgressState } from '../shared/types.js';
 import { planVersion } from './artifacts.js';
 

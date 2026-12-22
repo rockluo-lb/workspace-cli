@@ -1,5 +1,5 @@
+import { devOwner, devSchema } from '../../contracts/dev.js';
 import { requireDecisions } from '../approval/decision.js';
-import { devOwner, devSchema } from '../contracts/dev.js';
 import { resolveScopeFiles } from '../execution/scope-files.js';
 import { repairFiles, validateAcceptanceIds } from '../portable/acceptance.js';
 import { dispatchAction } from '../portable/next-action.js';

@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Spin } from 'antd';
 import { Link } from 'react-router';
-import { keySchema } from '../../src/contracts/dashboard';
-import { lookup } from './api';
+import { keySchema } from '../../../src/contracts/dashboard';
+import { lookup } from '../api/tasks';
 
 export function WorkspaceMatches({ taskKey, current }: { taskKey: string; current: string }) {
 	const enabled = keySchema.safeParse(taskKey).success;
