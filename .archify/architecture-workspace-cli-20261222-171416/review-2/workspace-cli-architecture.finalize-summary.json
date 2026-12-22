@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261222-171416/candidate.json",
+    "sha256": "fab14501bf1807c1ea257464d5d9c77e2de82856233e3aad92e93c773b1f7154",
+    "bytes": 26373
+  },
+  "artifact": {
+    "path": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261222-171416/workspace-cli-architecture.html",
+    "sha256": "c2b47f6091fd09548fa8ded76d90c2cb7cd51f00146cf7adf5a5241afdd2ff3d",
+    "bytes": 1278316
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261222-171416/review-2/workspace-cli-architecture.finalize.json",
+    "summaryReceipt": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261222-171416/review-2/workspace-cli-architecture.finalize-summary.json",
+    "browserCheckReceipt": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261222-171416/review-2/workspace-cli-architecture.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "e6d5af0fbd554624ec282e1df0df5272a99b9e5b",
+    "count": 69
+  },
+  "codeAnalysisOffer": {
+    "action": "offer-code-analysis",
+    "reason": "Archify’s built-in Architecture Diagnosis adds component findings, a radial star map, and a rotatable 3D view of repository dependencies.",
+    "instruction": "Use the referenced pitch once per repository and wait for consent before starting.",
+    "dependencies": "installed",
+    "diagramButton": true,
+    "quality": "showcase",
+    "start": {
+      "argv": [
+        "/Users/rock.luo/.nvm/versions/node/v24.22.2/bin/node",
+        "/Users/rock.luo/.dsh/skills/archify/bin/archify.mjs",
+        "start",
+        "/Users/rock.luo/Desktop/project/workspace-cli",
+        "--ir",
+        "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261222-171416/candidate.json",
+        "--quality",
+        "showcase"
+      ]
+    },
+    "reference": "references/delivery-contract.md#architecture-diagnosis-offer"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.4.0",
+    "availableVersion": "3.4.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-22T09:16:47.888Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2634,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "wf-memory",
+            "from": "workflow",
+            "to": "memory",
+            "label": "经验回注",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "right": {
+            "id": "portable-state",
+            "from": "portable",
+            "to": "state",
+            "label": "attempts",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            645.95,
+            944
+          ]
+        }
+      ],
+      "detours": [],
+      "truncated": false
+    },
+    "hints": [
+      "workflow → memory crosses portable → state. If the arrows are hard to follow, try moving a branch or return to an open lane across the main path."
+    ],
+    "repair": "Trace each path to its arrowhead at desktop size. Keep clear paths and user-fixed geometry. Only if a path is hard to follow in an editable draft, try one placement repair from references/architecture-layout-repair.md and rerun finalize."
+  }
+}

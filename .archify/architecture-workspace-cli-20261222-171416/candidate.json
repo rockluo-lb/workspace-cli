@@ -1,0 +1,792 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Vibe Flow CLI 系统架构",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": "workspace-cli-architecture.html",
+    "repository": {
+      "url": "https://github.com/rockluo-lb/workspace-cli",
+      "revision": "e6d5af0fbd554624ec282e1df0df5272a99b9e5b"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "开发者 / Host 会话",
+      "sublabel": "执行 vibe 命令并派发 worker",
+      "explanation": "开发者在目标仓库执行 vibe 命令；Host 创建、发消息、等待和停止 worker，并按 JSON 输出的 output.lead.state / instruction / action / worker 继续下一步。CLI 只登记 Host 给出的原生会话 ID，不启动 agent 进程。`vibe resume KEY --json` 可在同一工作区、同一用户与相同 state root 下交给另一 Host 接手；切换宿主不会迁移原会话。",
+      "sources": [
+        {
+          "path": "src/cli/runtime.ts",
+          "line": 104,
+          "end_line": 112
+        },
+        {
+          "path": "src/cli/index.ts",
+          "line": 40,
+          "end_line": 50
+        }
+      ],
+      "pos": [
+        479,
+        48
+      ]
+    },
+    {
+      "id": "cli",
+      "type": "frontend",
+      "label": "CLI 命令层",
+      "sublabel": "commander · 四组命令",
+      "explanation": "main() 注册四组命令：主工作流（skill/start/context/plan/review/decision/code/commit/verify/pr）、Host 协议（brief/dispatch/result/finish/usage/todo/handoff）、恢复兼容（show/resume/abort/scope/fix/clean）与可选特性（dashboard/group/productivity/learn/memory）。preAction 按需取得写锁并加载 CLI App；postAction 在 plan/result/finish/decision/todo 后输出 TODO 摘要，blocking 未完成会拦住交付指引，并记录宿主工具调用。JSON 模式下 15 个引导阶段让 Host 续接、复用 worker、派发修复或等待回执。",
+      "sources": [
+        {
+          "path": "src/cli/index.ts",
+          "line": 52,
+          "end_line": 86
+        },
+        {
+          "path": "src/cli/index.ts",
+          "line": 109,
+          "end_line": 170
+        },
+        {
+          "path": "src/cli/runtime.ts",
+          "line": 58,
+          "end_line": 102
+        }
+      ],
+      "pos": [
+        64,
+        668
+      ]
+    },
+    {
+      "id": "orchestrator",
+      "type": "backend",
+      "label": "编排门面 + DI",
+      "sublabel": "createApp · Orchestrator",
+      "explanation": "createApp 装配外部工具、MockAIProvider、规划/评审/执行/校验服务、FileTaskStore、SimpleGitService、DiffGuard 与 PR builder，再构造 DefaultWorkflowOrchestrator；createQueryApp 以同一装配提供只读查询，供 Dashboard 使用。编排器是薄门面：start/plan/execute/commit/verify 等转交独立工作流函数，并持有 PortableWorkflow、ProductivityLedger 与 TaskGroupStore；startFix/finishFix 把轻量修复队列交给同一派发与检查机制。",
+      "sources": [
+        {
+          "path": "src/core/create-app.ts",
+          "line": 18,
+          "end_line": 74
+        },
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 37,
+          "end_line": 61
+        },
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 136,
+          "end_line": 144
+        }
+      ],
+      "pos": [
+        290,
+        668
+      ]
+    },
+    {
+      "id": "workflow",
+      "type": "backend",
+      "label": "工作流函数集",
+      "sublabel": "start → plan → code → finish → pr",
+      "explanation": "流程主体是独立工作流函数：startTask/selectBase 建分支与进度，generatePlan/amendPlan/reviewPlan 产出并审查方案，executeStep/reviewCode 执行并核对结果，commitStep 经 diff-guard 后提交，verifyTask/preparePR 生成验证与本地 PR 草稿；resumeTask/adoptTask 等负责恢复。local-fix 也在此收口：queueLocalFix/finishLocalFix 只允许预期 tracked 文件，记录 commit intent、运行校验并完成受控修复提交；task-memory 在构建上下文时同步项目规范并选取记忆。",
+      "sources": [
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 37,
+          "end_line": 49
+        },
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 62,
+          "end_line": 92
+        },
+        {
+          "path": "src/core/orchestrator/local-fix.ts",
+          "line": 69,
+          "end_line": 90
+        }
+      ],
+      "pos": [
+        546,
+        668
+      ]
+    },
+    {
+      "id": "portable",
+      "type": "backend",
+      "label": "Portable 派发协议",
+      "sublabel": "brief · dispatch · result · finish",
+      "explanation": "PortableWorkflow 以 attempt 为中心：buildBrief 为 lead、plan-review、coding、branch-review、verify 生成带快照与证据约束的简报，并可复用现有 Dev 会话；dispatch 只登记 Host 已创建的原生 sessionId，验证快照与评审前置后写入 active-dispatch。accept 校验 worker 回执、评审、trace、目标与通过检查，保留 receipt 后才接受；验收通过触发 learnDelivery 合并经验，其余阶段由 observeStage 记录候选。nextAction 读取修复队列、commit intent 与当前证据，给出下一步。",
+      "sources": [
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 327,
+          "end_line": 359
+        },
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 452,
+          "end_line": 481
+        },
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 989,
+          "end_line": 1018
+        }
+      ],
+      "pos": [
+        250,
+        824
+      ]
+    },
+    {
+      "id": "gates",
+      "type": "security",
+      "label": "状态与范围门禁",
+      "sublabel": "状态机 · 写锁 · diff-guard · TODO",
+      "explanation": "四条硬约束：task/step 状态迁移表拒绝非法跃迁；proper-lockfile 的 acquireWriteLock 先拿工作区锁用于 admission 与 clean，带单号时取得任务锁后释放工作区锁，使独立任务可并行、同一任务串行；DefaultDiffGuard 拒绝敏感文件、越出步骤范围或其它步骤文件的改动；明确 blocking 的未完成 TODO 会拦住 CLI 交付指引。计划未通过前禁止派发 coding。",
+      "sources": [
+        {
+          "path": "src/core/execution/diff-guard.ts",
+          "line": 28,
+          "end_line": 80
+        },
+        {
+          "path": "src/core/state/write-lock.ts",
+          "line": 16,
+          "end_line": 43
+        },
+        {
+          "path": "src/core/state/state-machine.ts",
+          "line": 37,
+          "end_line": 57
+        }
+      ],
+      "pos": [
+        790,
+        820
+      ]
+    },
+    {
+      "id": "services",
+      "type": "backend",
+      "label": "规划 / 执行 / 校验",
+      "sublabel": "planner · executor · verify",
+      "explanation": "DefaultPlanner 依赖 AI provider 产出分步计划，HeuristicPlanReviewer / HeuristicCodeReviewer 评审计划与代码；DefaultStepExecutor 生成草稿并运行检查，ShellVerifyService 以子进程执行校验命令并写报告。当前 AI provider 是 MockAIProvider——可替换点，不是外部大模型服务。",
+      "sources": [
+        {
+          "path": "src/core/create-app.ts",
+          "line": 30,
+          "end_line": 39
+        }
+      ],
+      "pos": [
+        876,
+        356
+      ]
+    },
+    {
+      "id": "git",
+      "type": "backend",
+      "label": "Git 服务",
+      "sublabel": "simple-git",
+      "explanation": "SimpleGitService 提供 ensureCleanWorktree、建/切分支、getDiffFiles/getDiffStat、addFiles、commit、listChangedFiles/listCommitsSince 等基础操作；但 Git 并非只经此服务写入：PortableWorkflow、local-fix、task-start、step-commit、resume 等也会直接调用 simple-git，完成分支准备、diff 取证、提交与 ancestry 校验。这里表示共享的 Git 能力与工作区副作用，不是唯一写入口。",
+      "sources": [
+        {
+          "path": "src/core/git/local-git-service.ts",
+          "line": 75,
+          "end_line": 110
+        },
+        {
+          "path": "src/core/git/local-git-service.ts",
+          "line": 174,
+          "end_line": 204
+        },
+        {
+          "path": "src/core/orchestrator/local-fix.ts",
+          "line": 100,
+          "end_line": 115
+        }
+      ],
+      "pos": [
+        905,
+        512
+      ]
+    },
+    {
+      "id": "tools",
+      "type": "backend",
+      "label": "外部工具适配层",
+      "sublabel": "MCP / plugin 择一",
+      "explanation": "createExternalToolAdapter 把 Jira、Figma、GitHub 聚合为统一 tools。每个系统按配置与环境变量在 MCP 与 plugin provider 间择一，Jira 还用 resolveJiraProviderOrder 串优先顺序。",
+      "sources": [
+        {
+          "path": "src/core/tools/tool-factory.ts",
+          "line": 21,
+          "end_line": 65
+        }
+      ],
+      "pos": [
+        891,
+        668
+      ]
+    },
+    {
+      "id": "state",
+      "type": "database",
+      "label": "任务状态目录",
+      "sublabel": "~/.vibe/workspaces · tasks/<KEY>",
+      "explanation": "FileTaskStore 把每个仓库的当前任务写在 <state-root>/workspaces/<name>-<hash>/tasks/<KEY>。单一当前事实源：requirement.json 保存 Jira 需求、链接与材料（兼容旧 issue 文件），plan.json 保存计划，progress.json 保存阶段、提交与决策；历史计划、回执、归档和截图只作追溯。startRun 先把旧目录归档到 runs/ 再建干净目录，失败时回滚。状态根默认 ~/.vibe，可由 VIBE_STATE_ROOT 覆盖。",
+      "sources": [
+        {
+          "path": "src/core/state/task-store.ts",
+          "line": 15,
+          "end_line": 23
+        },
+        {
+          "path": "src/core/state/task-store.ts",
+          "line": 45,
+          "end_line": 68
+        },
+        {
+          "path": "src/core/shared/state-paths.ts",
+          "line": 102,
+          "end_line": 110
+        }
+      ],
+      "pos": [
+        790,
+        960
+      ]
+    },
+    {
+      "id": "memory",
+      "type": "database",
+      "label": "记忆库",
+      "sublabel": "node:sqlite · memory-palace",
+      "explanation": "memory-palace 按本地身份分用户库与项目库：openLibrary 解析库文件，schema 覆盖 identity/memory/revision/entity/evidence/conflict/audit 等表，以事务、0600 文件与 busy_timeout 保护；FTS5 可用时启用全文检索。backend 提供学习、候选、偏好裁决、角色检索与规范同步入口；工作流在 brief 前选记忆，在验收与修复后写学习候选。user-skills 管理受控的 SKILL.md 目录、导入链接与乐观 revision 编辑。",
+      "sources": [
+        {
+          "path": "src/core/memory/backend.ts",
+          "line": 56,
+          "end_line": 81
+        },
+        {
+          "path": "src/core/memory/sqlite.ts",
+          "line": 28,
+          "end_line": 70
+        },
+        {
+          "path": "src/core/memory/user-skills.ts",
+          "line": 16,
+          "end_line": 70
+        }
+      ],
+      "pos": [
+        546,
+        960
+      ]
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "Dashboard 服务",
+      "sublabel": "Fastify · 127.0.0.1",
+      "explanation": "vibe dashboard 仅在交互终端允许启用审批或验收反馈写权限，动态 import startDashboard 并监听 127.0.0.1。每个实例校验 Host/Origin，用一次性 token 换 1 小时 HttpOnly session cookie 与 CSRF；createDashboardServer 注册任务、变更、记忆、技能路由及 SSE 文件事件，bodyLimit 4096。审批与验收反馈默认关闭；记忆与技能由已认证的本机会话管理。",
+      "sources": [
+        {
+          "path": "src/cli/commands/dashboard.ts",
+          "line": 28,
+          "end_line": 48
+        },
+        {
+          "path": "src/server/index.ts",
+          "line": 42,
+          "end_line": 73
+        },
+        {
+          "path": "src/server/session.ts",
+          "line": 11,
+          "end_line": 42
+        }
+      ],
+      "pos": [
+        530,
+        1110
+      ]
+    },
+    {
+      "id": "applayer",
+      "type": "backend",
+      "label": "应用查询 / 命令",
+      "sublabel": "queries · commands",
+      "explanation": "dashboardQueries 通过只读装配读取本地任务，把 acceptanceDetails、taskGuidance、activityTodos 与产物、截图组合成视图；snapshot 用 inventory revision 校验快照，读取期间变更会重试最多 4 次，overview 汇总所有已知工作区。dashboardCommands 用写锁、runId/revision 与幂等 requestId 保护决策、验收反馈与修复请求，过期返回 409；changeTodo 与 deleteTask 沿用同一锁和状态核对，不绕过门禁。",
+      "sources": [
+        {
+          "path": "src/application/queries/dashboard.ts",
+          "line": 36,
+          "end_line": 49
+        },
+        {
+          "path": "src/application/queries/dashboard.ts",
+          "line": 118,
+          "end_line": 140
+        },
+        {
+          "path": "src/application/commands/decision.ts",
+          "line": 43,
+          "end_line": 82
+        }
+      ],
+      "pos": [
+        750,
+        1110
+      ]
+    },
+    {
+      "id": "webui",
+      "type": "frontend",
+      "label": "React Dashboard",
+      "sublabel": "React 19 · Ant Design · react-query",
+      "explanation": "main.tsx 登录时从 URL hash 取一次性 token，history.replaceState 清除后 POST /session，再用 TanStack Query 与 React Router 渲染页面。总览聚合所有本地项目；任务详情覆盖计划、派发与评审、验收与交付、TODO、宿主工具调用；记忆宫殿包含项目/私人规范与技能、记忆候选、偏好裁决和检索预览。SSE task.updated 触发即时缓存失效，另有 30 秒轮询；写操作携带 session 与 CSRF。",
+      "sources": [
+        {
+          "path": "dashboard/src/main.tsx",
+          "line": 10,
+          "end_line": 37
+        },
+        {
+          "path": "dashboard/src/api/client.ts",
+          "line": 3,
+          "end_line": 22
+        },
+        {
+          "path": "dashboard/src/App.tsx",
+          "line": 19,
+          "end_line": 39
+        }
+      ],
+      "pos": [
+        210,
+        1110
+      ]
+    },
+    {
+      "id": "external",
+      "type": "external",
+      "label": "Jira / GitHub / Figma",
+      "sublabel": "工单 · PR · 设计稿",
+      "explanation": "Jira 是任务来源（读 issue/链接/评论，支持离线 fixture）；GitHub 补 preparePR 的 PR 上下文（vibe pr 只出本地草稿，不推远端）；Figma 解析设计链接并入 brief。三者各在 MCP 与 plugin provider 间择一。",
+      "sources": [
+        {
+          "path": "src/core/tools/tool-factory.ts",
+          "line": 21,
+          "end_line": 65
+        }
+      ],
+      "pos": [
+        1022,
+        1110
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "CLI 进程",
+      "wraps": [
+        "cli",
+        "orchestrator",
+        "workflow",
+        "portable",
+        "gates",
+        "services",
+        "git",
+        "tools"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Dashboard 进程（可选）",
+      "wraps": [
+        "server",
+        "applayer",
+        "webui"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "~/.vibe 持久化",
+      "wraps": [
+        "state",
+        "memory"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "外部系统",
+      "wraps": [
+        "external"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "user-cli",
+      "from": "user",
+      "to": "cli",
+      "label": "命令",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "src/cli/index.ts",
+          "line": 40,
+          "end_line": 86
+        }
+      ],
+      "detail": "开发者在目标仓库执行 vibe 命令；main 注册主工作流、Host 协议、恢复兼容与可选能力四组命令。"
+    },
+    {
+      "id": "cli-orch",
+      "from": "cli",
+      "to": "orchestrator",
+      "label": "调用",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "src/cli/index.ts",
+          "line": 151,
+          "end_line": 170
+        }
+      ],
+      "detail": "preAction 按需建立状态根并取得写锁，再用 getApp 装配并取用编排器；postAction 输出 TODO 摘要与引导阶段，并向 Host 回报可执行动作。"
+    },
+    {
+      "id": "orch-wf",
+      "from": "orchestrator",
+      "to": "workflow",
+      "label": "委托",
+      "citations": [
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 63,
+          "end_line": 116
+        }
+      ],
+      "detail": "门面方法把 start、context、plan、review、execute、commit、verify、pr 等操作委托给独立工作流函数。",
+      "variant": "emphasis"
+    },
+    {
+      "id": "orch-portable",
+      "from": "orchestrator",
+      "to": "portable",
+      "label": "派发 / 回执",
+      "citations": [
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 51,
+          "end_line": 61
+        }
+      ],
+      "detail": "编排器持有 PortableWorkflow；brief、dispatch、result、finish 的协议细节与 attempt 核对由它处理。"
+    },
+    {
+      "id": "wf-gates",
+      "from": "workflow",
+      "to": "gates",
+      "label": "门禁",
+      "citations": [
+        {
+          "path": "src/core/execution/diff-guard.ts",
+          "line": 28,
+          "end_line": 80
+        },
+        {
+          "path": "src/core/state/write-lock.ts",
+          "line": 16,
+          "end_line": 43
+        },
+        {
+          "path": "src/core/state/state-machine.ts",
+          "line": 37,
+          "end_line": 57
+        }
+      ],
+      "detail": "工作流在推进前调用状态机、写锁与 diff-guard 等门禁：拒绝非法迁移、越界改动和并发写冲突。",
+      "variant": "emphasis"
+    },
+    {
+      "id": "wf-services",
+      "from": "workflow",
+      "to": "services",
+      "label": "规划 / 执行",
+      "citations": [
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 74,
+          "end_line": 116
+        },
+        {
+          "path": "src/core/create-app.ts",
+          "line": 30,
+          "end_line": 39
+        }
+      ],
+      "detail": "工作流函数使用装配好的规划、评审、执行与校验服务，生成并核验计划、草稿、检查与验证结果。",
+      "variant": "emphasis"
+    },
+    {
+      "id": "wf-git",
+      "from": "workflow",
+      "to": "git",
+      "label": "分支 / 提交",
+      "citations": [
+        {
+          "path": "src/core/git/local-git-service.ts",
+          "line": 75,
+          "end_line": 110
+        },
+        {
+          "path": "src/core/orchestrator/local-fix.ts",
+          "line": 100,
+          "end_line": 115
+        }
+      ],
+      "detail": "工作流与 local-fix 使用 SimpleGitService，或直接调用 simple-git，完成分支、diff、add、commit 与 ancestry 检查。"
+    },
+    {
+      "id": "wf-state",
+      "from": "workflow",
+      "to": "state",
+      "label": "读写",
+      "citations": [
+        {
+          "path": "src/core/state/task-store.ts",
+          "line": 15,
+          "end_line": 23
+        },
+        {
+          "path": "src/core/state/task-store.ts",
+          "line": 45,
+          "end_line": 68
+        }
+      ],
+      "detail": "任务状态通过 FileTaskStore 读写：requirement.json 保存需求，plan.json 保存计划，progress.json 保存阶段、提交与决策。",
+      "variant": "emphasis"
+    },
+    {
+      "id": "wf-tools",
+      "from": "workflow",
+      "to": "tools",
+      "label": "读取",
+      "citations": [
+        {
+          "path": "src/core/tools/tool-factory.ts",
+          "line": 21,
+          "end_line": 65
+        }
+      ],
+      "detail": "工作流通过外部工具适配层取得 Jira、Figma、GitHub 等上下文；该层对每类系统选择一种 provider。"
+    },
+    {
+      "id": "wf-memory",
+      "from": "workflow",
+      "to": "memory",
+      "label": "经验回注",
+      "variant": "dashed",
+      "citations": [
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 989,
+          "end_line": 1018
+        },
+        {
+          "path": "src/core/memory/backend.ts",
+          "line": 56,
+          "end_line": 81
+        }
+      ],
+      "detail": "构建 Brief 时同步规范并选取角色记忆；验收与修复回执写入学习候选，获批后才在后续任务复用。"
+    },
+    {
+      "id": "portable-state",
+      "from": "portable",
+      "to": "state",
+      "label": "attempts",
+      "citations": [
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 452,
+          "end_line": 481
+        },
+        {
+          "path": "src/core/state/task-store.ts",
+          "line": 45,
+          "end_line": 68
+        }
+      ],
+      "detail": "dispatch 登记 active-dispatch；attempt 的简报、回执与修订等证据保存在任务目录，nextAction 读取它们。"
+    },
+    {
+      "id": "gates-state",
+      "from": "gates",
+      "to": "state",
+      "label": "加锁",
+      "citations": [
+        {
+          "path": "src/core/state/write-lock.ts",
+          "line": 16,
+          "end_line": 43
+        }
+      ],
+      "detail": "acquireWriteLock 在状态根下创建锁：先取得工作区锁作准入，带单号时再取得任务锁，独立任务可并行。"
+    },
+    {
+      "id": "cli-server",
+      "from": "cli",
+      "to": "server",
+      "label": "启动",
+      "variant": "dashed",
+      "citations": [
+        {
+          "path": "src/cli/commands/dashboard.ts",
+          "line": 28,
+          "end_line": 48
+        },
+        {
+          "path": "src/server/index.ts",
+          "line": 42,
+          "end_line": 73
+        }
+      ],
+      "detail": "vibe dashboard 仅在交互终端可启用审批或反馈写权限，随后动态加载并启动本地 Dashboard 服务。"
+    },
+    {
+      "id": "server-app",
+      "from": "server",
+      "to": "applayer",
+      "label": "查询 / 命令",
+      "citations": [
+        {
+          "path": "src/server/index.ts",
+          "line": 42,
+          "end_line": 73
+        },
+        {
+          "path": "src/application/queries/dashboard.ts",
+          "line": 36,
+          "end_line": 49
+        }
+      ],
+      "detail": "Dashboard 路由通过 application 层的只读查询取得视图，写操作则交给命令层。"
+    },
+    {
+      "id": "app-state",
+      "from": "applayer",
+      "to": "state",
+      "label": "读写",
+      "citations": [
+        {
+          "path": "src/application/queries/dashboard.ts",
+          "line": 36,
+          "end_line": 49
+        },
+        {
+          "path": "src/application/commands/decision.ts",
+          "line": 43,
+          "end_line": 82
+        }
+      ],
+      "detail": "dashboardQueries 读取任务与产物；dashboardCommands 在锁与 revision 校验后写入决策、反馈或修复请求。"
+    },
+    {
+      "id": "server-memory",
+      "from": "server",
+      "to": "memory",
+      "label": "记忆 / 技能",
+      "citations": [
+        {
+          "path": "src/server/index.ts",
+          "line": 42,
+          "end_line": 73
+        },
+        {
+          "path": "src/core/memory/backend.ts",
+          "line": 56,
+          "end_line": 81
+        },
+        {
+          "path": "src/core/memory/user-skills.ts",
+          "line": 55,
+          "end_line": 70
+        }
+      ],
+      "detail": "Dashboard 路由直接读取或修改记忆、偏好与技能；只接受同源、已认证且带 CSRF 的写请求。"
+    },
+    {
+      "id": "web-server",
+      "from": "webui",
+      "to": "server",
+      "label": "API",
+      "labelDx": 22,
+      "citations": [
+        {
+          "path": "dashboard/src/api/client.ts",
+          "line": 3,
+          "end_line": 22
+        },
+        {
+          "path": "dashboard/src/App.tsx",
+          "line": 19,
+          "end_line": 39
+        }
+      ],
+      "detail": "浏览器登录后调用本地 API；写请求携带 session cookie 与 CSRF，SSE 触发缓存失效并辅以轮询。"
+    },
+    {
+      "id": "tools-external",
+      "from": "tools",
+      "to": "external",
+      "label": "MCP / plugin",
+      "citations": [
+        {
+          "path": "src/core/tools/tool-factory.ts",
+          "line": 21,
+          "end_line": 65
+        }
+      ],
+      "detail": "适配器按配置在 MCP 与 plugin provider 之间择一；Jira 支持按 provider 顺序 fallback。"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "主路径与双循环",
+      "items": [
+        "开发者在仓库执行 vibe 命令，Host 创建并续接 worker；CLI 只登记 Host 给出的原生会话 ID，不启动 agent 进程。",
+        "主路径是 CLI → 编排门面 → 工作流函数集；规划、评审、执行与校验写入任务状态目录，Portable 负责 brief → dispatch → result → finish。",
+        "门禁不通过就停在当前阶段：状态机拒绝非法迁移，写锁串行同一任务，diff-guard 拦住越界改动，blocking TODO 拦住交付。"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "边界、可替换点与记忆",
+      "items": [
+        "Dashboard 是可选进程，与 CLI 共用状态目录；只监听 127.0.0.1，用一次性 token 换取短时 HttpOnly cookie 与 CSRF，审批/验收反馈默认关闭。",
+        "AI provider 当前是 MockAIProvider；Jira / GitHub / Figma 各在 MCP 与 plugin provider 间择一；vibe pr 只产出本地草稿。",
+        "Git 写入并非只走 SimpleGitService，多个工作流文件直接调用 simple-git；记忆不足不阻断主流程，学习候选需批准后才复用。"
+      ]
+    }
+  ]
+}
