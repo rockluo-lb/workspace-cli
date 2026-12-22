@@ -3,7 +3,7 @@ import { realpath } from 'node:fs/promises';
 import { updateTodo } from '../../application/commands/todo.js';
 import { attemptsFor } from '../../application/queries/attempts.js';
 import { inventory } from '../../application/queries/files.js';
-import { taskTodos, todoFile } from '../../application/queries/todos.js';
+import { activityTodos } from '../../application/queries/todos.js';
 import { AppError } from '../../core/shared/errors.js';
 import { guideNext, printValue, type AppContext, type QueryContext } from '../runtime.js';
 import { requireTaskEntry } from '../task-entry.js';
@@ -51,7 +51,7 @@ export async function readTodos(app: QueryContext, key: string) {
 	const { files } = await inventory(dir);
 	const { deviations } = await attemptsFor(dir, files, key, p.portable?.runId ?? null, []);
 	const plan = await app.taskStore.loadPlan(key);
-	const items = await taskTodos(dir, runId, plan?.spec, deviations, files.has(todoFile));
+	const items = await activityTodos({ dir, runId, plan, deviations, files });
 	return { items, runId, dir };
 }
 

@@ -161,12 +161,11 @@ describe('ink renderer', () => {
 	it('renders a task snapshot dashboard', () => {
 		const output = renderValueScreen('Task Snapshot', {
 			issue: { key: 'CRMCN-1234' },
-			plan: { steps: [{ id: 1 }, { id: 2 }] },
+			plan: { steps: [{ id: 1, status: 'committed' }, { id: 2 }] },
 			progress: {
 				jiraKey: 'CRMCN-1234',
 				branch: 'feat/CRMCN-1234',
 				currentStep: 1,
-				completedSteps: [1],
 				commits: [{ step: 1, sha: 'abc', message: 'feat(CRMCN-1234): scaffold' }],
 				status: 'coding',
 			},

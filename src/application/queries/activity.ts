@@ -1,12 +1,12 @@
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { keySchema, type Summary, type Task } from '../../../contracts/dashboard.js';
-import { pendingDecision } from '../../../core/approval/decision.js';
-import type { createQueryApp } from '../../../core/create-app.js';
-import { hash } from '../../../core/portable/artifacts.js';
-import type { ProgressState, TaskStatus } from '../../../core/shared/types.js';
-import { attemptsFor } from '../attempts.js';
-import { directory, inventory } from '../files.js';
+import { keySchema, type Summary, type Task } from '../../contracts/dashboard.js';
+import { pendingDecision } from '../../core/approval/decision.js';
+import type { createQueryApp } from '../../core/create-app.js';
+import { hash } from '../../core/portable/artifacts.js';
+import type { ProgressState, TaskStatus } from '../../core/shared/types.js';
+import { attemptsFor } from './attempts.js';
+import { directory, inventory } from './files.js';
 
 export const phases: Record<TaskStatus, Summary['displayStatus']> = {
 	initialized: 'Planning',
@@ -159,3 +159,15 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 	return { readActivity, canonicalTasks, tasksDir, run };
 }
 export type Activity = Awaited<ReturnType<ReturnType<typeof activityReader>['readActivity']>>;
+
+export async function currentActivity(root: string, app: QueryApp, key: string) {
+	const task = await activityReader(root, app).readActivity(key);
+	if ((await inventory(task.dir)).revision !== task.inventoryRevision) throw Error('Task changed during read');
+	return task;
+}
+
+export function decisionActions({ p, pending, committed, dispatched }: Activity, enabled: boolean) {
+	if (!enabled || !pending?.digest || dispatched) return [];
+	const canRevise = !committed && ['planned', 'reviewing', 'plan_approved', 'failed', 'coding'].includes(p.status);
+	return canRevise ? ['approve', 'request-changes'] : ['approve'];
+}

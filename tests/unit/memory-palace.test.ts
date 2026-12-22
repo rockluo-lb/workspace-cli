@@ -115,7 +115,6 @@ it('limits one-time preferences to a task run and never applies them to other ro
 	await store.saveProgress(task, {
 		jiraKey: task,
 		branch: 'feat',
-		completedSteps: [],
 		commits: [],
 		status: 'coding',
 		runId: run,

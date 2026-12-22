@@ -27,7 +27,6 @@ export async function dashboardFixture() {
 			status: 'planned',
 			branch: 'feat',
 			commits: [],
-			completedSteps: [],
 			statusHistory: [{ status: 'planned', at: '2026-01-01T00:00:00Z' }],
 			...overrides,
 		};

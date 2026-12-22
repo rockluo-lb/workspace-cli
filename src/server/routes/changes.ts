@@ -19,7 +19,7 @@ import {
 import { WorkspaceBusy } from '../../core/state/write-lock.js';
 import { api, type RouteContext } from './context.js';
 export function registerChangesRoutes(
-	{ app, host, csrf, root, queries }: RouteContext,
+	{ app, host, csrf, root }: RouteContext,
 	permissions: { approvals: boolean; feedback: boolean },
 	shutdown: AbortSignal,
 	expires: () => number,
@@ -58,7 +58,7 @@ export function registerChangesRoutes(
 	app.post(api + '/tasks/:key/delete', removeTask);
 	app.delete(api + '/tasks/:key', removeTask);
 	if (confirm) {
-		const submit = dashboardCommands(root, queries, confirm);
+		const submit = dashboardCommands(root, permissions, confirm);
 		function register(route: string, parse: (body: unknown) => DashboardRequest) {
 			app.post<{ Params: { key: string } }>(api + '/tasks/:key/' + route, async (req, reply) => {
 				if (

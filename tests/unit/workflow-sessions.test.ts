@@ -131,7 +131,6 @@ async function activeWorker() {
 		jiraKey: key,
 		branch: 'feat',
 		commits: [],
-		completedSteps: [],
 		status: 'coding' as const,
 		portable: { runId: base.runId, baseSha: 'base', leadSessionId: 'lead' },
 	};

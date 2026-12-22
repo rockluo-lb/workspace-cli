@@ -9,7 +9,6 @@ const progress: ProgressState = {
 	status: 'coding',
 	branch: 'feat',
 	commits: [],
-	completedSteps: [],
 	currentStep: 2,
 };
 const step: PlanStep = {

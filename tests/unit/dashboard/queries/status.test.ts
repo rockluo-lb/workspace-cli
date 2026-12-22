@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { acceptanceDetails } from '../../../../src/application/queries/dashboard/acceptance.js';
+import { acceptanceDetails } from '../../../../src/application/queries/acceptance.js';
 import { taskStatus } from '../../../../src/application/queries/dashboard/status.js';
 import { acceptedTask } from '../helpers/acceptance.js';
 

@@ -1,4 +1,4 @@
-import { activityReader } from '../../../../src/application/queries/dashboard/activity.js';
+import { activityReader } from '../../../../src/application/queries/activity.js';
 import { createQueryApp } from '../../../../src/core/create-app.js';
 import { coding } from '../../../helpers/role-brief.js';
 import { dashboardFixture, key } from './fixture.js';

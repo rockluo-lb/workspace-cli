@@ -32,7 +32,6 @@ const progress: ProgressState = {
 	jiraKey: key,
 	branch: 'feat',
 	status: 'planned',
-	completedSteps: [],
 	commits: [],
 	portable: { runId: 'run', baseSha: 'base', leadSessionId: 'lead' },
 };

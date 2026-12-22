@@ -1,6 +1,6 @@
 import { type Summary, type Task } from '../../../contracts/dashboard.js';
 import type { ProgressState } from '../../../core/shared/types.js';
-import { phases, type Activity, type QueryApp } from './activity.js';
+import { phases, type Activity, type QueryApp } from '../activity.js';
 function latestFailure(attempts: Task['attempts'], p: ProgressState) {
 	const last = attempts[0];
 	return last &&

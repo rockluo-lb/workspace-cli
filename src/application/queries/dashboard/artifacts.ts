@@ -4,8 +4,8 @@ import { z } from 'zod';
 import { type Summary, type Task } from '../../../contracts/dashboard.js';
 import { hash } from '../../../core/portable/artifacts.js';
 import { checkScreenshotFiles } from '../../../core/portable/screenshots.js';
+import type { Activity } from '../activity.js';
 import { types } from '../files.js';
-import type { Activity } from './activity.js';
 export function taskArtifacts(
 	key: string,
 	runId: string | null,

@@ -1,5 +1,5 @@
-import { acceptanceMapping, repairFiles } from '../../../core/portable/acceptance.js';
-import type { AcceptanceFeedback, ExecutionPlan, ProgressState } from '../../../core/shared/types.js';
+import { acceptanceMapping, repairFiles } from '../../core/portable/acceptance.js';
+import type { AcceptanceFeedback, ExecutionPlan, ProgressState } from '../../core/shared/types.js';
 import type { Activity } from './activity.js';
 function feedbackState(
 	feedback: AcceptanceFeedback,

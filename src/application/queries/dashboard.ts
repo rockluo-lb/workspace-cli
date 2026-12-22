@@ -13,8 +13,8 @@ import { humanReviewItems } from '../../core/templates/human-review.js';
 import { inventory, readArtifact, redact } from './files.js';
 import { taskWorkspaces } from './task-workspaces.js';
 
-import { acceptanceDetails } from './dashboard/acceptance.js';
-import { activityReader } from './dashboard/activity.js';
+import { acceptanceDetails } from './acceptance.js';
+import { activityReader } from './activity.js';
 import { addScreenshotLinks, taskArtifacts } from './dashboard/artifacts.js';
 import { decisionDetails, localRecords, planDetails, taskScores } from './dashboard/presentation.js';
 import { taskGuidance, taskStatus } from './dashboard/status.js';
@@ -34,7 +34,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 		const { displayStatus, nextAction, actionKind } = await taskGuidance(orchestrator, taskData, phase);
 		const { artifacts, available } = taskArtifacts(key, runId, files, attempts, displayStatus);
 		timeline.sort((a, b) => b.at.localeCompare(a.at));
-		const decision = decisionDetails(p, taskData.pending, approvalsEnabled, dispatched, committed);
+		const decision = decisionDetails(taskData, approvalsEnabled);
 
 		const { usage, todos } = await localRecords(taskData);
 		const parsed = detailSchema.parse({

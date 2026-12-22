@@ -7,15 +7,20 @@ import type {
 	FixInput,
 	Task,
 } from '../../contracts/dashboard.js';
-import { pendingDecision, recordDecision } from '../../core/approval/decision.js';
+import { recordDecision } from '../../core/approval/decision.js';
 import { createQueryApp } from '../../core/create-app.js';
 import { hash, planVersion } from '../../core/portable/artifacts.js';
 import { assertValidJiraKey } from '../../core/shared/validation.js';
 import { acquireWriteLock } from '../../core/state/write-lock.js';
-import type { dashboardQueries } from '../queries/dashboard.js';
+import { acceptanceDetails } from '../queries/acceptance.js';
+import { currentActivity, decisionActions } from '../queries/activity.js';
+import { redact } from '../queries/files.js';
 
 export type Confirmation = (
-	task: Task,
+	task: Pick<Task, 'jiraKey' | 'title' | 'runId' | 'revision'> & {
+		plan: { summary: string };
+		pendingDecision?: { digest?: string; stage: string };
+	},
 	action: DashboardAction,
 	reason: string,
 	signal: AbortSignal,
@@ -37,26 +42,33 @@ export type DashboardRequest =
 	| { action: 'fixes'; input: FixInput };
 export function dashboardCommands(
 	root: string,
-	queries: Awaited<ReturnType<typeof dashboardQueries>>,
+	permissions: { approvals: boolean; feedback: boolean },
 	confirm: Confirmation
 ) {
 	let waiting = false;
 	return async (key: string, submission: DashboardRequest, signal: AbortSignal) => {
 		const { action, input } = submission;
-		const { taskStore, config, orchestrator, stateRoot } = await createQueryApp(root);
+		const app = await createQueryApp(root);
+		const { taskStore, config, orchestrator, stateRoot } = app;
 		assertValidJiraKey(key, config.jira.allowedPrefixes);
 		const request = { requestId: input.requestId, fingerprint: hash(JSON.stringify([key, action, input])) };
 		async function check(commit: boolean) {
 			const release = await acquireWriteLock(stateRoot, key);
 			try {
 				if (signal.aborted) throw new DecisionError(403, '会话或确认已过期。');
-				const { task } = await queries.fresh(key).catch(() => {
+				const state = await currentActivity(root, app, key).catch(() => {
 					throw stale();
 				});
-				const p = await taskStore.loadProgress(key);
-				const plan = await taskStore.loadPlan(key);
-				if (!p || !plan || task.runId !== input.runId || p.jiraKey !== key || plan.jiraKey !== key)
-					throw stale();
+				const { p, plan, pending, revision, runId } = state;
+				if (!plan || runId !== input.runId) throw stale();
+				const task = {
+					jiraKey: key,
+					title: redact(state.issue.summary),
+					runId,
+					revision,
+					plan: { summary: redact(plan.summary) },
+					pendingDecision: pending && { digest: pending.digest, stage: pending.stage },
+				};
 				const previous = [
 					...(p.human?.approvals ?? []).map((a) => a.request),
 					...(p.human?.changes ?? []).map((c) => c.request),
@@ -66,14 +78,16 @@ export function dashboardCommands(
 					if (previous.fingerprint !== request.fingerprint) throw stale();
 					return;
 				}
-				if (task.revision !== input.revision) throw stale();
+				if (revision !== input.revision) throw stale();
 				await orchestrator.portable.ensureIdle(key).catch(() => {
 					throw stale();
 				});
 				if (signal.aborted) throw new DecisionError(403, '会话或确认已过期。');
 				const actor = userInfo().username;
 				if (action === 'feedback' || action === 'fixes') {
-					const item = task.matrix.find((c) => c.id === input.acceptanceId);
+					const item = acceptanceDetails(state, permissions.feedback).matrix.find(
+						(c) => c.id === input.acceptanceId
+					);
 					if (!item?.canFeedback || item.attemptId !== input.attemptId || input.runId !== p.portable?.runId)
 						throw stale();
 					const acceptance = { id: item.id, text: item.text, files: [] as string[] };
@@ -113,8 +127,12 @@ export function dashboardCommands(
 					});
 					return;
 				}
-				const pending = pendingDecision(p, plan);
-				if (!pending?.digest || pending.digest !== input.digest || !task.availableActions.includes(action))
+
+				if (
+					!pending?.digest ||
+					pending.digest !== input.digest ||
+					!decisionActions(state, permissions.approvals).includes(action)
+				)
 					throw stale();
 				if (!commit) return { task, reason: input.reason, acceptance: undefined };
 				if (action === 'approve') {
@@ -159,7 +177,16 @@ export function dashboardCommands(
 			const prompt = await check(false);
 			if (!prompt) return;
 			// Never hold a task lock while a human reads the prompt.
-			if (!(await confirm(prompt.task, action, prompt.reason, signal, prompt.acceptance)))
+			const item = prompt.acceptance;
+			if (
+				!(await confirm(
+					prompt.task,
+					action,
+					redact(prompt.reason),
+					signal,
+					item && { id: redact(item.id), text: redact(item.text), files: item.files.map(redact) }
+				))
+			)
 				throw new DecisionError(403, '终端未确认或已取消。');
 			await check(true);
 		} finally {

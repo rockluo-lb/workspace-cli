@@ -84,3 +84,13 @@ export async function taskTodos(
 	}
 	return items;
 }
+
+export function activityTodos({
+	dir,
+	runId,
+	plan,
+	deviations,
+	files,
+}: Pick<import('./activity.js').Activity, 'dir' | 'runId' | 'plan' | 'deviations' | 'files'>) {
+	return taskTodos(dir, runId, plan?.spec, deviations, files.has(todoFile));
+}

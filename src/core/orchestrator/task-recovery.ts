@@ -180,7 +180,6 @@ export async function adoptTask(services: WorkflowServices, jiraKey: string): Pr
 	const progress: ProgressState = {
 		jiraKey,
 		branch,
-		completedSteps: steps.map((step) => step.id),
 		commits: taskCommits.map((commit, index) => ({
 			step: index + 1,
 			sha: commit.sha,

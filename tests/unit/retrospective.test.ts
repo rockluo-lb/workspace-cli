@@ -51,7 +51,6 @@ it('previews corrections without storing them and ignores superseded runs', () =
 			...task,
 			status: 'failed',
 			commits: [],
-			completedSteps: [],
 			portable: { runId: 'run', baseSha: 'base', leadSessionId: 'lead' },
 		},
 		{ ...task, summary: 'task', risks: [], assumptions: [], steps: [] },

@@ -461,7 +461,6 @@ export interface ProgressState {
 	currentStep?: number;
 	/** Legacy runs keep only the latest successful step check. Portable runs use worker receipts. */
 	checkedStep?: { stepId: number; snapshot: Snapshot };
-	completedSteps: number[];
 	commits: ProgressCommit[];
 	status: TaskStatus;
 	lastError?: string;

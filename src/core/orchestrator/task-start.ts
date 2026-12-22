@@ -134,7 +134,6 @@ export async function startTask(
 				: {}),
 			jiraKey,
 			branch,
-			completedSteps: [],
 			commits: [],
 			status: 'initialized',
 			statusHistory: [{ status: 'initialized', at: new Date().toISOString() }],

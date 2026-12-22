@@ -89,7 +89,6 @@ export async function tweakTask(
 	await services.deps.taskStore.savePlan(jiraKey, plan);
 	await services.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', renderPlanMarkdown(plan));
 	const next = reopenForVerification(progress);
-	next.completedSteps = [...new Set([...next.completedSteps, stepId])].sort((a, b) => a - b);
 	next.commits = [...next.commits, { step: stepId, sha, message: commitMessage }];
 	next.currentStep = stepId;
 	await services.deps.taskStore.saveProgress(jiraKey, next);
@@ -164,7 +163,6 @@ export async function syncTask(services: WorkflowServices, jiraKey: string): Pro
 		await services.deps.taskStore.writeTaskFile(jiraKey, 'plan.md', renderPlanMarkdown(plan));
 		next = reopenForVerification(progress);
 		next.commits = [...next.commits, ...adopted];
-		next.completedSteps = [...next.completedSteps, ...adopted.map((item) => item.step)];
 		await services.deps.taskStore.saveProgress(jiraKey, next);
 		await services.deps.taskStore.appendLog(
 			jiraKey,

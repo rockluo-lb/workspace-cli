@@ -157,7 +157,6 @@ async function recordStepCommit(
 	const recorded = progress.commits.find((item) => item.step === stepId);
 	if (recorded && recorded.sha !== sha) throw new Error('Step already records a different commit');
 	if (!recorded) {
-		progress.completedSteps = [...new Set([...progress.completedSteps, stepId])].sort((a, b) => a - b);
 		progress.commits = [...progress.commits, { step: stepId, sha, message: step.commitMessage }];
 		progress.currentStep = stepId;
 		await services.deps.taskStore.saveProgress(jiraKey, progress);

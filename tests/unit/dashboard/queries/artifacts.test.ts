@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { acceptanceDetails } from '../../../../src/application/queries/dashboard/acceptance.js';
+import { acceptanceDetails } from '../../../../src/application/queries/acceptance.js';
 import { addScreenshotLinks } from '../../../../src/application/queries/dashboard/artifacts.js';
 import { detailSchema } from '../../../../src/contracts/dashboard.js';
 import { storeScreenshot } from '../../../../src/core/portable/screenshots.js';

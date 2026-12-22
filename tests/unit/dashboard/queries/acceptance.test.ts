@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { acceptanceDetails } from '../../../../src/application/queries/dashboard/acceptance.js';
+import { acceptanceDetails } from '../../../../src/application/queries/acceptance.js';
 import { acceptedTask } from '../helpers/acceptance.js';
 
 const feedback = {
