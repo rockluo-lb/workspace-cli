@@ -39,7 +39,7 @@ import {
 	writeOnce,
 	type Snapshot,
 } from './artifacts.js';
-import { assembleBrief, focusedBrief, renderPortableBrief, resultTemplate } from './brief.js';
+import { assembleBrief, focusedBrief, renderPortableBrief, resultTemplate, visualBrowserPolicy } from './brief.js';
 import { readCommitIntent } from './checked-commit.js';
 import { recoveryContext } from './continuity.js';
 import {
@@ -263,6 +263,7 @@ export class PortableWorkflow {
 		});
 		return {
 			...active,
+			...(brief.role === 'verify' && { visualBrowserPolicy }),
 			resultDraftAvailable: !!draft?.isFile() && draft.nlink === 1,
 			role: brief.role,
 			step: brief.role === 'coding' ? brief.step.id : undefined,

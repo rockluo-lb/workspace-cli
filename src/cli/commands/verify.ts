@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import { visualBrowserPolicy } from '../../core/portable/brief.js';
 import { plain } from '../output.js';
 import type { AppContext } from '../runtime.js';
 import { printValue } from '../runtime.js';
@@ -33,6 +34,7 @@ export function registerVerifyCommand(program: Command, getApp: () => Promise<Ap
 						'. Use reuseAcceptanceIds only for unchanged passed criteria. Recheck all other outcomes.\n'
 				);
 			printValue('Verify Task', result);
+			printValue('Visual browser policy', { instruction: visualBrowserPolicy });
 			plain(
 				`Verification commands finished. Assigned verifiers return evidence and results to Lead for acceptance. For standalone checks run vibe resume ${jiraKey}.\n`
 			);

@@ -17,6 +17,9 @@ import type {
 import { acceptanceMapping, renderAcceptanceMapping } from './acceptance.js';
 import { sharedSource, type Snapshot } from './artifacts.js';
 
+export const visualBrowserPolicy =
+	"Use external desktop Google Chrome for browser-based visual checks. Never use the agent's built-in browser. If Chrome is unavailable or login is required, report the blocker to Lead and continue independent checks.";
+
 export async function assembleBrief(input: {
 	projectRules?: ProjectRules;
 	root: string;
@@ -162,6 +165,7 @@ export async function assembleBrief(input: {
 		...(memory.selection && { memory: memory.selection.summary }),
 		decisions,
 		notes: [
+			...(options.role === 'verify' ? [visualBrowserPolicy] : []),
 			'Write human-readable replies, handoffs, questions, review feedback, observations and blockers directly in Simplified Chinese. Preserve raw evidence, identifiers, commands, paths and enum values.',
 			'Check applicable project rules and existing patterns first. Apply settled defaults without a TODO. Report actual conflicts, implementation deviations and missing designs in deviations with stable id, kind (implementation or design-gap), expected, observed and disposition. Use priority blocking for unresolved delivery blockers, important by default or advisory for suggestions. Include source and evidence when available. Reviewers and verifiers should name the responsible dev. Reuse IDs on follow-up and flag unresolved blockers.',
 			...(options.role === 'coding'
