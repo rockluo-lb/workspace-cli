@@ -6,6 +6,7 @@ import { requireDecisions } from '../approval/decision.js';
 import { briefSchema, type RoleBrief } from '../contracts/brief-schema.js';
 import { roleResultSchema, type RoleResult } from '../contracts/role-result-schema.js';
 import { syncProjectGuidance } from '../memory/project-guidance.js';
+import { observeStage } from '../memory/workflow-learning.js';
 import { otherStepFiles } from '../orchestrator/plan-state.js';
 import { renderPlanTrace, validatePlanTrace } from '../planning/plan-trace.js';
 import { loadProjectRules, type ProjectRules } from '../repo/project-rules.js';
@@ -1004,6 +1005,7 @@ export class PortableWorkflow {
 		if (trace) await this.publishTrace(attempt, trace);
 		await this.publishPlanReview(attempt);
 		await fs.remove(path.join(this.taskDir(key), 'active-dispatch.json'));
+		await observeStage(this.deps, key, result);
 		return { accepted: true, verdict: result.verdict, receiptPath };
 	}
 	async requirePass(key: string, role: 'coding' | 'branch-review' | 'verify', step?: number) {

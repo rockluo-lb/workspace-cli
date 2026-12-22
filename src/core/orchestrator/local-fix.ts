@@ -1,6 +1,7 @@
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { prepareCommands } from '../execution/test-scope.js';
+import { observeStage } from '../memory/workflow-learning.js';
 import { planVersion, sameSnapshot, snapshot, taskHead } from '../portable/artifacts.js';
 import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/checked-commit.js';
 import { AppError } from '../shared/errors.js';
@@ -136,5 +137,6 @@ export async function finishLocalFix(services: WorkflowServices, key: string, id
 	fix.note = note.trim();
 	fix.completedAt = new Date().toISOString();
 	await taskStore.saveProgress(key, progress);
+	await observeStage(services.deps, key, fix);
 	return { jiraKey: key, fixId: id, sha: fix.sha, checks: fix.checks };
 }

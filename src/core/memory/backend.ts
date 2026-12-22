@@ -83,10 +83,11 @@ async function access<T>(
 export function listLessons(root: string) {
 	return access(root, false, (rows) => rows);
 }
-export async function learnLessons(root: string, key: string, candidates: LessonCandidate[]) {
+export async function learnLessons(root: string, key: string, candidates: LessonCandidate[], activeOnly = false) {
 	await resolveIdentity(root);
 	return withMemoryLock(() =>
 		access(root, true, (rows, target) => {
+			if (activeOnly && !target) throw Error('Project library inactive.');
 			const result = ingest(root, key, candidates, rows, target);
 			const corrections = target ? collect(target.lib.db, target.actor, result.lessons, key, candidates) : [];
 			if (target) learningView(root, target.lib.db, target.actor, result.lessons, true);
