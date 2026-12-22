@@ -137,3 +137,32 @@ it('distinguishes missing workspaces, inactive projects and private storage erro
 	expect(error.statusCode).toBe(503);
 	expect(error.json()).toEqual({ reason: '请检查状态目录的所有者与访问权限。' });
 });
+
+it('separates correction decisions from approval and rejects stale corrections', async () => {
+	const { local, read, decide, recall } = await setup();
+	const { root, workspace } = local;
+	await ensureProjectMemory(root);
+	for (const key of ['PJ-1', 'PJ-2']) {
+		await learnLessons(root, key, [
+			{
+				kind: 'finding',
+				source: 'review',
+				scope: workspace,
+				text: 'checkout mismatch',
+				suggestion: 'refresh totals',
+			},
+		]);
+	}
+	const item = async () => (await read(workspace)).insights[0]!;
+	const initial = await item();
+	expect(initial).toMatchObject({ state: 'pending', status: 'pending', tasks: ['PJ-1', 'PJ-2'] });
+	const correction = { workspace, type: 'correction', action: 'accept', revision: initial.revision };
+	await decide(correction);
+	const accepted = await item();
+	expect(accepted).toMatchObject({ state: 'accepted', status: 'pending' });
+	expect(accepted.history.at(-1)?.action).toBe('accept');
+	expect(await recall(workspace)).toEqual([]);
+	await decide({ ...correction, action: 'reject' }, 409);
+	await decide({ ...correction, action: 'undo', revision: accepted.revision });
+	expect((await item()).state).toBe('pending');
+});
