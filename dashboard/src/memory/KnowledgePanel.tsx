@@ -2,6 +2,7 @@ import { Button, Empty, Input, Pagination, Select, Tag } from 'antd';
 import { useState } from 'react';
 import { knowledgeMeta } from '../../../src/contracts/knowledge';
 import type { LearningItem } from '../../../src/contracts/learning';
+import { KnowledgeWriter } from './KnowledgeWriter';
 import LearningPanel from './LearningPanel';
 import { MemoryButton } from './MemoryButton';
 import s from './Palace.module.css';
@@ -125,7 +126,11 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 										))}
 									</details>
 									<div className={s.controls}>
-										{status !== 'rejected' && (
+										{meta.published && <Tag color="green">已写入项目</Tag>}
+										{!meta.published && !item.paused && status !== 'rejected' && (
+											<KnowledgeWriter key={revision} workspace={workspace} item={item} />
+										)}
+										{!meta.published && status !== 'rejected' && (
 											<MemoryButton decision={{ ...decision, status: 'rejected' }}>
 												忽略
 											</MemoryButton>

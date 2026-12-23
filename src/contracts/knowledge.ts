@@ -30,3 +30,16 @@ export const draftSchema = knowledgeMeta.omit({ published: true }).extend({
 		.max(30),
 });
 export type KnowledgeDraft = z.infer<typeof draftSchema>;
+
+export const publication = z.strictObject({
+	workspace: z.string().regex(/^[a-f0-9]{12}$/),
+	revision: z.string().regex(/^[a-f0-9]{64}$/),
+	target: documentPath,
+	rule: draftSchema.shape.rule,
+	confirm: z
+		.string()
+		.regex(/^[a-f0-9]{64}$/)
+		.optional(),
+});
+export type Publication = z.infer<typeof publication>;
+export const previewSchema = z.object({ token: z.string(), diff: z.string(), warning: z.string().optional() });
