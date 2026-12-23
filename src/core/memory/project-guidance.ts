@@ -32,10 +32,12 @@ export async function guidanceSummary(identity: Identity) {
 
 export async function syncProjectGuidance(root: string, rules: ProjectRules) {
 	try {
-		const identity = await resolveIdentity(root);
-		if (!identity.store) return;
 		const sources = documents(rules);
-		const lib = await openLibrary(identity, 'project');
+		const identity = await resolveIdentity(root, sources.length > 0);
+		if (!identity.store) return;
+		const create = sources.length > 0 && !(await privateEntry(identity.store.binding, 'file'));
+		if (!create && !sources.length && !(await privateEntry(identity.store.projectDb, 'file'))) return;
+		const lib = await openLibrary(identity, 'project', create);
 		try {
 			const revision = digest(JSON.stringify(sources));
 			const current = lib.db.prepare('SELECT revision FROM guidance LIMIT 1').get();

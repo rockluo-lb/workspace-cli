@@ -174,7 +174,20 @@ export async function ensureProjectMemory(root: string) {
 		const state = await binding(identity);
 		if (state) return state.mode === 'active' && state.projectId === identity.projectId;
 		const { stats } = await scan(identity, true);
-		if (stats.total !== stats.other || (await statIfPresent(store.projectDb))) return false;
+		if (stats.total !== stats.other) return false;
+		if (await statIfPresent(store.projectDb)) {
+			const { db } = await openLibrary(identity, 'project');
+			try {
+				// A guidance-only preview may precede the first task.
+				if (
+					!db.prepare('SELECT 1 FROM guidance LIMIT 1').get() ||
+					db.prepare('SELECT 1 FROM memory UNION ALL SELECT 1 FROM audit LIMIT 1').get()
+				)
+					return false;
+			} finally {
+				db.close();
+			}
+		}
 		const baseline = await createLibraries(identity);
 		await save(store.binding, {
 			projectId: identity.projectId,
