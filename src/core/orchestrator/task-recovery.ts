@@ -27,14 +27,12 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 		};
 	const pending = pendingDecision(progress, plan);
 	if (pending) {
-		const reasons = pending.reasons.join(' / ');
-		const subject = pending.stage === 'architecture' ? '架构方案' : '需求范围';
-		const questions =
-			pending.action === 'revise'
-				? undefined
-				: pending.action === 'clarify'
-					? pending.reasons
-					: [`是否确认本次${subject}（${reasons}）？如需调整，请说明修改意见。`];
+		const reasons = [...pending.reasons, ...(pending.second?.reasons ?? [])].join(' / ');
+		const questions = pending.digest
+			? [pending.question.title]
+			: pending.action === 'clarify'
+				? pending.reasons
+				: undefined;
 		return {
 			jiraKey,
 			status: progress.status,

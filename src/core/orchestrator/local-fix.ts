@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises';
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { prepareCommands } from '../execution/test-scope.js';
@@ -137,6 +138,7 @@ export async function finishLocalFix(services: WorkflowServices, key: string, id
 	fix.note = note.trim();
 	fix.completedAt = new Date().toISOString();
 	await taskStore.saveProgress(key, progress);
+	await rm(file, { force: true });
 	await observeStage(services.deps, key, fix);
 	return { jiraKey: key, fixId: id, sha: fix.sha, checks: fix.checks };
 }

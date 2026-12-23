@@ -123,11 +123,11 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 		...(state?.escalation ?? []),
 	];
 	if (progress.classification?.profile === 'complex' && !architecture.length) architecture.push('Complex delivery');
-	const inputs = [
+	const inputs = (version?: string) => [
 		key,
 		progress.portable?.runId ?? progress.statusHistory?.[0]?.at,
 		progress.targetRoot,
-		progress.requirementsHash,
+		version,
 		state?.revision,
 		plan.spec,
 		plan.decisions,
@@ -140,21 +140,34 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 	] as const) {
 		const reasons = [...new Set(rawReasons)];
 		if (!reasons.length) continue;
-		const digest = hash(
-			JSON.stringify([stage, inputs, reasons, stage === 'architecture' ? architectureVersion(plan) : undefined])
-		);
+		const architectureHash = stage === 'architecture' ? architectureVersion(plan) : undefined;
+		const digestFor = (version?: string) =>
+			hash(JSON.stringify([stage, inputs(version), reasons, architectureHash]));
+		const digest = digestFor(progress.requirementsHash);
 		const existing = state?.approvals
 			?.slice()
 			.reverse()
 			.find((a) => a.value.stage === stage);
-		if (existing?.value.digest === digest && existing.value.jiraKey === key) {
+		if (
+			existing?.value.jiraKey === key &&
+			(existing.value.digest === digest ||
+				(progress.legacyRequirementsHash &&
+					existing.value.digest === digestFor(progress.legacyRequirementsHash)))
+		) {
 			receipt.parse(existing.value);
 			continue;
 		}
 		requests.push({ stage, reasons, digest, nextAction: `vibe decision ${key}` });
 	}
 	const [first, second] = requests;
-	if (first) return { ...first, second };
+	if (!first) return;
+	const subject = second ? '需求范围及架构方案' : first.stage === 'requirement' ? '需求范围' : '架构方案';
+	const approvalId = 'D-' + (second ? hash(first.digest + second.digest) : first.digest).slice(0, 12);
+	const question = {
+		title: `${key} · 是否同意本次${subject}？`,
+		options: [`同意本次${subject}`, '需要调整', '暂停本次任务'],
+	};
+	return { ...first, second, subject, approvalId, question };
 }
 
 export function requireDecisions(progress: ProgressState, plan: ExecutionPlan | null) {

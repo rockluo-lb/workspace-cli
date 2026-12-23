@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { pendingDecision, recordDecision } from '../../core/approval/decision.js';
-import { hash } from '../../core/portable/artifacts.js';
+
 import { AppError } from '../../core/shared/errors.js';
 import { output, plain } from '../output.js';
 import { guideDecision, guideLead, guideResume, printTaskFiles, printValue, type QueryContext } from '../runtime.js';
@@ -37,9 +37,7 @@ export function registerDecisionCommand(
 				if (pending) return guideDecision(pending);
 				return guideLead('advance', `vibe resume ${key}`);
 			}
-			const combined = pending.second;
-			const subject = combined ? '需求范围及架构方案' : pending.stage === 'requirement' ? '需求范围' : '架构方案';
-			const approvalId = 'D-' + (combined ? hash(pending.digest + combined.digest) : pending.digest).slice(0, 12);
+			const { second: combined, subject, approvalId, question } = pending;
 			const request = {
 				kind: 'vibe-human-approval-v1',
 				stage: pending.stage,
@@ -47,10 +45,6 @@ export function registerDecisionCommand(
 				digest: pending.digest,
 			};
 			if (!writing) {
-				const question = {
-					title: `${key} · 是否同意本次${subject}？`,
-					options: [`同意本次${subject}`, '需要调整', '暂停本次任务'],
-				};
 				printValue('Human decision', {
 					question,
 					approvalId,

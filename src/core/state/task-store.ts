@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { hash } from '../portable/artifacts.js';
+import { issueImportSchema } from '../portable/issue-import.js';
 import { writeJsonAtomic } from '../shared/fs-utils.js';
 import type {
 	ExecutionPlan,
@@ -19,8 +20,34 @@ export async function requirementPath(dir: string) {
 	const imported = path.join(dir, 'issue-import.json');
 	return (await fs.pathExists(imported)) ? imported : path.join(dir, 'issue.json');
 }
-export async function requirementVersion(dir: string) {
-	return hash(await fs.readFile(await requirementPath(dir)));
+// Preserve Vibe's original document order for existing approvals and receipt snapshots.
+const fields = issueImportSchema.shape;
+const fieldOrder = [
+	...Object.keys(fields),
+	...Object.keys(fields.source.shape),
+	...Object.keys(fields.issue.shape),
+	...Object.keys(fields.materials.element.shape),
+	'fileId',
+	'nodeId',
+	'mode',
+];
+const linkOrder = Object.keys(fields.issue.shape.links.element.shape);
+function orderedFields(_key: string, value: unknown) {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+	const order = Object.hasOwn(value, 'url') && Object.hasOwn(value, 'type') ? linkOrder : fieldOrder;
+	const rank = (field: string) => (order.includes(field) ? order.indexOf(field) : order.length);
+	return Object.fromEntries(
+		Object.entries(value).sort(([a], [b]) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
+	);
+}
+async function requirementHashes(dir: string) {
+	const document: unknown = await fs.readJson(await requirementPath(dir));
+	const json = JSON.stringify(document, orderedFields, 2);
+	return { requirementsHash: hash(json), legacyRequirementsHash: hash(json + '\n') };
+}
+export async function requirementVersion(dir: string, prior?: string) {
+	const { requirementsHash, legacyRequirementsHash } = await requirementHashes(dir);
+	return prior === legacyRequirementsHash ? prior : requirementsHash;
 }
 
 export class FileTaskStore implements TaskStore {
@@ -110,15 +137,19 @@ export class FileTaskStore implements TaskStore {
 	async loadProgress(jiraKey: string): Promise<ProgressState | null> {
 		const progress = await this.readJson<ProgressState>(jiraKey, 'progress.json');
 		if (!progress) return null;
-		progress.requirementsHash = await requirementVersion(this.taskDir(jiraKey)).catch((error) => {
+		const versions = await requirementHashes(this.taskDir(jiraKey)).catch((error) => {
 			if (error.code === 'ENOENT' && !progress.portable && !progress.requirementsHash) return undefined;
 			throw error;
 		});
-		return progress;
+		return {
+			...progress,
+			requirementsHash: versions?.requirementsHash,
+			legacyRequirementsHash: versions?.legacyRequirementsHash,
+		};
 	}
 
 	async saveProgress(jiraKey: string, progress: ProgressState): Promise<void> {
-		const { requirementsHash: _derived, ...state } = progress;
+		const { requirementsHash: _derived, legacyRequirementsHash: _legacy, ...state } = progress;
 		await this.writeJson(jiraKey, 'progress.json', state);
 	}
 

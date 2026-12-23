@@ -136,10 +136,10 @@ export class PortableWorkflow {
 		await retainBytes(Buffer.from(content), file);
 		await writeJsonAtomic(path.join(dir, 'latest.json'), { file });
 	}
-	private async contextVersion(key: string, plan: ExecutionPlan, loaded?: ProjectRules) {
+	private async contextVersion(key: string, plan: ExecutionPlan, prior?: string, loaded?: ProjectRules) {
 		const ruleFiles = plan.steps.flatMap((step) => step.expectedFiles);
 		const rules = loaded ?? (await loadProjectRules(this.deps.rootDir, ruleFiles));
-		const inputs = [await this.issueVersion(key), rules];
+		const inputs = [await requirementVersion(this.taskDir(key), prior), rules];
 		if (plan.spec) inputs.push(JSON.stringify(plan.spec));
 		return hash(
 			JSON.stringify(
@@ -211,10 +211,13 @@ export class PortableWorkflow {
 			);
 		this.validateTrace(brief, latest.result);
 		const contextVersion =
-			options?.codingBrief?.reviewContext.contextVersion ?? (await this.contextVersion(key, plan));
+			options?.codingBrief?.reviewContext.issueVersion === brief.reviewContext.issueVersion
+				? options.codingBrief.reviewContext.contextVersion
+				: await this.contextVersion(key, plan, brief.reviewContext.issueVersion);
 		if (
 			brief.reviewContext.contextVersion !== contextVersion ||
-			brief.reviewContext.issueVersion !== (await this.issueVersion(key))
+			brief.reviewContext.issueVersion !==
+				(await requirementVersion(this.taskDir(key), brief.reviewContext.issueVersion))
 		)
 			throw new AppError(
 				'PLAN_NOT_APPROVED',
@@ -388,7 +391,7 @@ export class PortableWorkflow {
 			const warning = await syncProjectGuidance(this.deps.rootDir, projectRules);
 			if (warning) await this.deps.taskStore.appendLog(key, 'context.log', warning);
 		}
-		const contextVersion = await this.contextVersion(key, plan, projectRules);
+		const contextVersion = await this.contextVersion(key, plan, undefined, projectRules);
 		const reviewBaseSha =
 			options.role === 'branch-review'
 				? await this.reviewBase(key, context, previous, reviewerSessionId, contextVersion)
@@ -462,7 +465,10 @@ export class PortableWorkflow {
 			throw new AppError('PLAN_NOT_APPROVED', 'Review the current plan before dispatch');
 		if (role === 'lead') throw new Error('Lead is the main session, not a dispatched worker');
 		if (sessionId === progress.portable!.leadSessionId) throw new Error('Worker cannot use the lead session');
-		if (envelope.brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan)))
+		if (
+			envelope.brief.reviewContext.contextVersion !==
+			(await this.contextVersion(key, plan, envelope.brief.reviewContext.issueVersion))
+		)
 			throw new Error('Brief evidence changed; build a fresh brief');
 		if (role !== 'plan-review') await this.requirePlanPass(key, progress, plan, current);
 		if (role === 'verify') await this.requirePass(key, 'branch-review');
@@ -684,7 +690,8 @@ export class PortableWorkflow {
 			brief.role !== 'verify' ||
 			briefHash !== prior.briefHash ||
 			!sameSnapshot(original, last.snapshot) ||
-			brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan))
+			brief.reviewContext.contextVersion !==
+				(await this.contextVersion(key, plan, brief.reviewContext.issueVersion))
 		)
 			return;
 		const git = simpleGit(this.deps.rootDir);
@@ -871,7 +878,10 @@ export class PortableWorkflow {
 	}
 	private async validateReview({ result, brief, key, plan, progress }: DispatchedResult) {
 		if (result.role === 'plan-review' || result.role === 'branch-review') {
-			if (brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan)))
+			if (
+				brief.reviewContext.contextVersion !==
+				(await this.contextVersion(key, plan, brief.reviewContext.issueVersion))
+			)
 				throw new Error('Review evidence changed during the attempt');
 			const previous = await this.latestReview(key, progress, result.role, result.attemptId);
 			const previousFindings = previous?.result.role === result.role ? previous.result.findings : [];
@@ -1094,7 +1104,10 @@ export class PortableWorkflow {
 		const { brief } = await this.envelope(key, latest.result.attemptId);
 		if (role === 'coding') {
 			await this.requirePlanPass(key, progress, plan, current, { codingBrief: brief, receipts });
-		} else if (brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan))) {
+		} else if (
+			brief.reviewContext.contextVersion !==
+			(await this.contextVersion(key, plan, brief.reviewContext.issueVersion))
+		) {
 			throw new AppError(
 				role === 'verify' ? 'TASK_NOT_VERIFIED' : 'CODE_REVIEW_NOT_PASSED',
 				`Current ${role} evidence changed`
@@ -1233,7 +1246,11 @@ export class PortableWorkflow {
 				if (!last || !sameSnapshot(current, last.snapshot) || last.result.verdict === 'pass') return;
 				const { result } = last;
 				const { brief } = await this.envelope(key, result.attemptId);
-				if (brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan))) return;
+				if (
+					brief.reviewContext.contextVersion !==
+					(await this.contextVersion(key, plan, brief.reviewContext.issueVersion))
+				)
+					return;
 				return {
 					verifier:
 						role === 'verify' &&
