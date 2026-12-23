@@ -3,7 +3,17 @@ import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { ExecutionPlan, LessonKind, LessonRecord } from '../shared/types.js';
 
+import { digest } from './identity.js';
+import { normalized } from './terms.js';
+
+export function knowledgeId(scope: string, knowledge: NonNullable<LessonRecord['knowledge']>, rule: string) {
+	return digest(
+		JSON.stringify(['knowledge', scope, knowledge.category, normalized(knowledge.scenario), normalized(rule)])
+	).slice(0, 12);
+}
+
 export interface LessonCandidate {
+	knowledge?: LessonRecord['knowledge'];
 	file?: string;
 	verifiedBy?: string;
 	suggestion?: string;
@@ -93,16 +103,20 @@ export function mergeLessons(
 		if (text.length === 0) {
 			continue;
 		}
-		const id = lessonId(candidate.kind, text, candidate.scope);
+		const id = candidate.knowledge
+			? knowledgeId(candidate.scope, candidate.knowledge, text)
+			: lessonId(candidate.kind, text, candidate.scope);
 		const legacyId = lessonId(candidate.kind, text);
-		const found = lessons.find(
-			(lesson) =>
-				!lesson.knowledge &&
-				lessonScope(lesson) === candidate.scope &&
-				(lesson.id === id ||
-					lesson.id === legacyId ||
-					(matchContent && lessonId(lesson.kind, lesson.text) === legacyId))
-		);
+		const found = candidate.knowledge
+			? lessons.find((l) => l.id === id && l.knowledge && l.scope === candidate.scope)
+			: lessons.find(
+					(lesson) =>
+						!lesson.knowledge &&
+						lessonScope(lesson) === candidate.scope &&
+						(lesson.id === id ||
+							lesson.id === legacyId ||
+							(matchContent && lessonId(lesson.kind, lesson.text) === legacyId))
+				);
 		const evidence = {
 			jiraKey,
 			source: candidate.source,
@@ -112,6 +126,7 @@ export function mergeLessons(
 			lessons.push({
 				id,
 				kind: candidate.kind,
+				...(candidate.knowledge && { knowledge: candidate.knowledge }),
 				text,
 				status: 'pending',
 				scope: candidate.scope,
@@ -144,6 +159,7 @@ export function approvedForBrief(lessons: Lesson[], workspaceId: string): Lesson
 		.filter(
 			(lesson) =>
 				lesson.status === 'approved' &&
+				lesson.knowledge?.category !== '验证' &&
 				(lessonScope(lesson) === GLOBAL_LESSON_SCOPE || lessonScope(lesson) === workspaceId)
 		)
 		.sort((a, b) => rank[a.kind] - rank[b.kind])

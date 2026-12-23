@@ -773,11 +773,12 @@ export class PortableWorkflow {
 				if (ref.startsWith('screenshots/'))
 					await retainFile(path.join(this.attemptDir(key, prior.attemptId), ref), path.join(dir, ref));
 			}
+			const { reusableMethod: _method, ...carried } = outcome;
 			payload.acceptance.push(
 				source
-					? outcome
+					? carried
 					: {
-							...outcome,
+							...carried,
 							evidence: outcome.evidence.map((e) => ({
 								...e,
 								observation: e.observation + '（复用自 ' + prior.headSha.slice(0, 10) + '）',

@@ -11,6 +11,8 @@ export function workerForm(brief: RoleBrief) {
 	return {
 		template: resultTemplate(brief),
 		...(brief.role === 'verify' && {
+			learning:
+				'Only for a fresh, evidenced pass with a reusable project-specific method, optionally add reusableMethod to that acceptance row: title, scenario, rule and comparison in Chinese. Omit sensitive data, private paths and commands.',
 			retry: 'Only for explicit verify reuseCandidates or reused CLI checks, after confirming unchanged conditions, move previously passed IDs out of acceptance into reuseAcceptanceIds. Recheck all other criteria.',
 		}),
 		instructions:

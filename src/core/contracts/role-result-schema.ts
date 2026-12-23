@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { draftSchema } from '../../contracts/knowledge.js';
 import { runIdentitySchema } from './brief-schema.js';
 import { deviationsSchema, evidenceKind } from './task-spec.js';
 
@@ -32,6 +33,10 @@ const verifyAcceptance = z
 	.array(
 		z.strictObject({
 			...outcomeFields,
+			reusableMethod: draftSchema
+				.pick({ title: true, scenario: true, rule: true, comparison: true })
+				.optional()
+				.catch(undefined),
 			status: z.enum(['passed', 'failed', 'blocked', 'not-covered']),
 		})
 	)

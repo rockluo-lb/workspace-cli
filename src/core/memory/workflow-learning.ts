@@ -4,6 +4,7 @@ import type { ExecutionPlan, LocalFix, ProgressState, WorkflowOrchestratorDeps }
 import { learnLessons } from './backend.js';
 import { candidatesFromTask, type LessonCandidate } from './lessons.js';
 import { ensureProjectMemory } from './palace.js';
+import { unsafeInput } from './policy.js';
 import { findingCandidates } from './retrospective.js';
 
 export function observations(result: RoleResult, scope: string): LessonCandidate[] {
@@ -40,6 +41,29 @@ export function repairCandidates(key: string, scope: string, fixes: LocalFix[]):
 	);
 }
 
+export function verificationCandidates(result: RoleResult, scope: string): LessonCandidate[] {
+	if (result.role !== 'verify' || result.verdict !== 'pass') return [];
+	return (result.acceptance ?? []).flatMap((item) => {
+		if (item.status !== 'passed' || !item.evidence?.length || !item.reusableMethod) return [];
+		const { rule, ...fields } = item.reusableMethod;
+		const values = Object.values(item.reusableMethod);
+		if (
+			unsafeInput(...values) ||
+			values.some((value) => /(?:\/(?:Users|home|private|tmp)\/|[a-z]:[\\/]|https?:\/\/|~\/)/iu.test(value))
+		)
+			return [];
+		return [
+			{
+				kind: 'review' as const,
+				scope,
+				text: rule,
+				knowledge: { ...fields, category: '验证' as const },
+				source: [result.jiraKey, 'verify', result.attemptId, '#' + item.id].join(' '),
+			},
+		];
+	});
+}
+
 export async function learnDelivery(
 	deps: WorkflowOrchestratorDeps,
 	progress: ProgressState,
@@ -58,6 +82,9 @@ export async function learnDelivery(
 		...findingCandidates(results, scope, plan, verified),
 		...results.flatMap((r) => observations(r, scope)),
 		...repairCandidates(key, scope, progress.fixes ?? []),
+		...(verified && verified.jiraKey === key && verified.runId === progress.portable?.runId
+			? verificationCandidates(verified, scope)
+			: []),
 	];
 	const merged = await learnLessons(root, key, candidates, !!progress.portable);
 	await deps.taskStore.appendLog(key, 'learn.log', 'created=' + merged.created + ' merged=' + merged.merged);

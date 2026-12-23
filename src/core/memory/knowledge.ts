@@ -7,6 +7,7 @@ import { access } from './backend.js';
 import { digest } from './identity.js';
 import { prepareRewrite, readDocument } from './knowledge-document.js';
 import { learningView } from './learning.js';
+import { knowledgeId } from './lessons.js';
 import { withMemoryLock } from './palace.js';
 import { normalized, unsafeInput } from './policy.js';
 import { persist } from './store.js';
@@ -49,15 +50,7 @@ export function distill(root: string, input: unknown, dryRun = false) {
 				});
 				const covered = documents.find((doc) => normalized(String(doc.content)).includes(normalized(rule)));
 				if (covered && knowledge.strategy !== 'replace') return { outcome: 'covered', file: covered.file };
-				const id = digest(
-					JSON.stringify([
-						'knowledge',
-						workspaceId(root),
-						knowledge.category,
-						normalized(knowledge.scenario),
-						normalized(rule),
-					])
-				).slice(0, 12);
+				const id = knowledgeId(workspaceId(root), knowledge, rule);
 				const previous = rows.find((row) => row.id === id);
 				if (previous && (!previous.knowledge || previous.status === 'rejected'))
 					return { id, outcome: 'skipped' };
