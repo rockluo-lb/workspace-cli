@@ -6,7 +6,20 @@ import { pendingDecision, recordDecision } from '../../src/core/approval/decisio
 import { createApp } from '../../src/core/create-app.js';
 import { hash } from '../../src/core/portable/artifacts.js';
 import { resolveWorkspaceStateDir, workspaceId } from '../../src/core/shared/state-paths.js';
+import type { ExecutionPlan, ProgressState } from '../../src/core/shared/types.js';
 import { createTempDir, initGitRepo, run, useTempStateRoot } from '../helpers/test-env.js';
+
+function commitOpenSteps(root: string, plan: ExecutionPlan, progress: ProgressState) {
+	for (const step of plan.steps) {
+		if (step.status === 'committed') continue;
+		run('git', ['commit', '--allow-empty', '-m', step.commitMessage], root);
+		progress.commits.push({
+			step: step.id,
+			sha: run('git', ['rev-parse', 'HEAD'], root),
+			message: step.commitMessage,
+		});
+	}
+}
 
 async function confirmPending(app: Awaited<ReturnType<typeof createApp>>, key: string) {
 	const pending = pendingDecision((await app.taskStore.loadProgress(key))!, await app.taskStore.loadPlan(key));
@@ -607,8 +620,7 @@ describe('workflow integration', () => {
 			const plan = await app.taskStore.loadPlan('CRMCN-77');
 			const progress = await app.taskStore.loadProgress('CRMCN-77');
 			if (!plan || !progress) throw new Error('missing state');
-			plan.steps = plan.steps.map((step) => ({ ...step, status: 'committed' as const }));
-			await app.taskStore.savePlan('CRMCN-77', plan);
+			commitOpenSteps(rootDir, plan, progress);
 			await app.taskStore.saveProgress('CRMCN-77', { ...progress, status: 'pr_ready' });
 		};
 		await markDone();
@@ -675,7 +687,11 @@ describe('workflow integration', () => {
 		const plan = await app.orchestrator.generatePlan('CRMCN-1234');
 		expect(plan.plan.steps.length).toBeGreaterThanOrEqual(3);
 		expect(await fs.pathExists(path.join(stateRoot, 'tasks/CRMCN-1234/plan.md'))).toBe(false);
-		expect(await fs.readJson(plan.reportPath)).toEqual(plan.plan);
+		expect(await fs.readJson(plan.reportPath)).toEqual({
+			...plan.plan,
+			steps: plan.plan.steps.map(({ status: _status, ...step }) => step),
+		});
+		expect(await app.taskStore.loadPlan('CRMCN-1234')).toEqual(plan.plan);
 
 		await expect(app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true })).rejects.toThrow(/not approved/);
 
@@ -965,15 +981,13 @@ describe('workflow integration', () => {
 			throw new Error('missing progress');
 		}
 		progress.status = 'pr_ready';
-		await app.taskStore.saveProgress('CRMCN-56', progress);
+
 		const plan = await app.taskStore.loadPlan('CRMCN-56');
 		if (!plan) {
 			throw new Error('missing plan');
 		}
-		for (const step of plan.steps) {
-			step.status = 'committed';
-		}
-		await app.taskStore.savePlan('CRMCN-56', plan);
+		commitOpenSteps(rootDir, plan, progress);
+		await app.taskStore.saveProgress('CRMCN-56', progress);
 
 		const retro = await app.orchestrator.retroTask('CRMCN-56');
 		expect(await fs.readFile(retro.reportPath, 'utf8')).toContain('Retrospective · CRMCN-56');
@@ -1078,12 +1092,11 @@ describe('workflow integration', () => {
 		if (!plan) {
 			throw new Error('missing plan');
 		}
-		plan.steps = plan.steps.map((step) => ({ ...step, status: 'committed' as const }));
-		await app.taskStore.savePlan('CRMCN-88', plan);
 		const progress = await app.taskStore.loadProgress('CRMCN-88');
 		if (!progress) {
 			throw new Error('missing progress');
 		}
+		commitOpenSteps(rootDir, plan, progress);
 		await app.taskStore.saveProgress('CRMCN-88', { ...progress, status: 'coding' });
 		app.config.verify.taskCommands = ['pnpm test'];
 		await expect(app.orchestrator.verifyTask('CRMCN-88')).rejects.toThrow(/no applicable checks/);
@@ -1128,8 +1141,7 @@ describe('workflow integration', () => {
 		if (!plan || !progress) {
 			throw new Error('missing state');
 		}
-		plan.steps = plan.steps.map((step) => ({ ...step, status: 'committed' as const }));
-		await app.taskStore.savePlan('CRMCN-99', plan);
+		commitOpenSteps(rootDir, plan, progress);
 		await app.taskStore.saveProgress('CRMCN-99', { ...progress, status: 'coding' });
 		await expect(app.orchestrator.preparePR('CRMCN-99')).rejects.toThrow(/not pr_ready/);
 

@@ -107,12 +107,14 @@ describe('productivity ledger', () => {
 		const plan = await app.taskStore.loadPlan('CRMCN-502');
 		const progress = await app.taskStore.loadProgress('CRMCN-502');
 		if (!plan || !progress) throw new Error('missing state');
-		plan.steps = plan.steps.map((step) => ({ ...step, status: 'committed' as const }));
-		await app.taskStore.savePlan('CRMCN-502', plan);
 		await app.taskStore.saveProgress('CRMCN-502', {
 			...progress,
 			status: 'coding',
-			commits: [{ step: 1, sha: 'abc', message: 'feat(CRMCN-502): x' }],
+			commits: plan.steps.map(({ id, commitMessage }) => ({
+				step: id,
+				sha: 'commit-' + id,
+				message: commitMessage,
+			})),
 		});
 		await app.orchestrator.addFixStep('CRMCN-502', 'restore lint', ['README.md']);
 

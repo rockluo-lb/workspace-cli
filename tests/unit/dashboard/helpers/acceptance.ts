@@ -5,8 +5,10 @@ import { dashboardFixture, key } from './fixture.js';
 
 export async function acceptedTask() {
 	const { project } = await dashboardFixture();
+	const { step } = coding();
 	const { root, taskStore } = await project('checkout', {
 		status: 'verifying',
+		commits: [{ step: step.id, sha: 'head', message: step.commitMessage }],
 		portable: { runId: 'run1', leadSessionId: 'lead', baseSha: 'base' },
 	});
 	const plan = await taskStore.loadPlan(key);
@@ -15,7 +17,7 @@ export async function acceptedTask() {
 		{ id: 'save', text: '保存' },
 		{ id: 'cancel', text: '取消' },
 	];
-	plan.steps = [{ ...coding().step, status: 'committed', acceptanceIds: ['save', 'cancel'] }];
+	plan.steps = [{ ...step, status: 'pending', acceptanceIds: ['save', 'cancel'] }];
 	await taskStore.savePlan(key, plan);
 	const app = await createQueryApp(root);
 	const task = await activityReader(root, app).readActivity(key);
