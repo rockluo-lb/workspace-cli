@@ -797,6 +797,7 @@ export interface CommitStepResult {
 }
 
 export interface VerifyResult {
+	reuseFallback?: string;
 	reuseCandidates?: { receiptPath: string; attemptId: string; headSha: string; ids: string[]; recheckIds: string[] };
 	reusedFrom?: string;
 	jiraKey: string;

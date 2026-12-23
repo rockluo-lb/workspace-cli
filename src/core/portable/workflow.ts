@@ -52,7 +52,7 @@ import {
 	type NextAction,
 	type WorkerRole,
 } from './next-action.js';
-import { coveredRepairs, localRepairTail, unaffectedCriteria } from './repair.js';
+import { coveredRepairs, localRepairFiles, localRepairTail, unaffectedCriteria } from './repair.js';
 import { assertCurrentChecks, assertFindings, readChecks } from './result-evidence.js';
 import { checkScreenshots, storeScreenshot } from './screenshots.js';
 import { assertSessionAvailable, codingDelta, isReview, readAssignments, reviewWorker, selectDev } from './sessions.js';
@@ -656,17 +656,13 @@ export class PortableWorkflow {
 		await fs.writeJson(path.join(dir, 'latest-check.json'), { file });
 	}
 	// Recompute at import. A prior receipt never substitutes for checks on the new HEAD.
-	async repairEvidence(key: string) {
+	async repairEvidence(key: string, explain?: (reason: string) => undefined) {
 		const { progress, plan, current } = await this.context(key);
-		if (
-			!current.clean ||
-			(plan.steps.at(-1)?.origin !== 'fix' && !progress.fixes?.length) ||
-			plan.sharedImpacts?.length ||
-			progress.classification?.signals.some((s) =>
-				['sharedComponent', 'apiContractChange', 'permissionChange'].includes(s)
-			)
-		)
-			return;
+		if (!current.clean || (plan.steps.at(-1)?.origin !== 'fix' && !progress.fixes?.length)) return;
+		if (plan.sharedImpacts?.length) return explain?.('计划包含跨步骤共享影响，需重新核对验收项。');
+		const sensitive = progress.classification?.signals.some((s) =>
+			['sharedComponent', 'apiContractChange', 'permissionChange'].includes(s)
+		);
 		const last = this.latestReceipt(await this.receipts(key), progress, 'verify');
 		if (!last || last.snapshot.headSha === current.headSha || !last.snapshot.clean) return;
 		const prior = roleResultSchema.parse(last.result);
@@ -684,7 +680,7 @@ export class PortableWorkflow {
 			: coveredRepairs(plan, count, last.snapshot.planHash, this.deps.config.verify.stepCommands)
 				? plan.steps.slice(count)
 				: [];
-		if (!repairs.length) return;
+		if (!repairs.length) return explain?.('修改超出原计划或缺少通过的局部检查。');
 		const { brief, briefHash, snapshot: original } = await this.envelope(key, prior.attemptId);
 		if (
 			brief.role !== 'verify' ||
@@ -694,12 +690,33 @@ export class PortableWorkflow {
 				(await this.contextVersion(key, plan, brief.reviewContext.issueVersion))
 		)
 			return;
-		const git = simpleGit(this.deps.rootDir);
-		await git.raw(['merge-base', '--is-ancestor', prior.headSha, current.headSha]);
-		const changed = await git.raw(['diff', '--name-only', '--no-renames', '-z', prior.headSha, current.headSha]);
-		const files = changed.split('\0').filter(Boolean);
+		let files: string[];
+		if (local) {
+			files = await localRepairFiles(
+				this.deps.rootDir,
+				progress,
+				prior.headSha,
+				current.headSha,
+				current.planHash
+			);
+		} else {
+			const git = simpleGit(this.deps.rootDir);
+			await git.raw(['merge-base', '--is-ancestor', prior.headSha, current.headSha]);
+			const changed = await git.raw([
+				'diff',
+				'--name-only',
+				'--no-renames',
+				'-z',
+				prior.headSha,
+				current.headSha,
+			]);
+			files = changed.split('\0').filter(Boolean);
+		}
+		if (!files.length) return explain?.('无法核实连续修复记录及实际变更范围。');
+		if (sensitive && (!local || !files.every((file) => file.endsWith('.module.css'))))
+			return explain?.('涉及共享组件、接口或权限风险，当前变更无法限定为局部样式。');
 		const eligible = unaffectedCriteria(plan, repairs, files);
-		if (!eligible.length) return;
+		if (!eligible.length) return explain?.('没有可以隔离的验收项，或文件与验收项的映射不完整。');
 		const dir = this.attemptDir(key, prior.attemptId);
 		this.validateTrace(brief, prior);
 		assertCurrentChecks(last.snapshot, await readChecks(dir), prior.commands);
@@ -709,6 +726,7 @@ export class PortableWorkflow {
 				a.status === 'passed' &&
 				a.evidence?.length &&
 				eligible.includes(a.id) &&
+				(!sensitive || a.evidence.every((e) => e.kind && ['api', 'unit'].includes(e.kind))) &&
 				!a.evidence.some((e) => files.some((file) => e.reference.includes(file)))
 		);
 		if (acceptance?.length)
@@ -1152,8 +1170,33 @@ export class PortableWorkflow {
 			!result.checked?.length
 		)
 			return base;
-		const { brief } = await this.envelope(key, result.attemptId);
-		if (brief.role !== 'branch-review' || brief.reviewContext.contextVersion !== contextVersion) return base;
+		const { brief, briefHash, snapshot } = await this.envelope(key, result.attemptId);
+		if (
+			briefHash !== result.briefHash ||
+			!sameSnapshot(snapshot, previous.snapshot) ||
+			brief.role !== 'branch-review' ||
+			(brief.reviewContext.contextVersion !== contextVersion &&
+				brief.reviewContext.contextVersion !==
+					(await this.contextVersion(key, plan, brief.reviewContext.issueVersion)))
+		)
+			return base;
+		if (current.planHash === previous.snapshot.planHash) {
+			if (
+				result.verdict !== 'pass' ||
+				!current.clean ||
+				!previous.snapshot.clean ||
+				result.headSha !== previous.snapshot.headSha
+			)
+				return base;
+			const files = await localRepairFiles(
+				this.deps.rootDir,
+				progress,
+				result.headSha,
+				current.headSha,
+				current.planHash
+			).catch(() => []);
+			return files.length ? result.headSha : base;
+		}
 		if (!coveredRepairs(plan, brief.steps.length, previous.snapshot.planHash, this.deps.config.verify.stepCommands))
 			return base;
 		if (result.verdict !== 'pass') {

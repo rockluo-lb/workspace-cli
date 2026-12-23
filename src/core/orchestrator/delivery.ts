@@ -70,15 +70,29 @@ export async function verifyTask(
 	if (!waitsForAcceptance)
 		await services.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(verifying, 'pr_ready'));
 	// Incomplete historical evidence must never block a fresh verification.
+	let reuseFallback: string | undefined;
 	const prior =
 		progress.portable && !reused
-			? await services.portable.repairEvidence(jiraKey).catch(() => undefined)
+			? await services.portable
+					.repairEvidence(jiraKey, (reason) => {
+						reuseFallback = reason;
+					})
+					.catch(() => {
+						reuseFallback = '历史证据无法核实，需重新验收。';
+						return undefined;
+					})
 			: undefined;
 	const outcome = waitsForAcceptance ? 'command checks passed; waiting for the acceptance result' : 'passed';
 	await services.deps.taskStore.appendLog(jiraKey, 'verify.log', `Task verification ${outcome} for ${jiraKey}`);
 	return {
 		jiraKey,
 		reusedFrom: reused?.attemptId,
+		...(!prior &&
+			!reused &&
+			progress.portable &&
+			(progress.fixes?.length || plan.steps.at(-1)?.origin === 'fix') && {
+				reuseFallback: reuseFallback ?? '没有满足当前版本、检查和范围要求的历史通过证据。',
+			}),
 		...(prior && {
 			reuseCandidates: {
 				attemptId: prior.attemptId,

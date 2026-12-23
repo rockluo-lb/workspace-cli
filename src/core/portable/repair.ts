@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { simpleGit } from 'simple-git';
 import { devOwner } from '../../contracts/dev.js';
 import type { ExecutionPlan, LocalFix, PlanStep, ProgressState } from '../shared/types.js';
 import { planVersion } from './artifacts.js';
@@ -94,4 +95,26 @@ export function unaffectedCriteria(plan: ExecutionPlan, repairs: (PlanStep | Loc
 	return (plan.acceptanceCriteria ?? [])
 		.map((c) => c.id)
 		.filter((id) => !affected.has(id) && plan.steps.some((step) => step.acceptanceIds?.includes(id)));
+}
+
+export async function localRepairFiles(
+	root: string,
+	progress: ProgressState,
+	prior: string,
+	head: string,
+	planHash: string
+) {
+	const repairs = localRepairTail(progress, prior, planHash);
+	if (!repairs.length || repairs.at(-1)?.sha !== head) return [];
+	const git = simpleGit(root);
+	const commits = (await git.raw(['rev-list', '--parents', '--reverse', prior + '..' + head])).trim().split('\n');
+	if (
+		commits.length !== repairs.length ||
+		repairs.some((fix, i) => commits[i] !== fix.sha + ' ' + (i ? repairs[i - 1]!.sha : prior))
+	)
+		return [];
+	const paths = (await git.raw(['diff', '--name-only', '--no-renames', '-z', prior, head]))
+		.split('\0')
+		.filter(Boolean);
+	return paths.every((file) => repairs.some((f) => f.expectedFiles.includes(file))) ? paths : [];
 }
