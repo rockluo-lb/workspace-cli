@@ -1,3 +1,7 @@
+export function normalized(text: string) {
+	return text.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
+}
+
 const noise = new Set(
 	'the and from for with this that when then use using should must all are has not src index lib files file components pages test tests tsx jsx css json vue fix add update check verify review change'.split(
 		' '

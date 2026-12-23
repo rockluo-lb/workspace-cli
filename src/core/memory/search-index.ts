@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
+import { knowledgeMeta } from '../../contracts/knowledge.js';
 import { digest, privateEntry } from './identity.js';
+import { publishedRule } from './knowledge-document.js';
 import type { Db } from './sqlite.js';
 import { terms } from './terms.js';
 
@@ -8,7 +10,13 @@ export function indexEntity(db: Db, id: string, type: string, value: string) {
 	db.prepare('INSERT OR IGNORE INTO entity SELECT id,active_version,?,? FROM memory WHERE id=?').run(type, value, id);
 }
 
-export function indexLesson(db: Db, id: string, text: string) {
+export function indexLesson(db: Db, id: string, text: string, root?: string) {
+	const raw = db.prepare('SELECT applies_to FROM revision WHERE memory_id=? AND version=1').get(id)?.applies_to;
+	if (raw && raw !== '{}') {
+		const meta = knowledgeMeta.parse(JSON.parse(String(raw)));
+		const rule = meta.published && root ? publishedRule(root, meta) : text;
+		text = [meta.title, meta.scenario, rule, meta.published ? meta.target : undefined].filter(Boolean).join(' ');
+	}
 	for (const path of text.match(/(?:[\w.-]+\/)+[\w.-]+\.\w+\b/g) ?? []) indexEntity(db, id, 'file', path);
 	const suggestions = db
 		.prepare('SELECT suggestion FROM evidence WHERE memory_id=? AND suggestion IS NOT NULL')
@@ -23,7 +31,7 @@ export function indexLesson(db: Db, id: string, text: string) {
 	);
 }
 
-export function upgradeSearch(db: Db, fts: boolean, project: boolean) {
+export function upgradeSearch(db: Db, fts: boolean, project: boolean, root: string) {
 	db.exec(`CREATE INDEX IF NOT EXISTS memory_status ON memory(status,kind);
  INSERT OR IGNORE INTO entity SELECT memory_id,version,'task',jira_key FROM evidence WHERE jira_key GLOB '[A-Z]*-[0-9]*';`);
 	if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='learning_event'").get())
@@ -43,7 +51,7 @@ export function upgradeSearch(db: Db, fts: boolean, project: boolean) {
 				"SELECT id,text FROM memory JOIN revision ON id=memory_id AND version=active_version WHERE status='approved' AND kind NOT IN ('proposal','preference')"
 			)
 			.all())
-			indexLesson(db, String(row.id), String(row.text));
+			indexLesson(db, String(row.id), String(row.text), root);
 		if (project) {
 			db.exec('CREATE VIRTUAL TABLE IF NOT EXISTS guidance_fts USING fts5(file,terms); DELETE FROM guidance_fts');
 			for (const row of db.prepare('SELECT file,content FROM guidance').all())

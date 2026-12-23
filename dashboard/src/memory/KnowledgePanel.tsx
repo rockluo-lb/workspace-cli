@@ -114,6 +114,9 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 									<details className={s.trace}>
 										<summary>查看依据与对照</summary>
 										<p>{meta.comparison}</p>
+										{item.blocked.map((reason) => (
+											<p key={reason}>{reason}</p>
+										))}
 										{sources.map((r) => (
 											<details key={r.id}>
 												<summary>

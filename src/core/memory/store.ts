@@ -120,7 +120,7 @@ export function persist(lib: Library, actor: string, lesson: LessonRecord, sourc
 			indexEntity(db, id, 'task', evidence.jiraKey);
 		if (saved.changes) audit(db, actor, 'evidence', id, null, key);
 	}
-	if (indexed && (found?.status ?? status) === 'approved') indexLesson(db, id, text);
+	if (indexed && !lesson.knowledge?.published && (found?.status ?? status) === 'approved') indexLesson(db, id, text);
 	return !found;
 }
 

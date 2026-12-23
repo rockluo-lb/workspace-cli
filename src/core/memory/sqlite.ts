@@ -89,7 +89,7 @@ export async function openLibrary(identity: Identity, scope: 'user' | 'project',
 			const previous = v1 && scope === 'project' ? await previousGuidance(file + '.guidance.json') : undefined;
 			transaction(db, () => {
 				if (db.prepare('PRAGMA user_version').get()?.user_version === 2 && (!runtime.fts || hasIndex())) return;
-				upgradeSearch(db, runtime.fts, scope === 'project');
+				upgradeSearch(db, runtime.fts, scope === 'project', store.root);
 				if (previous) replaceGuidance(db, runtime.fts, previous);
 			});
 		}

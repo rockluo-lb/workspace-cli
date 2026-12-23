@@ -3,7 +3,7 @@ import { linkSync, lstatSync, readFileSync, realpathSync, renameSync, unlinkSync
 import path from 'node:path';
 import { documentPath, type KnowledgeMeta } from '../../contracts/knowledge.js';
 import { digest } from './identity.js';
-import { normalized } from './policy.js';
+import { normalized } from './terms.js';
 
 export function readDocument(root: string, target: string) {
 	const file = path.join(root, documentPath.parse(target));
@@ -63,4 +63,22 @@ export function prepareDocument(root: string, target: string, meta: KnowledgeMet
 			if (readDocument(root, target).body !== next) throw Error('Write not verified');
 		},
 	};
+}
+
+export function publishedRule(root: string, meta: KnowledgeMeta) {
+	if (!meta.published || !meta.target) return;
+	try {
+		const lines = readDocument(root, meta.target).body.split(/\r?\n/);
+		const heading = '## ' + meta.title;
+		const i = lines.indexOf(heading);
+		if (i < 0 || lines.lastIndexOf(heading) !== i) return;
+		const end = lines.findIndex((line, n) => n > i && /^#{1,2} /.test(line));
+		const block = lines
+			.slice(i, end === -1 ? undefined : end)
+			.join('\n')
+			.trimEnd();
+		if (digest(block) === meta.published) return lines[i + 4]?.slice(2);
+	} catch {
+		return;
+	}
 }

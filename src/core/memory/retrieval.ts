@@ -149,10 +149,14 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 					for (const row of rows) {
 						// Suspension, rejection and tracked paths require recorded learning events.
 						const history = index.get(row.id);
-						const info = history && learningItem(root, db, actor, row, history, check && db === project);
+						const info =
+							history || row.knowledge
+								? learningItem(root, db, actor, row, history ?? [], check && db === project)
+								: undefined;
 						const evidence = row.evidence.filter((e) => !input.task || e.jiraKey !== input.task);
 						if (
 							row.status !== 'approved' ||
+							(row.knowledge?.category === '验证' && input.role !== 'verify') ||
 							info?.paused ||
 							info?.state === 'rejected' ||
 							!evidence.length ||
@@ -162,8 +166,16 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 							continue;
 						}
 						const suggestion = evidence.find((e) => e.suggestion)?.suggestion;
-						const text =
-							row.kind === 'finding'
+						const text = row.knowledge
+							? [
+									row.knowledge.title,
+									row.knowledge.scenario,
+									info?.text,
+									row.knowledge.published ? row.knowledge.target : undefined,
+								]
+									.filter(Boolean)
+									.join(' · ')
+							: row.kind === 'finding'
 								? 'Avoid: ' + row.text + (suggestion ? ' — ' + suggestion : '')
 								: row.text;
 						if (unsafeInput(text)) {
@@ -189,7 +201,7 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 							scope: row.scope,
 							version: 1,
 							text,
-							topic: digest(normalized(row.text)),
+							topic: digest(normalized(row.knowledge ? text : row.text)),
 							rank,
 							strength: file ? 100 : entity ? 80 : Math.min(10, hits.length) + (full ? 0.25 : 0),
 							reason: [

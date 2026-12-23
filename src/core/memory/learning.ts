@@ -3,6 +3,7 @@ import path from 'node:path';
 import { learningAction, type LearningEvent, type LearningItem } from '../../contracts/learning.js';
 import type { LessonRecord } from '../shared/types.js';
 import { digest } from './identity.js';
+import { publishedRule } from './knowledge-document.js';
 import { appendEvent, events } from './learning-events.js';
 import { unsafeInput } from './policy.js';
 import type { Db } from './sqlite.js';
@@ -88,6 +89,8 @@ function project(root: string, lesson: LessonRecord, history: LearningEvent[], a
 				break;
 		}
 	}
+	const linked = lesson.knowledge?.published ? publishedRule(root, lesson.knowledge) : undefined;
+	if (lesson.knowledge?.published && !linked) blocked.push('项目章节已变化或当前工作区不可见，请核对原文');
 	const actions: LearningItem['actions'] = [];
 	if (!blocked.length && paused) actions.push('restore');
 	if (!paused && !blocked.length) {
@@ -101,7 +104,7 @@ function project(root: string, lesson: LessonRecord, history: LearningEvent[], a
 		kind: lesson.kind,
 		...(lesson.knowledge && { knowledge: lesson.knowledge }),
 		status: lesson.status,
-		text: lesson.text,
+		text: lesson.knowledge?.published ? (linked ?? '当前无法复用该章节') : lesson.text,
 		suggestion: lesson.evidence.find((e) => e.suggestion)?.suggestion,
 		tasks: [...new Set(lesson.evidence.map((e) => e.jiraKey))],
 		sources: lesson.evidence.map((e) => e.source),
@@ -134,7 +137,7 @@ export function learningItem(
 	check: boolean
 ) {
 	const item = project(root, lesson, history, actor);
-	if (check && item.blocked.length) {
+	if (check && item.blocked.length && !lesson.knowledge?.published) {
 		const last = history.filter((e) => ['pause', 'restore', 'counterexample'].includes(e.action)).at(-1);
 		if (
 			!last ||
