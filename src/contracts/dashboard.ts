@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { hostToolSchema } from './host-usage.js';
+import { reviewHistory } from './review-history.js';
 import { attemptSchema, keySchema, statuses } from './task-activity.js';
 import { todoSchema, todoToken } from './todos.js';
 
 const str = z.string();
 const list = z.array(str);
 const count = z.number().int().nonnegative();
-export { keySchema } from './task-activity.js';
-export { statuses } from './task-activity.js';
+export { keySchema, statuses } from './task-activity.js';
 export const decisionAction = z.enum(['approve', 'request-changes']);
 export type DecisionAction = z.infer<typeof decisionAction>;
 export const decisionInput = z.strictObject({
@@ -114,6 +114,7 @@ export const detailSchema = summarySchema.extend({
 				z.object({
 					id: count,
 					title: str,
+					sha: str.optional(),
 					description: str,
 					status: str,
 					origin: str.optional(),
@@ -128,6 +129,7 @@ export const detailSchema = summarySchema.extend({
 	timeline: z.array(event),
 	scores: list,
 	attempts: z.array(attemptSchema),
+	reviews: reviewHistory.default([]),
 
 	guidance: list,
 	matrix: z.array(

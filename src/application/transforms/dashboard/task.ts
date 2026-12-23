@@ -6,6 +6,7 @@ import type { acceptanceDetails } from '../../queries/acceptance.js';
 import type { Activity } from '../../queries/activity.js';
 import { redact } from '../../queries/files.js';
 import { decisionDetails, planDetails, taskScores, taskTimeline } from './presentation.js';
+import { reviewStages } from './reviews.js';
 type SummaryView = Pick<ReturnType<typeof acceptanceDetails>, 'acceptance'> & {
 	approvalsEnabled: boolean;
 	displayStatus: Summary['displayStatus'];
@@ -59,7 +60,8 @@ export function toDashboardTask(
 		criteria: issue.acceptanceCriteria ?? [],
 		branch: p.branch,
 		currentStep: p.currentStep,
-		plan: plan && planDetails(plan),
+		plan: plan && planDetails(plan, p.commits),
+		reviews: reviewStages(taskData),
 		timeline,
 		attempts,
 

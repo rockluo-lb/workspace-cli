@@ -21,13 +21,14 @@ export function decisionDetails(task: Activity, enabled: boolean) {
 	};
 }
 
-export function planDetails(plan: ExecutionPlan) {
+export function planDetails(plan: ExecutionPlan, commits: ProgressState['commits'] = []) {
 	const steps = plan.steps ?? [];
+	const recorded = new Map(commits.map((c) => [c.step, c.sha]));
 	return {
 		summary: plan.summary,
 		spec: renderSpec(plan.spec && { ...plan.spec, deviations: undefined }, 'zh-CN'),
 		risks: plan.risks ?? [],
-		steps,
+		steps: steps.map((step) => ({ ...step, sha: recorded.get(step.id) })),
 		choices: [
 			...(plan.assumptions ?? []),
 			...(plan.decisions ?? []).map((d) => d.question + ' → ' + d.answer),

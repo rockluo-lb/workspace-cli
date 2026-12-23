@@ -1,18 +1,24 @@
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import type { TaskAttempt } from '../../contracts/task-activity.js';
 import { devOwner } from '../../contracts/dev.js';
+import type { TaskAttempt } from '../../contracts/task-activity.js';
 import { briefSchema } from '../../core/contracts/brief-schema.js';
-import { roleResultSchema } from '../../core/contracts/role-result-schema.js';
+import { roleResultSchema, type RoleResult } from '../../core/contracts/role-result-schema.js';
 import { hash } from '../../core/portable/artifacts.js';
 import type { ReportedDeviation } from './todos.js';
 
 const receiptSchema = z.object({ acceptedAt: z.string(), result: roleResultSchema });
+type ReviewResult = Extract<RoleResult, { role: 'plan-review' | 'branch-review' }>;
+export type ReviewReceipt = Pick<
+	ReviewResult,
+	'role' | 'attemptId' | 'verdict' | 'findings' | 'resolvedFindingIds' | 'openQuestions'
+> & { at: string; previous?: string; unreviewed?: string[] };
 export async function attemptsFor(dir: string, files: Map<string, string>, key: string, runId: string | null) {
 	const attempts: TaskAttempt[] = [];
+	const reviews: ReviewReceipt[] = [];
 	const deviations: ReportedDeviation[] = [];
-	if (!runId) return { attempts, deviations };
+	if (!runId) return { attempts, deviations, reviews };
 	const read = async (name: string) => JSON.parse(await readFile(path.join(dir, name), 'utf8'));
 	const active = files.has('active-dispatch.json')
 		? z.string().parse((await read('active-dispatch.json')).attemptId)
@@ -62,8 +68,21 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 					at: receipt.acceptedAt,
 				});
 		const notes = result ? [...result.openQuestions] : [];
-		if (result && 'findings' in result)
+		if (receipt && result && 'findings' in result) {
+			const { role, attemptId, verdict, findings, resolvedFindingIds, openQuestions } = result;
+			reviews.push({
+				role,
+				attemptId,
+				verdict,
+				findings,
+				resolvedFindingIds,
+				openQuestions,
+				at: receipt.acceptedAt,
+				previous: brief.reviewContext.previousReviewAttemptId,
+				unreviewed: result.role === 'branch-review' ? result.unreviewed : undefined,
+			});
 			notes.push(...result.findings.map((f) => f.problem + ' → ' + f.suggestedChange));
+		}
 		attempts.push({
 			active: active === id,
 			...(brief.role === 'coding' && {
@@ -86,6 +105,7 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 	}
 	if (active && !role) throw Error('Dispatch changing');
 	return {
+		reviews,
 		attempts: attempts.sort((a, b) => (b.dispatchedAt ?? '').localeCompare(a.dispatchedAt ?? '')),
 		role,
 		deviations,
