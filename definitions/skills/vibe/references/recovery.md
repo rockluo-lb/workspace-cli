@@ -6,6 +6,15 @@ After a host change, use the same target worktree and VIBE_STATE_ROOT. Read `vib
 - Follow the next action printed by `vibe result` or `vibe finish`. Optional `vibe learn KEY` includes the local retrospective.
 - Use `vibe resume KEY` after interruption. Confirm a lost worker stopped before running `vibe dispatch-cancel KEY --stopped`. Use `vibe reviewer-replace` only for a lost reviewer and carry forward prior findings. Preserve unfinished edits and follow the recovery action Vibe reports.
 
+## Incompatible task data
+
+Only when an existing task fails the current data contract, Lead handles the repair locally. Do not add a preflight, compatibility reader or migration command. Distinguish format errors from missing access, a different checkout, changed evidence or an active worker. Never start a replacement run to hide an error.
+
+1. Identify the intended project, key and run from local records. Check the installed Vibe version and its current schemas. Wait for active writers. Back up the affected task and evidence outside Git before changing anything.
+2. Work on an isolated copy with a separate VIBE_STATE_ROOT. Use current commands or the current TaskStore to reconstruct only mutable fields supported by original records and Git history. Preserve immutable briefs, approvals, receipts, screenshots and their original hashes. Never invent identity or mark work approved, committed or verified by inference.
+3. Check the copy with `vibe resume KEY --json` and relevant `vibe show KEY --section SECTION --json` views. Under the task write lock, recheck identity and source revision before applying only the verified changes. Stop on concurrent changes. Read back status, commits, acceptance and next action. Keep the backup local.
+4. If evidence cannot be validated, use normal re-review or verification. Ask in Chinese only for unresolved user decisions or missing facts. Execute commands yourself and continue from the current action.
+
 ## Preserve work during recovery
 
 On branch, dispatch or commit mismatch, inspect `vibe recover KEY --json`. Do not reset HEAD, delete branches or files, bypass hooks, rewrite returned results or restart to repair a receipt. An existing checked commit may be reconciled by retrying `vibe commit KEY --step N` after inspecting the diagnosis. Ask before any destructive Git operation. Wait for active workers and recover their registered brief with `vibe resume KEY --json`.
