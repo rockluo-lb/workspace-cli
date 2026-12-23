@@ -12,7 +12,15 @@ interface Evidence {
 		role: WorkerRole,
 		step?: number
 	): Promise<
-		{ verifier?: string; reason?: string; blocked: boolean; questions: string[]; evidence: string } | undefined
+		| {
+				findingIds?: string[];
+				verifier?: string;
+				reason?: string;
+				blocked: boolean;
+				questions: string[];
+				evidence: string;
+		  }
+		| undefined
 	>;
 	takeover(): Promise<{ dir: string; id: string; step: Pick<PlanStep, 'id'>; questions?: string[] } | undefined>;
 	devSession(step: PlanStep): Promise<DevSession>;
@@ -97,10 +105,17 @@ async function failureAction(
 			actionKind: 'recover',
 			nextAction: `Inspect ${evidence} and correct the failed step before retrying.`,
 		};
+	const ids = failed.findingIds?.filter((id) => /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(id));
+	const links =
+		role === 'branch-review' && failed.findingIds?.length
+			? 'Pass --finding ID for each finding addressed by this repair.' +
+				(ids?.length ? ' Open IDs: ' + ids.join(', ') + '.' : '') +
+				' '
+			: '';
 	return {
 		blocker,
 		actionKind: 'fix',
-		nextAction: `Inspect ${evidence} and queue vibe fix ${key} for defects. ${role === 'branch-review' ? 'Use --finding ID for each linked finding. ' : ''}Retry only after resolving the failure.`,
+		nextAction: `Inspect ${evidence} and queue vibe fix ${key} for defects. ${links}Retry only after resolving the failure.`,
 	};
 }
 

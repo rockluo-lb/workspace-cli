@@ -1357,6 +1357,10 @@ export class PortableWorkflow {
 							? result.sessionId
 							: undefined,
 					blocked: result.verdict === 'blocked',
+					findingIds:
+						result.role === 'branch-review'
+							? result.findings.flatMap((f) => (f.id ? [f.id] : []))
+							: undefined,
 					questions: result.openQuestions,
 					reason:
 						('findings' in result && result.findings[0]?.problem) ||
