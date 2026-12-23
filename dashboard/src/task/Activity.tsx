@@ -2,7 +2,7 @@ import { Tag, Timeline } from 'antd';
 import type { Task } from '../../../src/contracts/dashboard';
 import { devLabel } from '../../../src/contracts/dev';
 import { Disclosure } from '../shared/Disclosure';
-import s from '../shared/style.module.css';
+
 import { eventLabel, label } from '../shared/taskLabels';
 import { Lines } from './TaskText';
 export function HostTools({ items, hosts }: { items: Task['hostUsage']; hosts?: string[] }) {
@@ -36,7 +36,7 @@ export function HostTools({ items, hosts }: { items: Task['hostUsage']; hosts?: 
 	);
 }
 
-export function Activity({ task }: { task: Task }) {
+export function DispatchLog({ task }: { task: Task }) {
 	const devActions = { CREATE: '新建', RESUME: '复用', REPLACE: '替换' };
 	const coding = task.attempts.filter((a) => a.devAction);
 	const attempts = task.attempts.map((a) => (
@@ -59,24 +59,14 @@ export function Activity({ task }: { task: Task }) {
 		</article>
 	));
 	return (
-		<div className={s.grid}>
-			<div>
-				<h2>派发与评审记录</h2>
-				{!!coding.length && (
-					<p>
-						编码派发 {coding.length} 次 · 复用 {coding.filter((a) => a.devAction === 'RESUME').length} 次 ·
-						替换 {coding.filter((a) => a.devAction === 'REPLACE').length} 次
-					</p>
-				)}
-				<Lines title="最近评分" items={task.scores} />
-				{!attempts.length && <p>暂无派发记录</p>}
-				{attempts.slice(0, 3)}
-				{attempts.length > 3 && (
-					<Disclosure title={`更早的派发 · ${attempts.length - 3}`}>{attempts.slice(3)}</Disclosure>
-				)}
-			</div>
-			<TaskTimeline task={task} />
-		</div>
+		<Disclosure title={`派发明细 · ${attempts.length} 次`}>
+			<p>
+				编码派发 {coding.length} 次 · 复用 {coding.filter((a) => a.devAction === 'RESUME').length} 次 · 替换{' '}
+				{coding.filter((a) => a.devAction === 'REPLACE').length} 次
+			</p>
+			<Lines title="最近评分" items={task.scores} />
+			{attempts}
+		</Disclosure>
 	);
 }
 export function TaskTimeline({ task }: { task: Task }) {

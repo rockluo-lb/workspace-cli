@@ -7,11 +7,12 @@ import { detail } from '../api/tasks';
 import { Disclosure } from '../shared/Disclosure';
 import { decisionTitle, label, statusLabels } from '../shared/taskLabels';
 import { Acceptance } from './acceptance/Acceptance';
-import { Activity, HostTools, TaskTimeline } from './Activity';
+import { DispatchLog, HostTools, TaskTimeline } from './Activity';
 import { Decision } from './Decision';
 import s from './Detail.module.css';
 import { DetailIcon } from './DetailIcon';
 import { Plan } from './Plan';
+import { Reviews } from './reviews/Reviews';
 import { Lines } from './TaskText';
 import { TodoList } from './TodoList';
 import { WorkflowPanel } from './workflow/WorkflowPanel';
@@ -161,6 +162,7 @@ export default function Detail({ data }: { data: Overview }) {
 							运行 ID {task.runId ?? '不可用'} · 工作区 {workspace || data.workspace}
 						</p>
 						下一步 <code>{task.nextAction}</code>
+						<DispatchLog task={task} />
 						<TaskTimeline task={task} />
 					</div>
 				)}
@@ -201,9 +203,9 @@ export default function Detail({ data }: { data: Overview }) {
 						},
 						{
 							key: 'activity',
-							label: '派发与评审',
+							label: '开发与评审',
 							icon: <DetailIcon name="branch" />,
-							children: <Activity task={task} />,
+							children: <Reviews key={runKey} task={task} />,
 						},
 						{
 							key: 'decision',
