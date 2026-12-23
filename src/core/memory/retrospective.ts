@@ -1,4 +1,5 @@
 import type { RoleResult } from '../contracts/role-result-schema.js';
+import { reviewHistory } from '../portable/review-history.js';
 import type { ExecutionPlan, LessonRecord, ProgressState } from '../shared/types.js';
 import { lessonScope, mergeLessons, type LessonCandidate } from './lessons.js';
 
@@ -8,33 +9,29 @@ export function findingCandidates(
 	plan?: ExecutionPlan,
 	verified?: RoleResult
 ): LessonCandidate[] {
-	// Receipts are newest first. Only a later resolution plus a current, evidenced acceptance pass supports a fix.
-	return results.flatMap((r, index) => {
-		if (r.role !== 'branch-review' && r.role !== 'plan-review') return [];
+	const reviews = results.filter((r) => r.role === 'branch-review' || r.role === 'plan-review');
+	const resolved = new Set<string>();
+	const checks = verified?.role === 'verify' && verified.verdict === 'pass' ? verified.acceptance : undefined;
+	if (verified && checks?.length) {
+		const branch = reviews
+			.filter((r) => r.role === 'branch-review' && r.runId === verified.runId && r.jiraKey === verified.jiraKey)
+			.reverse();
+		for (const entry of reviewHistory(branch)) {
+			if (!entry.resolvedIn || !entry.finding.id) continue;
+			for (const n of entry.rounds) {
+				resolved.add(JSON.stringify([branch[n - 1]?.attemptId, entry.finding.id]));
+			}
+		}
+	}
+	return reviews.flatMap((r) => {
 		return r.findings.map((f, position) => {
 			const step = 'step' in f ? plan?.steps.find((s) => s.id === f.step) : undefined;
-			const resolved =
-				f.id &&
-				results
-					.slice(0, index)
-					.some(
-						(next) =>
-							next.role === r.role &&
-							next.verdict === 'pass' &&
-							next.jiraKey === r.jiraKey &&
-							next.runId === r.runId &&
-							next.resolvedFindingIds?.includes(f.id!)
-					);
-			const checks =
-				verified?.role === 'verify' &&
-				verified.verdict === 'pass' &&
-				verified.runId === r.runId &&
-				verified.jiraKey === r.jiraKey
-					? verified.acceptance
-					: [];
 			const ids = step?.acceptanceIds ?? [];
 			const passed =
-				resolved &&
+				r.role === 'branch-review' &&
+				verified?.runId === r.runId &&
+				verified.jiraKey === r.jiraKey &&
+				resolved.has(JSON.stringify([r.attemptId, f.id])) &&
 				ids.length &&
 				ids.every((id) => checks?.some((c) => c.id === id && c.status === 'passed' && c.evidence?.length));
 			return {

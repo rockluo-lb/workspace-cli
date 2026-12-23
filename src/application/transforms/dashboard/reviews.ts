@@ -1,4 +1,5 @@
 import type { ReviewFinding, ReviewStage } from '../../../contracts/review-history.js';
+import { reviewHistory } from '../../../core/portable/review-history.js';
 import type { PlanStep } from '../../../core/shared/types.js';
 import type { Activity } from '../../queries/activity.js';
 
@@ -33,12 +34,10 @@ export function reviewStages({
 	const current = new Map(attempts.map((a) => [a.id, a.current]));
 	return (['plan-review', 'branch-review'] as const).map((role) => {
 		const rounds: ReviewStage['rounds'] = [];
-		const findings: ReviewFinding[] = [];
 		const receipts = reviews.filter((r) => r.role === role).sort((a, b) => a.at.localeCompare(b.at));
 		for (const receipt of receipts) {
 			const { attemptId, at, verdict, openQuestions, unreviewed } = receipt;
-			const previous = rounds.at(-1);
-			const n = rounds.push({
+			rounds.push({
 				attemptId,
 				at,
 				verdict,
@@ -46,28 +45,20 @@ export function reviewStages({
 				unreviewed: unreviewed ?? [],
 				current: current.get(attemptId),
 			});
-			// Only adjacent receipts on the same review chain can carry or close a finding.
-			const prior = new Map<string, ReviewFinding>();
-			if (previous && (!receipt.previous || receipt.previous === previous.attemptId)) {
-				for (const f of findings) if (f.id && !f.resolvedIn && f.rounds.at(-1) === n - 1) prior.set(f.id, f);
-			}
-			for (const id of receipt.resolvedFindingIds ?? []) {
-				const item = prior.get(id);
-				if (item && !receipt.findings.some((f) => f.id === id)) {
-					item.resolvedIn = n;
-					item.state = 'resolved';
-				}
-			}
-			receipt.findings.forEach((f, i) => {
-				const item = f.id ? prior.get(f.id) : undefined;
-				const state = n === receipts.length && current.get(attemptId) !== false ? 'open' : 'unknown';
-				if (item) {
-					item.rounds.push(n);
-					Object.assign(item, f, { state });
-				} else
-					findings.push({ ...f, key: attemptId + '-' + i, rounds: [n], state, repairSteps: [], fixIds: [] });
-			});
 		}
+		const findings = reviewHistory(receipts).map<ReviewFinding>(({ finding, key, rounds: seen, resolvedIn }) => ({
+			...finding,
+			key,
+			rounds: seen,
+			resolvedIn,
+			state: resolvedIn
+				? 'resolved'
+				: seen.at(-1) === rounds.length && rounds.at(-1)?.current !== false
+					? 'open'
+					: 'unknown',
+			repairSteps: [],
+			fixIds: [],
+		}));
 		for (const finding of findings) {
 			const matches = (source: PlanStep['reviewSource']) =>
 				source &&
