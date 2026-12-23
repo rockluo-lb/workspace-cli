@@ -70,12 +70,15 @@ export class HeuristicPlanReviewer implements PlanReviewer {
 		}
 
 		for (const assumption of plan.assumptions) {
-			const weight = hasUncertainWording(assumption) ? 0.15 : 0.08;
+			if (!hasUncertainWording(assumption) && !hasDivergenceWording(assumption)) {
+				if (decisions.get(assumption.trim())?.source === 'user') decidedCount++;
+				continue;
+			}
 			addQuestion(
 				{
 					category: 'design',
 					prompt: `Is the assumption “${assumption}” valid? If not, how should the plan change?`,
-					weight,
+					weight: 0.15,
 				},
 				assumption
 			);
@@ -170,8 +173,9 @@ export class HeuristicPlanReviewer implements PlanReviewer {
 		const uncertaintyScore = Number(Math.min(score, 1).toFixed(2));
 		const threshold = config.review.uncertaintyThreshold;
 		const reachedMaxIterations = iteration >= config.review.maxIterations;
-		const needsDecision = reachedMaxIterations && uncertaintyScore > threshold;
-		const approved = uncertaintyScore <= threshold;
+		const approved = input.diagnosticOnly || uncertaintyScore <= threshold;
+		const needsDecision = reachedMaxIterations && !approved;
+		if (input.diagnosticOnly) signals.push('本地评分仅作提示，编码前仍需独立计划评审通过。');
 
 		if (needsDecision) {
 			signals.push(`reached max review iterations (${config.review.maxIterations}); human decision required`);

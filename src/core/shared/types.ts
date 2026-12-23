@@ -923,6 +923,7 @@ export interface RepoAnalyzer {
 }
 
 export interface PlanReviewInput {
+	diagnosticOnly?: boolean;
 	jiraKey: string;
 	issue: JiraIssueContext;
 	links: ExternalLink[];

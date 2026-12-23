@@ -247,6 +247,7 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 	if (progress.portable) await services.portable.ensureIdle(jiraKey);
 	const iteration = (progress.reviewIteration ?? 0) + 1;
 	const review = services.deps.planReviewer.review({
+		diagnosticOnly: !!progress.portable,
 		jiraKey,
 		issue,
 		links,
@@ -260,7 +261,8 @@ export async function reviewPlan(services: WorkflowServices, jiraKey: string): P
 		},
 	});
 
-	if (review.approved && progress.human?.escalation) progress.human = { ...progress.human, escalation: undefined };
+	if (!progress.portable && review.approved && progress.human?.escalation)
+		progress.human = { ...progress.human, escalation: undefined };
 	if (review.needsDecision) {
 		progress.human = { ...progress.human, escalation: review.openQuestions.map((q) => q.prompt) };
 	}

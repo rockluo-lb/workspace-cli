@@ -42,7 +42,7 @@ export function renderReviewReport(review: PlanReview): string {
 	const leadDefaults = review.openQuestions.filter((question) => question.leadDefault !== undefined);
 	const leadDefaultSection =
 		leadDefaults.length > 0
-			? `\n## Lead Defaults (confirm with the user)\n\n这些问题由 lead 给出了默认答案，尚未经用户确认，仍按一半权重计入不确定度。用户确认后把对应 decision 的 \`source\` 改为 \`user\`。\n\n${leadDefaults
+			? `\n## 宿主默认建议\n\n默认建议不代表用户授权。仅在仍需用户选择时提问。\n\n${leadDefaults
 					.map((question) => `- ${question.prompt}\n  - Lead default: ${question.leadDefault}`)
 					.join('\n')}\n`
 			: '';
@@ -63,10 +63,10 @@ export function renderReviewReport(review: PlanReview): string {
 ## Verdict
 - Iteration: ${review.iteration}
 - Uncertainty score: ${review.uncertaintyScore} (threshold ${review.threshold})
-- Approved: ${review.approved ? 'yes' : 'no'}
+- 本地检查通过: ${review.approved ? 'yes' : 'no'}
 - Human decision needed: ${review.needsDecision ? 'yes' : 'no'}
 
-## Open Questions
+## 待核对事项
 ${questions || '- 无未决问题'}
 ${leadDefaultSection}
 ## Signals

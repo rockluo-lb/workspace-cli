@@ -75,8 +75,7 @@ Vibe-cli config is stored in `<state dir>/config.json` (see [State Management](#
 
 `vibe review` produces diagnostic output. An accepted independent result approves the plan.
 
-- `uncertaintyThreshold`: The local diagnostic passes when `uncertaintyScore <= threshold`. Lower it to demand a more certain plan (more loop iterations); raise it to be more permissive.
-- `maxIterations`: Safety cap on the plan → review loop. Unresolved uncertainty at the limit requires a human decision.
+With independent plan review, `uncertaintyThreshold` and `maxIterations` never trigger human approval. They control local score escalation only in runs without an independent reviewer. Follow current decision requests and resolve blocking issues before proceeding.
 
 ---
 
