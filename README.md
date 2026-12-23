@@ -4,6 +4,8 @@ Jira-driven, step-based vibe coding workflow CLI. Run commands from the reposito
 
 ## Repository development
 
+Track planned work and acceptance criteria in [Vibe 研发待办 · 数据架构与研发能力](docs/vibe-milestones.md).
+
 For changes to Vibe itself, see the [研发规范与约束](AGENTS.md) and [Vibe maintenance skill](.agents/skills/vibe-maintainer/SKILL.md). The [delivery guide](definitions/skills/vibe/SKILL.md) covers running Vibe in a target project.
 
 ## Usage
