@@ -163,7 +163,13 @@ Set `VIBE_MEMORY_MAX_ITEMS` or `VIBE_MEMORY_MAX_TOKENS` to lower either cap. Set
 
 In an enabled directory, `vibe learn KEY` counts distinct tasks after the existing verification gates pass. Two tasks with the same finding produce a single correction for review. Two independently verified fixes can suggest a separate Skill, test or CLI improvement. Each fix requires a resolved finding in a later passing review and evidence for each linked acceptance criterion in the current passing verification. No business files are modified.
 
-Use **记忆宫殿 → 项目 → 经验审核** to approve or reject project lessons. The 纠正与复核 filter shows correction decisions and suspended items. The panel checks the selected workspace and revision on each write. CLI users can inspect history with `vibe memory learning` and run the following actions with the latest item revision.
+在 **记忆宫殿 → 项目 → 知识沉淀** 审核项目知识。原始记录保留问题、交接、历史决定及「纠正与复核」。宿主用 `vibe memory learning --evidence KEY` 读取尚未关联的来源，结合项目规范和相似业务提炼中文候选，按[复盘指引](definitions/skills/vibe/references/recovery.md)通过标准输入提交给 `vibe memory distill`。加 `--dry-run` 可预演。命令校验来源并匹配归一化文本，语义重叠由宿主判断。
+
+- **仅本地复用** 将知识用于本项目后续相关任务。验证类知识只提供给验证角色。
+- **采纳并写入** 支持编辑正文并预览追加内容。确认后仅更新所选项目内的现有 `.cursor/rules/*.mdc` 或 `docs/capabilities/*.md`，后者允许在已有目录新建。不会自动提交。遇到同名章节或需要合并旧内容时，复制提示词交给宿主处理。
+- 已写入的章节按文件核对，内容变化或文件不可见时暂停复用。**忽略** 保留历史并排除召回。
+
+The panel checks the selected workspace and revision on each write. CLI users can inspect history with `vibe memory learning` and run the following actions with the latest item revision.
 
 ```bash
 vibe memory revise --action accept --revision <digest>
@@ -175,7 +181,7 @@ vibe memory learning --check
 vibe memory revise --action restore --revision <digest>
 ```
 
-Use `reject` to decline a suggestion. Accepting a suggestion does not approve its underlying lesson. Counterexamples are explicit user reports with a reference, not automatically verified task receipts. Branch findings can supply a file link. Dependency tracking compares the declared version in the directory's package.json. Learning, brief selection and `--check` persist environment failures. Fix the missing file or version mismatch before explicitly restoring the record. Rollback exports learning history alongside project records.
+Use `reject` to decline a suggestion. Accepting a suggestion does not approve its underlying lesson. Counterexamples are explicit user reports with a reference, not automatically verified task receipts. Files observed in findings are provenance only. Explicit track-file references remain required. Dependency tracking compares the declared version in the directory's package.json. Learning, brief selection and `--check` persist environment failures. Fix the missing file or version mismatch before explicitly restoring the record. Rollback exports learning history alongside project records.
 
 ### Optional decision requests
 

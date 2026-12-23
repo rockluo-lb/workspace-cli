@@ -46,7 +46,35 @@ export function registerMemoryCommand(program: Command): void {
 		.command('learning')
 		.description('Inspect independent findings, verified fixes and review history')
 		.option('--check', 'Persist missing-file and dependency warnings')
-		.action(({ check }) => output(learning(process.cwd(), check)));
+		.option('--evidence <key>', 'Show unlinked evidence for one task')
+		.action(async ({ check, evidence }) => {
+			if (!evidence) return output(learning(process.cwd(), check));
+			if (check) throw Error('Use --evidence without --check.');
+			const items = await learning(process.cwd());
+			const linked = new Set(items.filter((i) => i.knowledge).flatMap((i) => i.sources));
+			const sources = items.filter(
+				(i) =>
+					!i.knowledge &&
+					i.tasks.includes(evidence) &&
+					!i.paused &&
+					i.state !== 'rejected' &&
+					i.status !== 'rejected' &&
+					!linked.has(i.id)
+			);
+			console.log(
+				JSON.stringify(
+					sources.map(({ id, kind, text, suggestion, verified }) => ({
+						id,
+						kind,
+						text,
+						suggestion,
+						verified: verified.includes(evidence),
+					})),
+					null,
+					2
+				)
+			);
+		});
 	memory
 		.command('revise')
 		.description('Review a correction or report a counterexample')
