@@ -1,3 +1,4 @@
+import type { KnowledgeMeta } from '../../contracts/knowledge.js';
 import type { DecisionRequest, DecisionState } from '../approval/decision.js';
 import type { EvidenceKind, TaskSpec } from '../contracts/task-spec.js';
 import type { Recall } from '../memory/retrieval.js';
@@ -609,6 +610,7 @@ export interface LessonEvidence {
 }
 
 export interface LessonRecord {
+	knowledge?: KnowledgeMeta;
 	id: string;
 	kind: LessonKind;
 	text: string;

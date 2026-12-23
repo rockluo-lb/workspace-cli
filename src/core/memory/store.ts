@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { knowledgeMeta } from '../../contracts/knowledge.js';
 import type { LessonRecord } from '../shared/types.js';
 import { digest } from './identity.js';
 import { lessonId } from './lessons.js';
@@ -6,6 +7,7 @@ import { indexEntity, indexLesson } from './search-index.js';
 import type { Db } from './sqlite.js';
 
 export const lessonSchema = z.object({
+	knowledge: knowledgeMeta.optional(),
 	id: z.string().min(1),
 	kind: z.enum(['decision', 'review', 'finding', 'files']),
 	text: z.string().trim().min(1),
@@ -20,7 +22,7 @@ export function records(db: Db, scope: string, ids?: string[]): LessonRecord[] {
 	const params = ids ? [JSON.stringify(ids)] : [];
 	const items = db
 		.prepare(
-			"SELECT m.id,m.kind,r.text,m.status FROM memory m JOIN revision r ON m.id=r.memory_id AND m.active_version=r.version WHERE m.kind NOT IN ('proposal','preference')" +
+			"SELECT m.id,m.kind,r.text,m.status,r.applies_to FROM memory m JOIN revision r ON m.id=r.memory_id AND m.active_version=r.version WHERE m.kind NOT IN ('proposal','preference')" +
 				filter +
 				' ORDER BY m.rowid'
 		)
@@ -42,7 +44,14 @@ export function records(db: Db, scope: string, ids?: string[]): LessonRecord[] {
 		});
 		evidence.set(key, list);
 	}
-	return items.map((row) => lessonSchema.parse({ ...row, scope, evidence: evidence.get(String(row.id)) ?? [] }));
+	return items.map((row) =>
+		lessonSchema.parse({
+			...row,
+			knowledge: row.applies_to && row.applies_to !== '{}' ? JSON.parse(String(row.applies_to)) : undefined,
+			scope,
+			evidence: evidence.get(String(row.id)) ?? [],
+		})
+	);
 }
 
 export function audit(db: Db, actor: string, action: string, id: string, before: string | null, after: string | null) {
@@ -77,7 +86,13 @@ export function persist(lib: Library, actor: string, lesson: LessonRecord, sourc
 		throw Error('The source and library reviews conflict. Check both statuses before importing.');
 	if (!found) {
 		db.prepare('INSERT INTO memory VALUES(?,?,?,1,?,?)').run(id, kind, lessonId(kind, text), status, now);
-		db.prepare('INSERT INTO revision VALUES(?,1,?,NULL,?,?,?)').run(id, text, '{}', content, now);
+		db.prepare('INSERT INTO revision VALUES(?,1,?,NULL,?,?,?)').run(
+			id,
+			text,
+			JSON.stringify(lesson.knowledge ?? {}),
+			content,
+			now
+		);
 		audit(db, actor, source ? 'import' : 'create', id, null, content);
 	}
 	if (source) db.prepare('INSERT INTO imports VALUES(?,?,?,?)').run(source, id, fingerprint, id);

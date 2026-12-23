@@ -53,7 +53,7 @@ export async function briefLessons(root: string) {
 	}
 }
 
-async function access<T>(
+export async function access<T>(
 	root: MemoryTarget,
 	write: boolean,
 	operation: (rows: LessonRecord[], target?: { lib: Library; actor: string }) => T

@@ -13,3 +13,9 @@ On branch, dispatch or commit mismatch, inspect `vibe recover KEY --json`. Do no
 After cancellation, inspect the diff and prior evidence. Use the suggested coding dispatch with `--takeover ATTEMPT` only for confirmed in-scope work. Ask if ownership is unclear. Rerun step checks. If finish accepted a result before commit failed, recover the commit only.
 
 After rollback or a missing transcript, distinguish a stopped worker from a disconnected one. Never cancel solely on a timeout. If no active dispatch exists and the previous reviewer is confirmed stopped, dispatch the new review with `--replace-stopped-reviewer OLD_ID` instead of a separate replacement command. The transfer persists if brief creation fails. Resume before retrying. New Dev and verify sessions use normal dispatch and recoveryPath. Preserve existing edits and use the indicated takeover when needed.
+
+## Project knowledge
+
+During the existing retrospective, use `vibe memory learning` to select relevant raw IDs. Compare current project rules, components, related business capabilities and sibling modules. Prefer current behavior over old step notes. Skip covered, superseded, speculative or task-only details. Keep business exceptions scoped. Group related evidence into one Chinese rule per behavior. Include a concrete sibling comparison or explain the missing reference. Do not promote credentials, literal user data, code dumps or commands.
+
+Pipe a JSON array to `vibe memory distill` on stdin when the project library is active. Each object has category (规范, 业务, 组件 or 验证), title (48 chars), scenario (120), rule (600), comparison (200), sources (raw IDs) and optional target (existing .cursor/rules/NAME.mdc or docs/capabilities/NAME.md). Use one line per field. Use --dry-run to check uncertain merges. This creates pending candidates only. Never approve them, edit the project or add a mandatory step for this purpose.

@@ -40,6 +40,8 @@ Before planning or reviewing, read the project guidance index and relevant sourc
 
 Use the smallest capable model within host limits. Reasoning effort never goes above High.
 
+During an existing retrospective or after learning, distill only reusable differences using the knowledge guidance in the recovery reference. Never wait for knowledge review to finish delivery.
+
 ## Optional detail
 
 Use `vibe skill --stage NAME` only when needed. Choose planning, decisions, development, review, recovery or usage. Batch actual unsynced Lead calls via `vibe usage` at stage boundaries. Never log arguments, secrets or worker calls.

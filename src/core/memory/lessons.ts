@@ -97,6 +97,7 @@ export function mergeLessons(
 		const legacyId = lessonId(candidate.kind, text);
 		const found = lessons.find(
 			(lesson) =>
+				!lesson.knowledge &&
 				lessonScope(lesson) === candidate.scope &&
 				(lesson.id === id ||
 					lesson.id === legacyId ||

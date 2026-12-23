@@ -1,9 +1,11 @@
 import type { Command } from 'commander';
+import { json } from 'node:stream/consumers';
 import { learningAction } from '../../contracts/learning.js';
 import { operationSchema } from '../../contracts/palace.js';
 import { choices } from '../../contracts/preferences.js';
 import { roleSchema } from '../../core/contracts/brief-schema.js';
 import { learning, listLessons, reviseLearning, setLessonStatus } from '../../core/memory/backend.js';
+import { distill } from '../../core/memory/knowledge.js';
 import { managePalace, palaceStatus } from '../../core/memory/palace.js';
 import { preferences, propose, resolveProposal, undoPreference } from '../../core/memory/preferences.js';
 import { recall } from '../../core/memory/retrieval.js';
@@ -18,6 +20,11 @@ export function registerMemoryCommand(program: Command): void {
 	const output = async (result: Promise<unknown>) => {
 		console.log(JSON.stringify(await result, null, 2));
 	};
+	memory
+		.command('distill')
+		.description('Propose reusable project knowledge from existing evidence (JSON array on stdin)')
+		.option('--dry-run', 'Check proposals without saving')
+		.action(async ({ dryRun }) => output(distill(process.cwd(), await json(process.stdin), !!dryRun)));
 	memory
 		.command('recall')
 		.description('Explain a local role-specific memory selection')

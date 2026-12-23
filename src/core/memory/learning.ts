@@ -99,6 +99,7 @@ function project(root: string, lesson: LessonRecord, history: LearningEvent[], a
 	return {
 		id: lesson.id,
 		kind: lesson.kind,
+		...(lesson.knowledge && { knowledge: lesson.knowledge }),
 		status: lesson.status,
 		text: lesson.text,
 		suggestion: lesson.evidence.find((e) => e.suggestion)?.suggestion,
