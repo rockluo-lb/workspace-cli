@@ -106,7 +106,7 @@ In **工作台概览 → 全部任务**, select **删除** and check the project
 
 **记忆宫殿 → 私人** 无需绑定项目。手动新增的经验和偏好先进入待审列表，确认后可供本机同一账号的项目检索。私人检索预览只读取私人库。项目经验不会自动转入私人库。
 
-使用导入工单启动工作流时，新项目会自动启用本地经验库。已回退、目录变更、待迁移的项目保留原状态。评审问题、偏差、验收失败和已完成的轻量修复自动记录为候选。验收通过时合并决策、手写交接、修复和验证证据。候选需经批准才可用于其他任务。记忆不可用时研发流程可继续。历史任务满足交付检查后可在对应项目运行 `vibe learn KEY --no-retro` 补录，保留原复盘报告。
+使用导入工单启动工作流时，新项目会自动启用本地经验库。已回退、目录变更、待迁移的项目保留原状态。评审问题、偏差、验收失败和已完成的轻量修复自动记录为候选。验收通过时合并决策、手写交接、修复和验证证据。候选需经批准才可用于其他任务。验证角色可在本次实际通过且有证据的验收项中填写可选的 `reusableMethod`，包含标题、适用场景、验证步骤和对照依据。方法进入项目「验证」知识待审区，批准后仅供同项目其他任务的验证角色参考。复用验收项不会重复提取。记忆不可用时研发流程可继续。历史任务满足交付检查后可在对应项目运行 `vibe learn KEY --no-retro` 补录，保留原复盘报告。
 
 Opening **记忆宫殿 → 私人 → 规范与技能** initializes an empty private directory at `<state-root>/memory-palace/users/<user-id>/skills` without binding a project. Projects under the same account and state root share this directory. Use **新建 Skill** to save Markdown as `<name>/SKILL.md`. Use **查看 / 编辑** to update or delete it. Deleting removes the managed file and preserves unrelated files. Click **复制引用参数** and append the copied `--skill` argument to a new `vibe start PROJ-123` command. Skills are opt-in. Existing run snapshots keep their original content.
 
