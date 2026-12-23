@@ -3,7 +3,6 @@ import { linkSync, lstatSync, readFileSync, realpathSync, renameSync, unlinkSync
 import path from 'node:path';
 import { documentPath, type KnowledgeMeta } from '../../contracts/knowledge.js';
 import { digest } from './identity.js';
-import { normalized } from './terms.js';
 
 export function readDocument(root: string, target: string) {
 	const file = path.join(root, documentPath.parse(target));
@@ -21,35 +20,50 @@ export function readDocument(root: string, target: string) {
 	return { file, body, mode: stat.mode & 0o777, exists: true };
 }
 
-export function prepareDocument(root: string, target: string, meta: KnowledgeMeta, rule: string, revision: string) {
-	const original = readDocument(root, target);
-	const { body, file, exists, mode } = original;
-	const nl = body.includes('\r\n') ? '\r\n' : '\n';
-	const heading = '## ' + meta.title;
-	const block = [heading, '', '适用场景：' + meta.scenario, '', '- ' + rule].join(nl);
-	const same = body.split(/\r?\n/).filter((line) => line.trim() === heading).length;
-	const applied = same === 1 && body.endsWith(block + nl);
-	if (!applied && (same || normalized(body).includes(normalized(rule)))) throw Error('Conflicting section');
-	const prefix = exists ? (body.endsWith(nl) ? nl : nl + nl) : '# ' + meta.title + nl + nl;
-	const addition = applied ? '' : prefix + block + nl;
-	const next = body + addition;
-	if (Buffer.byteLength(next) > 1024 * 1024) throw Error('Document too large');
-	const token = digest(JSON.stringify([root, target, revision, exists, body, rule]));
-	const diff = applied
-		? '已存在相同内容，仅关联来源。'
-		: (exists ? '追加至文末' : '新建文件') +
-			'\n' +
-			addition
-				.split(nl)
-				.slice(0, -1)
-				.map((line) => '+ ' + line)
-				.join('\n');
+function excerpt(body: string, count: number, hash: string) {
+	const lines = body.split(/\r?\n/);
+	let found: string | undefined;
+	for (let n = 0; n + count <= lines.length; n++) {
+		const candidate = lines.slice(n, n + count).join('\n');
+		if (digest(candidate) !== hash) continue;
+		if (found !== undefined) return;
+		found = candidate;
+	}
+	return found;
+}
+
+export function prepareRewrite(
+	root: string,
+	target: string,
+	revision: string,
+	change?: { base: string; content: string; lines: string }
+) {
+	const { body, file, exists, mode } = readDocument(root, target);
+	const base = digest(JSON.stringify([root, target, revision, exists, body]));
+	if (!change) return { kind: 'source' as const, body, base, exists };
+	if (base !== change.base) throw Error('Document changed. Read the full current document again.');
+	const next = change.content;
+	if (!next.trim() || next.includes('\0') || Buffer.byteLength(next) > 1024 * 1024) throw Error('Invalid document.');
+	const frontmatter = (value: string) => value.match(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?=\r?\n|$)/)?.[0];
+	const header = frontmatter(body);
+	if (exists && header !== frontmatter(next)) throw Error('Preserve document frontmatter.');
+	const match = /^([1-9]\d*):([1-9]\d*)$/.exec(change.lines);
+	if (!match) throw Error('Expected --lines START:END');
+	const start = Number(match[1]),
+		end = Number(match[2]),
+		count = end - start + 1;
+	const lines = next.split(/\r?\n/);
+	if (start <= (frontmatter(next)?.split('\n').length ?? 0) || end > lines.length || count < 1 || count > 20)
+		throw Error('Invalid rule range.');
+	const rule = lines.slice(start - 1, end).join('\n');
+	if (!rule.trim() || !excerpt(next, count, digest(rule))) throw Error('Select a safe, unique rule excerpt.');
 	return {
-		diff,
-		token,
-		hash: digest(block.replaceAll('\r\n', '\n')),
+		kind: 'rewrite' as const,
+		rule,
+		hash: digest(rule),
+		count,
 		apply() {
-			if (applied) return;
+			if (next === body) return;
 			const temp = file + '.' + randomUUID() + '.tmp';
 			writeFileSync(temp, next, { flag: 'wx', mode });
 			try {
@@ -68,7 +82,9 @@ export function prepareDocument(root: string, target: string, meta: KnowledgeMet
 export function publishedRule(root: string, meta: KnowledgeMeta) {
 	if (!meta.published || !meta.target) return;
 	try {
-		const lines = readDocument(root, meta.target).body.split(/\r?\n/);
+		const body = readDocument(root, meta.target).body;
+		if (meta.excerptLines) return excerpt(body, meta.excerptLines, meta.published);
+		const lines = body.split(/\r?\n/);
 		const heading = '## ' + meta.title;
 		const i = lines.indexOf(heading);
 		if (i < 0 || lines.lastIndexOf(heading) !== i) return;

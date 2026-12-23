@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { previewSchema, type Publication } from '../../../src/contracts/knowledge';
 import { learningSchema } from '../../../src/contracts/learning';
 import type { MemoryDecision } from '../../../src/contracts/memory-decision';
 import { palaceSchema } from '../../../src/contracts/palace';
@@ -49,13 +48,7 @@ export function decideMemory(input: MemoryDecision) {
 	return postMemory('decisions', input);
 }
 
-export async function publishKnowledge(input: Publication) {
-	return previewSchema.parse(await postMemory('publication', input));
-}
-async function postMemory(
-	route: 'skills' | 'decisions' | 'publication',
-	input: SkillChange | MemoryDecision | Publication
-) {
+async function postMemory(route: 'skills' | 'decisions', input: SkillChange | MemoryDecision) {
 	const { csrf } = await (await request('/csrf')).json();
 	const response = await fetch(api + '/memory/' + route, {
 		method: 'POST',
@@ -66,7 +59,6 @@ async function postMemory(
 		const body = await response.json().catch(() => null);
 		throw Error(body?.error ?? '操作失败，请刷新后重试。');
 	}
-	if (route === 'publication') return response.json() as Promise<unknown>;
 }
 
 export async function linkedSkill(id: string, key: string) {

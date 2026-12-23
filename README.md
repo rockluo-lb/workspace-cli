@@ -166,7 +166,7 @@ In an enabled directory, `vibe learn KEY` counts distinct tasks after the existi
 在 **记忆宫殿 → 项目 → 知识沉淀** 审核项目知识。原始记录保留问题、交接、历史决定及「纠正与复核」。宿主用 `vibe memory learning --evidence KEY` 读取尚未关联的来源，结合项目规范和相似业务提炼中文候选，按[复盘指引](definitions/skills/vibe/references/recovery.md)通过标准输入提交给 `vibe memory distill`。加 `--dry-run` 可预演。命令校验来源并匹配归一化文本，语义重叠由宿主判断。
 
 - **仅本地复用** 将知识用于本项目后续相关任务。验证类知识只提供给验证角色。
-- **采纳并写入** 支持编辑正文并预览追加内容。确认后仅更新所选项目内的现有 `.cursor/rules/*.mdc` 或 `docs/capabilities/*.md`，后者允许在已有目录新建。不会自动提交。遇到同名章节或需要合并旧内容时，复制提示词交给宿主处理。
+- **交给宿主重写** 复制提示词到项目宿主会话。宿主用 `vibe memory rewrite` 读取完整文档、核对项目约定并整合已有段落，再通过标准输入提交完整新稿及规则所在行。CLI 校验原文版本和唯一片段后更新本地关联。复制提示词不会批准知识或写文件。业务文档可按项目模板新建，已有规则可重新整合。
 - 已写入的章节按文件核对，内容变化或文件不可见时暂停复用。**忽略** 保留历史并排除召回。
 
 The panel checks the selected workspace and revision on each write. CLI users can inspect history with `vibe memory learning` and run the following actions with the latest item revision.

@@ -239,12 +239,3 @@
 .trace[open] {
 	flex-basis: 100%;
 }
-.patch {
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	color: #056648;
-	background: #edf9f2;
-	border-radius: 10px;
-	padding: 16px;
-	line-height: 1.8;
-}

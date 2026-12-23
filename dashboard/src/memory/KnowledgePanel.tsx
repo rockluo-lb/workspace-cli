@@ -130,7 +130,7 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 									</details>
 									<div className={s.controls}>
 										{meta.published && <Tag color="green">已写入项目</Tag>}
-										{!meta.published && !item.paused && status !== 'rejected' && (
+										{!item.paused && status !== 'rejected' && (
 											<KnowledgeWriter key={revision} workspace={workspace} item={item} />
 										)}
 										{!meta.published && status !== 'rejected' && (

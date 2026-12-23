@@ -1,10 +1,8 @@
 import path from 'node:path';
 import { z } from 'zod';
-import { publishKnowledge } from '../../application/commands/publish-knowledge.js';
 import { redact } from '../../application/queries/files.js';
 import { memoryReview, projectMemory } from '../../application/queries/project-memory.js';
 import { taskWorkspaces } from '../../application/queries/task-workspaces.js';
-import { publication } from '../../contracts/knowledge.js';
 import { memoryDecision } from '../../contracts/memory-decision.js';
 import { recallRequest, recallResult } from '../../contracts/recall.js';
 import { addPrivateLesson, reviseLearning, setLessonStatus } from '../../core/memory/backend.js';
@@ -24,25 +22,6 @@ export function registerMemoryRoutes({ app, root, csrf, host }: RouteContext) {
 		if (!selected) return;
 		return { root: selected.root, projects: projects.map(({ id, name }) => ({ id, name: redact(name) })) };
 	}
-	app.post(api + '/memory/publication', async (req, reply) => {
-		if (
-			req.headers.origin !== 'http://' + host ||
-			req.headers['x-vibe-csrf'] !== csrf ||
-			Object.keys(req.query as object).length
-		)
-			return reply.code(403).send();
-		const input = publication.safeParse(req.body);
-		if (!input.success) return reply.code(400).send({ error: '请检查文档路径与内容。' });
-		const selected = await memoryTarget(input.data);
-		if (!selected || typeof selected.root !== 'string') return reply.code(404).send();
-		try {
-			return await publishKnowledge(selected.root, input.data);
-		} catch {
-			return reply
-				.code(409)
-				.send({ error: '请重新核对项目、章节和预览。文件变更、重复章节或路径不可用时，请复制提示词处理。' });
-		}
-	});
 	app.post(api + '/memory/decisions', async (req, reply) => {
 		if (
 			req.headers.origin !== 'http://' + host ||

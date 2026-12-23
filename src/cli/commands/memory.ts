@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
-import { json } from 'node:stream/consumers';
+import { json, text } from 'node:stream/consumers';
+import { rewriteKnowledge } from '../../application/commands/publish-knowledge.js';
 import { learningAction } from '../../contracts/learning.js';
 import { operationSchema } from '../../contracts/palace.js';
 import { choices } from '../../contracts/preferences.js';
@@ -20,6 +21,26 @@ export function registerMemoryCommand(program: Command): void {
 	const output = async (result: Promise<unknown>) => {
 		console.log(JSON.stringify(await result, null, 2));
 	};
+	memory
+		.command('rewrite')
+		.description('Read the full project document or apply a host rewrite from stdin and link the final rule')
+		.requiredOption('--workspace <id>')
+		.requiredOption('--revision <revision>')
+		.requiredOption('--target <file>')
+		.option('--base <digest>', 'Apply the full replacement from stdin against this document version')
+		.option('--lines <start:end>', 'Unique rule lines in the rewritten document, one-based inclusive')
+		.action(async (options) => {
+			if (!!options.lines !== !!options.base) throw Error('Use --base and --lines together.');
+			await output(
+				rewriteKnowledge(
+					process.cwd(),
+					options,
+					options.base
+						? { base: options.base, lines: options.lines, content: await text(process.stdin) }
+						: undefined
+				)
+			);
+		});
 	memory
 		.command('distill')
 		.description('Propose reusable project knowledge from existing evidence (JSON array on stdin)')
