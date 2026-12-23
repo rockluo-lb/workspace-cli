@@ -10,14 +10,18 @@ function singleRepair(p: Activity['p'], steps: PlanStep[], before: string, after
 	for (let i = 0; i <= p.commits.length; i++) {
 		for (const fix of p.fixes ?? []) {
 			if (fix.afterSteps !== i || !fix.sha) continue;
-			if (fix.sha === after) return parent === before && fix.expectedFiles.includes(file) ? fix.id : undefined;
+			if (fix.sha === after)
+				return parent === before && !fix.reviewSource && fix.expectedFiles.includes(file) ? fix.id : undefined;
 			parent = fix.sha;
 		}
 		const commit = p.commits[i];
 		if (!commit) break;
 		if (commit.sha === after) {
 			const step = steps.find((s) => s.id === commit.step);
-			return parent === before && step?.origin === 'fix' && step.expectedFiles.includes(file)
+			return parent === before &&
+				step?.origin === 'fix' &&
+				!step.reviewSource &&
+				step.expectedFiles.includes(file)
 				? step.id
 				: undefined;
 		}

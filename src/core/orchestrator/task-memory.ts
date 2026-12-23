@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { requireDecisions } from '../approval/decision.js';
-import { listLessons } from '../memory/backend.js';
+import { retrospectiveEvidence } from '../memory/backend.js';
 import { selectMemory } from '../memory/brief-memory.js';
 import { latestHandoffByStep, renderHandoff } from '../memory/lessons.js';
 import { retrospective } from '../memory/retrospective.js';
@@ -136,15 +136,17 @@ async function writeRetro(
 	plan: ExecutionPlan,
 	results: Awaited<ReturnType<typeof runHistory>>
 ) {
+	const { lessons, verified } = await retrospectiveEvidence(services.deps.rootDir).catch(() => {
+		console.warn('记忆库不可用，跳过跨任务复盘。');
+		return { lessons: [], verified: new Map<string, string[]>() };
+	});
 	const { report, ...summary } = retrospective(
 		progress,
 		plan,
 		results,
-		await listLessons(services.deps.rootDir).catch(() => {
-			console.warn('Memory unavailable. Skipping retrospective matches.');
-			return [];
-		}),
-		workspaceId(services.deps.rootDir)
+		lessons,
+		workspaceId(services.deps.rootDir),
+		verified
 	);
 	const reportPath = await services.deps.taskStore.writeReport(jiraKey, 'retro.md', report);
 	return { jiraKey, reportPath, ...summary };

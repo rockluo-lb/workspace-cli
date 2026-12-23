@@ -91,6 +91,18 @@ export async function access<T>(
 	if (write) await saveLessons(base, ctx ? [...all.filter((item) => item.scope !== scope), ...rows] : rows);
 	return result;
 }
+export function retrospectiveEvidence(root: string) {
+	return access(root, false, (rows, target) => {
+		const verified = new Map<string, string[]>();
+		if (!target) return { lessons: rows, verified };
+		const view = learningView(root, target.lib.db, target.actor, rows);
+		for (const item of view) {
+			if (!item.paused && item.state !== 'rejected') verified.set(item.id, item.verified);
+		}
+		return { lessons: rows.filter((row) => verified.has(row.id)), verified };
+	});
+}
+
 export function listLessons(root: string) {
 	return access(root, false, (rows) => rows);
 }
