@@ -7,6 +7,7 @@ export const keySchema = str.regex(/^[A-Z][A-Z0-9_]*-\d+$/);
 export const attemptSchema = z.object({
 	active: z.boolean().optional(),
 	dev: str.optional(),
+	checks: z.object({ total: count, passed: count }).optional(),
 	step: count.optional(),
 	devAction: z.enum(['CREATE', 'RESUME', 'REPLACE']).optional(),
 	sessionRef: str.optional(),

@@ -87,6 +87,10 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 			active: active === id,
 			...(brief.role === 'coding' && {
 				dev: devOwner(brief.step),
+				checks:
+					result?.role === 'coding'
+						? { total: result.checks.length, passed: result.checks.filter((c) => c.code === 0).length }
+						: undefined,
 				step: brief.step.id,
 				devAction: dispatch?.devAction,
 				sessionRef: dispatch?.sessionId

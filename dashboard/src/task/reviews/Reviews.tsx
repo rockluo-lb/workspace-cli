@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Task } from '../../../../src/contracts/dashboard';
 import type { ReviewStage } from '../../../../src/contracts/review-history';
 import { label } from '../../shared/taskLabels';
+import { Development } from './Development';
 import { FindingDrawer } from './FindingDrawer';
 import s from './Reviews.module.css';
 
@@ -162,6 +163,7 @@ export function Reviews({ task, onTodo }: { task: Task; onTodo: (token: string) 
 				hideOnSinglePage
 				showSizeChanger={false}
 			/>
+			<Development task={task} onTodo={onTodo} />
 			{detail && (
 				<FindingDrawer
 					{...detail}
