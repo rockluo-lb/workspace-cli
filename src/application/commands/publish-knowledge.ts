@@ -14,7 +14,7 @@ import { workspaceId } from '../../core/shared/state-paths.js';
 export async function rewriteKnowledge(
 	root: string,
 	input: { workspace: string; revision: string; target: string },
-	change?: { base: string; content: string; lines: string }
+	change?: 'direct' | { base: string; content: string; lines: string }
 ) {
 	if (input.workspace !== workspaceId(root) || !documentPath.safeParse(input.target).success)
 		throw Error('Invalid publication');
@@ -31,7 +31,9 @@ export async function rewriteKnowledge(
 				item.status === 'rejected'
 			)
 				throw Error('Stale proposal');
-			const patch = prepareRewrite(root, input.target, item.revision, change);
+			if (change === 'direct' && item.knowledge.target !== input.target) throw Error('Invalid target');
+			const edit = change === 'direct' ? { meta: item.knowledge, rule: item.text } : change;
+			const patch = prepareRewrite(root, input.target, item.revision, edit);
 			if (patch.kind === 'source')
 				return {
 					target: input.target,
@@ -42,7 +44,15 @@ export async function rewriteKnowledge(
 					...patch,
 				};
 			if (unsafeInput(patch.rule)) throw Error('Unsafe rule excerpt');
-			const meta = { ...item.knowledge, target: input.target, published: patch.hash, excerptLines: patch.count };
+			const meta = {
+				...item.knowledge,
+				anchor: undefined,
+				documentHash: undefined,
+				strategy: undefined,
+				target: input.target,
+				published: patch.hash,
+				excerptLines: patch.count,
+			};
 			review(lib, actor, item.id, 'approved', input.workspace);
 			lib.db
 				.prepare('UPDATE revision SET applies_to=?,text=?,content_hash=? WHERE memory_id=? AND version=1')

@@ -6,15 +6,20 @@ import { lessonId } from './lessons.js';
 import { indexEntity, indexLesson } from './search-index.js';
 import type { Db } from './sqlite.js';
 
-export const lessonSchema = z.object({
-	knowledge: knowledgeMeta.optional(),
-	id: z.string().min(1),
-	kind: z.enum(['decision', 'review', 'finding', 'files']),
-	text: z.string().trim().min(1),
-	status: z.enum(['pending', 'approved', 'rejected']),
-	scope: z.string().default(''),
-	evidence: z.array(z.object({ jiraKey: z.string(), source: z.string(), suggestion: z.string().optional() })),
-});
+export const lessonSchema = z
+	.object({
+		knowledge: knowledgeMeta.optional(),
+		id: z.string().min(1),
+		kind: z.enum(['decision', 'review', 'finding', 'files']),
+		text: z
+			.string()
+			.min(1)
+			.refine((value) => !!value.trim()),
+		status: z.enum(['pending', 'approved', 'rejected']),
+		scope: z.string().default(''),
+		evidence: z.array(z.object({ jiraKey: z.string(), source: z.string(), suggestion: z.string().optional() })),
+	})
+	.transform((row) => (row.knowledge?.anchor ? row : { ...row, text: row.text.trim() }));
 export type Library = { db: Db; indexed: boolean };
 export function records(db: Db, scope: string, ids?: string[]): LessonRecord[] {
 	if (ids?.length === 0) return [];

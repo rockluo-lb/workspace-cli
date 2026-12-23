@@ -18,7 +18,13 @@ After rollback or a missing transcript, distinguish a stopped worker from a disc
 
 During the existing retrospective, use `vibe memory learning --evidence KEY` to select unlinked source IDs for this task. Compare current project rules, components, related business capabilities and sibling modules. Prefer current behavior over old step notes. Skip covered, superseded, speculative or task-only details. Keep business exceptions scoped. Group related evidence into one Chinese rule per behavior. Include a concrete sibling comparison or explain the missing reference. Do not promote credentials, literal user data, code dumps or commands.
 
-Pipe a JSON array to `vibe memory distill` on stdin when the project library is active. Each object has category (规范, 业务, 组件 or 验证), title (48 chars), scenario (120), rule (600), comparison (200), sources (raw IDs) and optional target (existing .cursor/rules/NAME.mdc or docs/capabilities/NAME.md). Use one line per field. Use --dry-run to check uncertain merges. This creates pending candidates only. Never approve them, edit the project or add a mandatory step for this purpose.
+Pipe a JSON array to `vibe memory distill` on stdin when the project library is active. Each object has category (规范, 业务, 组件 or 验证), title (48 chars), scenario (120), rule (600), comparison (200), sources (raw IDs) and optional target (existing .cursor/rules/NAME.mdc or docs/capabilities/NAME.md). Read the complete current target first. Choose a `strategy` for each candidate during learning. Use one line per field.
+
+- `replace` when one existing line is outdated. Set `anchor` to that exact unique full line, including indentation, and `rule` to the complete replacement in the same Markdown style.
+- `append` when the rule is independent and belongs immediately after one unique line in an existing section. Set `anchor` to that exact line and `rule` to the new Markdown line. Do not duplicate the anchor or append a boilerplate section.
+- `rewrite` for overlapping rules, structural changes, multi-line edits, uncertain placement or new files. Omit `anchor`. Use this fallback when no safe direct edit exists.
+
+For direct edits, include the target, preserve list markers and indentation, and avoid frontmatter, fenced examples and sensitive lines. Explain the choice in comparison. The returned strategy is authoritative. Only the engineer can confirm a direct edit. Use --dry-run to check uncertain merges. This creates pending candidates only. Never approve them, edit the project or add a mandatory step for this purpose.
 
 ## User-requested knowledge rewrite
 

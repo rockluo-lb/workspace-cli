@@ -6,6 +6,7 @@ export function toMemoryReview(input: Preferences, items: LearningItem[]) {
 	const review = structuredClone(input);
 	const insights = items.map((item) => ({
 		...item,
+		...(item.knowledge?.anchor && { knowledge: { ...item.knowledge, anchor: redact(item.knowledge.anchor) } }),
 		id: redact(item.id),
 		text: redact(item.text),
 		suggestion: item.suggestion && redact(item.suggestion),

@@ -40,7 +40,7 @@ Before planning or reviewing, read the project guidance index and relevant sourc
 
 Use the smallest capable model within host limits. Reasoning effort never goes above High.
 
-During an existing retrospective or after learning, distill only reusable differences using the knowledge guidance in the recovery reference. Never wait for knowledge review to finish delivery.
+During a retrospective or autonomous learning, distill only reusable differences. Read the target in full and choose replace, append or rewrite per candidate as specified in the recovery reference. Never write project files during learning. Never wait for knowledge review to finish delivery.
 
 ## Optional detail
 

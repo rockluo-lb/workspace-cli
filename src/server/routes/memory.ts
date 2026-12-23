@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
+import { rewriteKnowledge } from '../../application/commands/publish-knowledge.js';
 import { redact } from '../../application/queries/files.js';
 import { memoryReview, projectMemory } from '../../application/queries/project-memory.js';
 import { taskWorkspaces } from '../../application/queries/task-workspaces.js';
@@ -37,6 +38,12 @@ export function registerMemoryRoutes({ app, root, csrf, host }: RouteContext) {
 		const { root } = selected;
 		try {
 			switch (input.type) {
+				case 'applyKnowledge': {
+					if (typeof root !== 'string') throw Error();
+					const result = await rewriteKnowledge(root, input, 'direct');
+					if ('warning' in result) return reply.send({ warning: result.warning });
+					break;
+				}
 				case 'addLesson':
 					if (typeof root === 'string') throw Error();
 					await addPrivateLesson(root.privateRoot, input.text);
@@ -61,6 +68,10 @@ export function registerMemoryRoutes({ app, root, csrf, host }: RouteContext) {
 			}
 			return reply.code(204).send();
 		} catch (error) {
+			if (input.type === 'applyKnowledge')
+				return reply
+					.code(409)
+					.send({ error: '无法直接写入，请核对文件和候选是否变化，刷新后可交给宿主重写。' });
 			if (
 				input.type === 'addLesson' &&
 				error instanceof Error &&

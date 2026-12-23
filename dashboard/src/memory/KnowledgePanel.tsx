@@ -101,6 +101,15 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 								<div className={s.heading}>
 									<div className={s.tags}>
 										<Tag color="blue">{meta.category}</Tag>
+										{!meta.published && (
+											<Tag>
+												{meta.strategy === 'replace'
+													? '精确覆盖'
+													: meta.strategy === 'append'
+														? '定点追加'
+														: '宿主重写'}
+											</Tag>
+										)}
 										{verified > 0 && <Tag color="green">来源已验证 · {verified} 个任务</Tag>}
 										{item.paused && <Tag color="orange">需复核</Tag>}
 										<span>{sources.length} 条来源</span>
@@ -140,7 +149,7 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 										)}
 										{status !== 'approved' && (
 											<MemoryButton
-												type="primary"
+												type={meta.anchor ? 'default' : 'primary'}
 												disabled={item.paused || item.state === 'rejected'}
 												decision={{ ...decision, status: 'approved' }}
 											>

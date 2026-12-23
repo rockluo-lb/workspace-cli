@@ -11,6 +11,17 @@ export const documentPath = z
 	.max(180)
 	.regex(/^(?:\.cursor\/rules\/[\w-]+\.mdc|docs\/capabilities\/[\w-]+\.md)$/);
 export const knowledgeMeta = z.strictObject({
+	strategy: z.enum(['replace', 'append', 'rewrite']).optional(),
+	anchor: z
+		.string()
+		.min(1)
+		.max(1000)
+		.regex(/^[^\r\n]+$/)
+		.optional(),
+	documentHash: z
+		.string()
+		.regex(/^[a-f0-9]{64}$/)
+		.optional(),
 	category: z.enum(['规范', '业务', '组件', '验证']),
 	title: line.max(48),
 	scenario: line,
@@ -23,8 +34,12 @@ export const knowledgeMeta = z.strictObject({
 		.optional(),
 });
 export type KnowledgeMeta = z.infer<typeof knowledgeMeta>;
-export const draftSchema = knowledgeMeta.omit({ published: true, excerptLines: true }).extend({
-	rule: line.max(600),
+export const draftSchema = knowledgeMeta.omit({ documentHash: true, published: true, excerptLines: true }).extend({
+	rule: z
+		.string()
+		.max(600)
+		.regex(/^[^\r\n<>]+$/u)
+		.refine((value) => !!value.trim()),
 	sources: z
 		.array(z.string().regex(/^[a-f0-9]{12}$/))
 		.min(1)

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { documentPath } from './knowledge.js';
 import { choices, proposal } from './preferences.js';
 
 const version = {
@@ -7,6 +8,12 @@ const version = {
 };
 
 export const memoryDecision = z.discriminatedUnion('type', [
+	z.strictObject({
+		type: z.literal('applyKnowledge'),
+		revision: version.revision,
+		workspace: z.string().regex(/^[a-f0-9]{12}$/),
+		target: documentPath,
+	}),
 	z.strictObject({
 		type: z.literal('addLesson'),
 		workspace: z.literal('user'),

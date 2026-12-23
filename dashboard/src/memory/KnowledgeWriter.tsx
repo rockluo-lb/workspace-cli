@@ -2,9 +2,13 @@ import { Button, Drawer, Input, message } from 'antd';
 import { useState } from 'react';
 import { documentPath } from '../../../src/contracts/knowledge';
 import type { LearningItem } from '../../../src/contracts/learning';
+import { MemoryButton } from './MemoryButton';
+import s from './Palace.module.css';
 
 export function KnowledgeWriter({ workspace, item }: { workspace: string; item: LearningItem }) {
 	const meta = item.knowledge!;
+	const direct = meta.strategy === 'replace' || meta.strategy === 'append';
+	const label = meta.strategy === 'replace' ? '覆盖原规则' : '追加规则';
 	const [open, setOpen] = useState(false);
 	const [target, setTarget] = useState(meta.target ?? '');
 	const valid = documentPath.safeParse(target).success;
@@ -28,7 +32,28 @@ export function KnowledgeWriter({ workspace, item }: { workspace: string; item: 
 	}
 	return (
 		<>
-			<Button onClick={() => setOpen(true)}>交给宿主重写</Button>
+			<Button type={direct ? 'link' : 'default'} onClick={() => setOpen(true)}>
+				交给宿主重写
+			</Button>
+			{direct && meta.target && meta.anchor && (
+				<MemoryButton
+					type="primary"
+					decision={{ type: 'applyKnowledge', workspace, revision: item.revision, target: meta.target }}
+					confirm={
+						<div className={s.editPreview}>
+							<strong>确认{label}？</strong>
+							<div>{meta.target}</div>
+							<div className={meta.strategy === 'replace' ? s.removed : undefined}>
+								{meta.strategy === 'replace' ? '− ' : '定位行 · '}
+								{meta.anchor}
+							</div>
+							<div className={s.added}>+ {item.text}</div>
+						</div>
+					}
+				>
+					{label}
+				</MemoryButton>
+			)}
 			<Drawer
 				title="由宿主整合项目规则"
 				open={open}

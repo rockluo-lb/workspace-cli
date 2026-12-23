@@ -59,6 +59,8 @@ async function postMemory(route: 'skills' | 'decisions', input: SkillChange | Me
 		const body = await response.json().catch(() => null);
 		throw Error(body?.error ?? '操作失败，请刷新后重试。');
 	}
+	if (route === 'decisions' && response.status === 200)
+		return z.object({ warning: z.string() }).parse(await response.json());
 }
 
 export async function linkedSkill(id: string, key: string) {

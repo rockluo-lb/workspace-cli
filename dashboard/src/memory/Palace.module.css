@@ -239,3 +239,22 @@
 .trace[open] {
 	flex-basis: 100%;
 }
+.editPreview {
+	max-width: min(420px, 65vw);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	line-height: 1.65;
+}
+.editPreview div {
+	margin-top: 6px;
+	padding: 4px 8px;
+	font-weight: 400;
+}
+.removed {
+	background: #fff1f0;
+	color: #a32f25;
+}
+.added {
+	background: #edf9f2;
+	color: #056648;
+}

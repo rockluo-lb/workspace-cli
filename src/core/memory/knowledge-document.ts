@@ -36,11 +36,12 @@ export function prepareRewrite(
 	root: string,
 	target: string,
 	revision: string,
-	change?: { base: string; content: string; lines: string }
+	request?: { base: string; content: string; lines: string } | { meta: KnowledgeMeta; rule: string }
 ) {
 	const { body, file, exists, mode } = readDocument(root, target);
 	const base = digest(JSON.stringify([root, target, revision, exists, body]));
-	if (!change) return { kind: 'source' as const, body, base, exists };
+	if (!request) return { kind: 'source' as const, body, base, exists };
+	const change = 'meta' in request ? directChange(body, base, request.meta, request.rule) : request;
 	if (base !== change.base) throw Error('Document changed. Read the full current document again.');
 	const next = change.content;
 	if (!next.trim() || next.includes('\0') || Buffer.byteLength(next) > 1024 * 1024) throw Error('Invalid document.');
@@ -97,4 +98,25 @@ export function publishedRule(root: string, meta: KnowledgeMeta) {
 	} catch {
 		return;
 	}
+}
+
+function directChange(body: string, base: string, meta: KnowledgeMeta, rule: string) {
+	const { target, anchor, strategy, documentHash } = meta;
+	if (
+		!target ||
+		!anchor?.trim() ||
+		!documentHash ||
+		meta.published ||
+		(strategy !== 'replace' && strategy !== 'append')
+	)
+		throw Error('Missing direct edit');
+	if (digest(body) !== documentHash) throw Error('Stale document');
+	const lines = body.split(/\r?\n/);
+	if (body.includes('\r') && body.replaceAll('\r\n', '').match(/[\r\n]/)) throw Error('Mixed line endings');
+	const index = lines.indexOf(anchor);
+	if (index < 0 || index !== lines.lastIndexOf(anchor) || lines.includes(rule)) throw Error('Ambiguous edit');
+	const at = index + (strategy === 'append' ? 1 : 0);
+	lines.splice(at, strategy === 'replace' ? 1 : 0, rule);
+	const content = lines.join(body.includes('\r\n') ? '\r\n' : '\n');
+	return { base, content, lines: at + 1 + ':' + (at + 1) };
 }
