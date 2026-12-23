@@ -1,5 +1,5 @@
 import { acceptanceDetails } from '../../application/queries/acceptance.js';
-import { decisionActions, currentActivity } from '../../application/queries/activity.js';
+import { currentActivity, decisionActions } from '../../application/queries/activity.js';
 import { taskGuidance } from '../../application/queries/status.js';
 import { activityTodos } from '../../application/queries/todos.js';
 
@@ -23,7 +23,7 @@ export async function taskSection(app: QueryContext, key: string, section: TaskS
 		case 'full':
 			return { requirement: await taskStore.loadRequirement(key), plan: await taskStore.loadPlan(key), progress };
 	}
-	const task = await currentActivity(process.cwd(), app, key);
+	const task = await currentActivity(process.cwd(), app, key, 'read');
 	if (section === 'todos') return activityTodos(task);
 	const { matrix, acceptance } = acceptanceDetails(task, false);
 	if (section === 'acceptance')

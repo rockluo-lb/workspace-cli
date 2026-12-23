@@ -78,7 +78,7 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 
 		return { review, verification, ...flags };
 	}
-	async function readActivity(key: string, allowRecordedDelivery = false) {
+	async function readActivity(key: string, mode: 'read' | 'write' = 'write') {
 		const taskData = await readTask(key);
 		const { dir, files, p, plan, runId } = taskData;
 
@@ -96,7 +96,7 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 			!!p.portable && complete,
 			attempts,
 			warnings,
-			allowRecordedDelivery && plan && p.status === 'pr_ready' && !pending
+			mode === 'read' && plan && p.status === 'pr_ready' && !pending
 				? () => portable.recordedDelivery(key, p, plan)
 				: undefined
 		);
@@ -138,8 +138,8 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 }
 export type Activity = Awaited<ReturnType<ReturnType<typeof activityReader>['readActivity']>>;
 
-export async function currentActivity(root: string, app: QueryApp, key: string) {
-	const task = await activityReader(root, app).readActivity(key);
+export async function currentActivity(root: string, app: QueryApp, key: string, mode: 'read' | 'write' = 'write') {
+	const task = await activityReader(root, app).readActivity(key, mode);
 	if ((await inventory(task.dir)).revision !== task.inventoryRevision) throw Error('Task changed during read');
 	return task;
 }

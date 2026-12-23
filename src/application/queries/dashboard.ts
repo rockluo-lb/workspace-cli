@@ -38,7 +38,7 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 	const { taskStore, orchestrator } = app;
 	const { readActivity, canonicalTasks, tasksDir, run } = activityReader(root, app);
 	async function readView(key: string, detail: boolean) {
-		const taskData = await readActivity(key, true);
+		const taskData = await readActivity(key, 'read');
 		const { matrix, acceptance } = acceptanceDetails(taskData, detail && feedbackEnabled);
 		const guidance = await taskGuidance(orchestrator, taskData, acceptance);
 		const records = await localRecords(taskData, detail);
