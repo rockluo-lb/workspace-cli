@@ -6,7 +6,11 @@ import { assertValidJiraKey, commitPatternFor, renderBranchName, renderCommitMes
 import type { WorkflowServices } from './workflow-services.js';
 import { hasCurrentCheck, requireProgress, updateTaskStatus } from './workflow-state.js';
 
-export async function resumeTask(services: WorkflowServices, jiraKey: string): Promise<ResumeResult> {
+export async function resumeTask(
+	services: WorkflowServices,
+	jiraKey: string,
+	readReceipts?: ReturnType<WorkflowServices['portable']['receiptReader']>
+): Promise<ResumeResult> {
 	const progress = await requireProgress(services, jiraKey);
 	const plan = await services.deps.taskStore.loadPlan(jiraKey);
 	const pendingSteps = plan?.steps.filter((step) => step.status !== 'committed').map((step) => step.id) ?? [];
@@ -69,7 +73,7 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 		(await hasCurrentCheck(services, progress, plan, progress.currentStep));
 	const portableNext =
 		progress.portable && !['initialized', 'context_ready', 'aborted'].includes(progress.status)
-			? await services.portable.nextAction(jiraKey)
+			? await services.portable.nextAction(jiraKey, readReceipts)
 			: undefined;
 	if (portableNext) {
 		const worker = await services.portable.reviewWorker(jiraKey, progress, portableNext.actionKind);

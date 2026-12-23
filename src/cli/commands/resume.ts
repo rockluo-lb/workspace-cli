@@ -80,7 +80,8 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 		.action(async (jiraKey: string) => {
 			const app = await getApp();
 			const progress = await requireTaskEntry(app, jiraKey);
-			const result = await app.orchestrator.resumeTask(jiraKey);
+			const readReceipts = app.orchestrator.portable.receiptReader(jiraKey);
+			const result = await app.orchestrator.resumeTask(jiraKey, readReceipts);
 			const usage = progress.runId
 				? await readUsage(app.taskStore.taskDir(jiraKey), progress.runId).catch(() => undefined)
 				: undefined;
@@ -103,7 +104,11 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 			await printTaskFiles(app, jiraKey);
 			const plan = await app.taskStore.loadPlan(jiraKey);
 			if (plan && progress.portable) {
-				const results = await app.orchestrator.portable.runResults(jiraKey, progress.portable.runId);
+				const results = await app.orchestrator.portable.runResults(
+					jiraKey,
+					progress.portable.runId,
+					readReceipts
+				);
 				const context = recoveryContext(plan, results);
 				printValue(
 					'Task Continuity',

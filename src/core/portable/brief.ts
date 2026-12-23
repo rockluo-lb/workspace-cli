@@ -183,6 +183,11 @@ export async function assembleBrief(input: {
 		...(memory.selection && { memory: memory.selection.summary }),
 		decisions,
 		notes: [
+			...(requirementRevisions.length
+				? [
+						'Apply active requirement revisions to linked steps and criteria before older descriptions, decisions or handoffs.',
+					]
+				: []),
 			...(options.role === 'verify'
 				? [
 						visualBrowserPolicy,

@@ -355,8 +355,9 @@ export class PortableWorkflow {
 		validateAcceptancePlan(plan);
 		validatePlanTrace(plan);
 		if (options.role !== 'lead') requireDecisions(progress, plan);
-		if (options.role !== 'plan-review' && options.role !== 'lead')
-			await this.requirePlanPass(key, progress, plan, current);
+		const readReceipts = this.receiptReader(key);
+		if (!['plan-review', 'lead', 'verify'].includes(options.role))
+			await this.requirePlanPass(key, progress, plan, current, { receipts: await readReceipts() });
 		if (options.role === 'coding') {
 			if (!canStartCoding(progress, plan, options.stepId))
 				throw new AppError('PLAN_NOT_APPROVED', 'Approve the plan before dispatch');
@@ -368,7 +369,8 @@ export class PortableWorkflow {
 			plan.steps.some((step) => step.status !== 'committed')
 		)
 			throw new AppError('STEPS_NOT_COMMITTED', 'Commit all steps before branch review or verification');
-		if (options.role === 'verify') await this.requirePass(key, 'branch-review');
+		if (options.role === 'verify')
+			await this.checkedReceipt(key, 'branch-review', undefined, true, context, await readReceipts());
 		const issue = await this.deps.taskStore.loadIssue(key);
 		if (!issue) throw new Error('Issue is missing');
 		const attemptId = randomUUID();
@@ -378,7 +380,7 @@ export class PortableWorkflow {
 		const reviewerSessionId = isReview(options.role) ? (await this.reviewer(key, progress))?.sessionId : undefined;
 		const previous =
 			options.role === 'plan-review' || options.role === 'branch-review'
-				? await this.latestReview(key, progress, options.role)
+				? await this.latestReview(key, progress, options.role, undefined, await readReceipts())
 				: undefined;
 		const projectRules =
 			options.role === 'plan-review'
@@ -429,7 +431,7 @@ export class PortableWorkflow {
 		await writeOnce(path.join(dir, 'focus.json'), focusedBrief(brief, path.join(dir, 'brief.json')));
 		await writeOnce(
 			path.join(dir, 'recovery.json'),
-			recoveryContext(plan, await this.runResults(key, progress.portable!.runId), brief)
+			recoveryContext(plan, await this.runResults(key, progress.portable!.runId, readReceipts), brief)
 		);
 		await writeOnce(path.join(dir, 'result-template.json'), workerForm(brief));
 		const briefHash = hash(await fs.readFile(path.join(dir, 'brief.json')));
@@ -1135,8 +1137,12 @@ export class PortableWorkflow {
 		await checkScreenshots(this.attemptDir(key, result.attemptId), result);
 		return result;
 	}
-	async runResults(key: string, runId: string) {
-		return (await this.receipts(key)).map((r) => r.result).filter((r) => r.runId === runId && r.jiraKey === key);
+	receiptReader(key: string) {
+		let pending: Promise<Receipt[]> | undefined;
+		return () => (pending ??= this.receipts(key));
+	}
+	async runResults(key: string, runId: string, readReceipts = this.receiptReader(key)) {
+		return (await readReceipts()).map((r) => r.result).filter((r) => r.runId === runId && r.jiraKey === key);
 	}
 	private async receipts(key: string) {
 		const receipts: Receipt[] = [];
@@ -1236,7 +1242,7 @@ export class PortableWorkflow {
 		await fs.remove(path.join(this.taskDir(key), 'active-dispatch.json'));
 		return { cancelled: active.attemptId };
 	}
-	async nextAction(key: string): Promise<NextAction> {
+	async nextAction(key: string, receipts = this.receiptReader(key)): Promise<NextAction> {
 		const saved = await this.deps.taskStore.loadProgress(key);
 		if (saved?.portable) {
 			const fix = saved.fixes?.find((f) => !f.sha);
@@ -1275,8 +1281,7 @@ export class PortableWorkflow {
 		}
 		const context = await this.context(key);
 		const { progress, plan, current } = context;
-		let history: Receipt[] | undefined;
-		const receipts = async () => (history ??= await this.receipts(key));
+
 		return chooseAction(progress, plan, current.clean, {
 			check: async (role, step) => {
 				const records = await receipts();

@@ -115,8 +115,8 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 		return preparePR(this.services, jiraKey);
 	}
 
-	resumeTask(jiraKey: string): Promise<ResumeResult> {
-		return resumeTask(this.services, jiraKey);
+	resumeTask(jiraKey: string, readReceipts?: ReturnType<PortableWorkflow['receiptReader']>): Promise<ResumeResult> {
+		return resumeTask(this.services, jiraKey, readReceipts);
 	}
 
 	abortTask(jiraKey: string): Promise<AbortTaskResult> {

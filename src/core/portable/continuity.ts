@@ -21,14 +21,15 @@ export function recoveryContext(plan: ExecutionPlan, results: RoleResult[], brie
 		role: owner ?? brief?.role ?? 'lead',
 		goal: plan.summary,
 		decisions: plan.decisions,
-		revisions: activeRequirements(plan.requirementRevisions).map(({ id, decision }) => ({ id, decision })),
+		revisions: (brief ? (brief.requirementRevisions ?? []) : activeRequirements(plan.requirementRevisions)).map(
+			({ id, decision, acceptanceIds, stepIds }) => ({ id, decision, acceptanceIds, stepIds })
+		),
 		completed: relevant.filter((s) => s.status === 'committed').map((s) => s.id),
 		remaining: relevant.filter((s) => s.status !== 'committed').map(({ id, title }) => ({ id, title })),
 		previous: previous && {
 			attemptId: previous.attemptId,
 			role: previous.role,
 			verdict: previous.verdict,
-			questions: previous.openQuestions,
 		},
 		lastBranchFindings: fixes?.map(({ id, problem, file }) => ({ id, problem, file })),
 		lastVerification:
