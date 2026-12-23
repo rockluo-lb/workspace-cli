@@ -38,6 +38,7 @@ import {
 	sameInputs,
 	sameSnapshot,
 	snapshot,
+	taskHead,
 	writeOnce,
 	type Snapshot,
 } from './artifacts.js';
@@ -1090,6 +1091,55 @@ export class PortableWorkflow {
 		return { 'branch-review': await inspect('branch-review'), 'verify': await inspect('verify') };
 	}
 
+	// Read-only projection of the accepted commit when another branch is checked out.
+	async recordedDelivery(key: string, progress: ProgressState, plan: ExecutionPlan) {
+		if (
+			progress.status !== 'pr_ready' ||
+			!progress.portable ||
+			progress.fixes?.some((f) => !f.sha) ||
+			plan.steps.some((s) => s.status !== 'committed')
+		)
+			return;
+		const git = simpleGit(this.deps.rootDir);
+		if ((await git.branchLocal()).current === progress.branch) return;
+		const head = taskHead(progress);
+		if (
+			!head ||
+			(await git.raw(['show-ref', '--verify', '--hash', '--', 'refs/heads/' + progress.branch])).trim() !== head
+		)
+			return;
+		const receipts = await this.receipts(key);
+		const planHash = planVersion(plan);
+		const inspect = async (role: 'branch-review' | 'verify') => {
+			const receipt = this.latestReceipt(receipts, progress, role);
+			if (
+				!receipt ||
+				!receipt.snapshot.clean ||
+				receipt.snapshot.headSha !== head ||
+				receipt.snapshot.planHash !== planHash
+			)
+				return;
+			const result = roleResultSchema.parse(receipt.result);
+			const { brief, briefHash, snapshot: original } = await this.envelope(key, result.attemptId);
+			if (
+				result.role !== role ||
+				result.verdict !== 'pass' ||
+				result.jiraKey !== key ||
+				result.headSha !== head ||
+				brief.role !== role ||
+				brief.runId !== result.runId ||
+				briefHash !== result.briefHash ||
+				!sameSnapshot(original, receipt.snapshot) ||
+				brief.reviewContext.issueVersion !==
+					(await requirementVersion(this.taskDir(key), brief.reviewContext.issueVersion))
+			)
+				return;
+			this.validateTrace(brief, result);
+			await checkScreenshots(this.attemptDir(key, result.attemptId), result);
+			return result;
+		};
+		return { 'branch-review': await inspect('branch-review'), 'verify': await inspect('verify') };
+	}
 	private latestReceipt(receipts: Receipt[], progress: ProgressState, role: WorkerRole, step?: number) {
 		return receipts.find(
 			({ result }) =>

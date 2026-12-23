@@ -4,6 +4,7 @@ import { keySchema, type TaskAttempt } from '../../contracts/task-activity.js';
 import { pendingDecision } from '../../core/approval/decision.js';
 import type { createQueryApp } from '../../core/create-app.js';
 import { hash } from '../../core/portable/artifacts.js';
+import { AppError } from '../../core/shared/errors.js';
 import { taskStatuses } from '../../core/shared/types.js';
 import { attemptsFor } from './attempts.js';
 import { directory, inventory } from './files.js';
@@ -41,11 +42,23 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 
 		return { dir, files, inventoryRevision, p, plan, issue, revision, runId };
 	}
-	async function currentReceipts(key: string, eligible: boolean, attempts: TaskAttempt[], warnings: string[]) {
+	async function currentReceipts(
+		key: string,
+		eligible: boolean,
+		attempts: TaskAttempt[],
+		warnings: string[],
+		recorded?: () => ReturnType<typeof portable.recordedDelivery>
+	) {
 		// Open steps invalidate delivery receipts even before a worker changes Git.
 		const outcomes =
 			eligible && attempts.some((a) => a.acceptedAt && (a.role === 'branch-review' || a.role === 'verify'))
-				? await portable.currentOutcomes(key).catch(() => undefined)
+				? await portable
+						.currentOutcomes(key)
+						.catch((error) =>
+							error instanceof AppError && error.code === 'BASE_BRANCH_CHANGED'
+								? recorded?.().catch(() => undefined)
+								: undefined
+						)
 				: undefined;
 		const current = (kind: 'verify' | 'branch-review') => {
 			const latest = attempts.find((a) => a.role === kind && a.acceptedAt);
@@ -66,7 +79,7 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 
 		return { review, verification };
 	}
-	async function readActivity(key: string) {
+	async function readActivity(key: string, allowRecordedDelivery = false) {
 		const taskData = await readTask(key);
 		const { dir, files, p, plan, runId } = taskData;
 
@@ -79,7 +92,15 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 
 		const { attempts, role } = activity;
 		const complete = committed === steps.length;
-		const receipts = await currentReceipts(key, !!p.portable && complete, attempts, warnings);
+		const receipts = await currentReceipts(
+			key,
+			!!p.portable && complete,
+			attempts,
+			warnings,
+			allowRecordedDelivery && plan && p.status === 'pr_ready' && !pending
+				? () => portable.recordedDelivery(key, p, plan)
+				: undefined
+		);
 
 		const trace = !!(p.portable || plan?.spec?.verificationMethods);
 		const dispatched = !!role || files.has('active-dispatch.json');
