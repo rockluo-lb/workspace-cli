@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import fs from 'fs-extra';
+import { suggestedChecks } from '../../core/execution/test-scope.js';
 import { parsePlanAmendment, parsePlanDraft } from '../../core/planning/planner.js';
 import type { AppContext } from '../runtime.js';
 import { guideDecision, guideLead, guideReview, printValue } from '../runtime.js';
@@ -25,6 +26,18 @@ export function registerPlanCommand(program: Command, getApp: () => Promise<AppC
 						draft: parsePlanDraft(raw),
 					});
 			printValue('Generate Plan', result);
+			const suggestions = result.plan.steps
+				.filter((step) => step.status === 'pending')
+				.map((step) => ({
+					step: step.id,
+					additionalCommands: suggestedChecks(
+						step.expectedFiles,
+						step.verifyCommands,
+						app.config.verify.taskCommands
+					),
+				}))
+				.filter((item) => item.additionalCommands.length);
+			if (suggestions.length) printValue('Optional step checks', suggestions);
 			if (options.review && !result.decision) {
 				try {
 					const diagnostic = await app.orchestrator.reviewPlan(jiraKey);

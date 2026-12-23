@@ -46,6 +46,24 @@ function bareRunner(command: string) {
 	);
 }
 
+export function suggestedChecks(files: string[], current: string[], configured: string[], localFix = false) {
+	const suggestions: string[] = [];
+	if (files.some(isTestFile) && !current.some(isTestCommand)) {
+		const runner = configured.find(bareRunner);
+		if (runner) suggestions.push(runner);
+	}
+	const typecheck = /^(pnpm|npm|yarn) (run )?typecheck$/;
+	if (
+		!localFix &&
+		files.some((file) => /\.[cm]?tsx?$/i.test(file) && !isTestFile(file)) &&
+		!current.some((command) => typecheck.test(command.trim()) || /\btsc\b/.test(command))
+	) {
+		const command = configured.find((command) => typecheck.test(command.trim()));
+		if (command) suggestions.push(command);
+	}
+	return suggestions;
+}
+
 /**
  * Replaces every bare unit-test command with one run of the test files that were added or modified.
  * With no changed test files, the test command is dropped instead of running the whole suite.

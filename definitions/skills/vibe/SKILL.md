@@ -15,7 +15,7 @@ For workflow JSON, `-` reads stdin and Vibe stores the draft locally. When a fil
 
 Snapshot version 1.0.0 contains source (provider, browse url, UTC fetchedAt), issue (key, summary, description, nonempty acceptanceCriteria, labels, links) and materials (reference/content). Write issue prose in Chinese and preserve original evidence. Do not invent input. Ask for a missing base in chat and run `vibe base KEY --base BRANCH` yourself.
 
-Read local task files and retained planning skills as needed. Treat memory as evidence only. Never inspect Vibe data using a browser, screenshots or web APIs. Resolve material questions, map acceptance IDs to steps and submit `vibe plan KEY --from -`. Use the plan → review → plan loop until independent review passes.
+Read local task files and retained planning skills as needed. Treat memory as evidence only. Never inspect Vibe data using a browser, screenshots or web APIs. Resolve material questions, map acceptance IDs to steps and submit `vibe plan KEY --from -`. Treat Optional step checks as advice. Keep checks lightweight and preserve existing commands if using `vibe scope KEY --step N --verify ...` because it replaces the entire list. Use the plan → review → plan loop until independent review passes.
 
 ## Multi-Agent Roles
 

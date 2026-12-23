@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
-import { prepareCommands } from '../execution/test-scope.js';
+import { prepareCommands, suggestedChecks } from '../execution/test-scope.js';
 import { observeStage } from '../memory/workflow-learning.js';
 import { planVersion, sameSnapshot, snapshot, taskHead } from '../portable/artifacts.js';
 import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/checked-commit.js';
@@ -52,7 +52,10 @@ export async function queueLocalFix(
 		description,
 		commitMessage,
 		expectedFiles,
-		verifyCommands,
+		verifyCommands: [
+			...verifyCommands,
+			...suggestedChecks(expectedFiles, verifyCommands, services.deps.config.verify.taskCommands, true),
+		],
 		acceptanceIds,
 		dev,
 		todoId,
