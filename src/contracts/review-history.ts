@@ -23,6 +23,7 @@ const finding = z.object({
 	resolvedIn: number.optional(),
 	state: z.enum(['open', 'unknown', 'resolved']),
 	repairSteps: z.array(number),
+	inferredFromReview: z.boolean().optional(),
 	fixIds: z.array(text),
 });
 export const reviewHistory = z.array(

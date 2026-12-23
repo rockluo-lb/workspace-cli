@@ -2,6 +2,28 @@ import type { ReviewFinding, ReviewStage } from '../../../contracts/review-histo
 import type { PlanStep } from '../../../core/shared/types.js';
 import type { Activity } from '../../queries/activity.js';
 
+function singleRepair(p: Activity['p'], steps: PlanStep[], before: string, after: string, file: string) {
+	if (before === after) return;
+	// A local fix follows the number of committed steps recorded when it was queued.
+	let parent = p.portable?.baseSha;
+	for (let i = 0; i <= p.commits.length; i++) {
+		for (const fix of p.fixes ?? []) {
+			if (fix.afterSteps !== i || !fix.sha) continue;
+			if (fix.sha === after) return parent === before && fix.expectedFiles.includes(file) ? fix.id : undefined;
+			parent = fix.sha;
+		}
+		const commit = p.commits[i];
+		if (!commit) break;
+		if (commit.sha === after) {
+			const step = steps.find((s) => s.id === commit.step);
+			return parent === before && step?.origin === 'fix' && step.expectedFiles.includes(file)
+				? step.id
+				: undefined;
+		}
+		parent = commit.sha;
+	}
+}
+
 export function reviewStages({
 	reviews,
 	attempts,
@@ -54,6 +76,23 @@ export function reviewStages({
 				finding.rounds.some((n) => rounds[n - 1]?.attemptId === source.attemptId);
 			finding.repairSteps = steps.filter((s) => matches(s.reviewSource)).map((s) => s.id);
 			finding.fixIds = (p.fixes ?? []).filter((f) => matches(f.reviewSource)).map((f) => f.id);
+			if (
+				role !== 'branch-review' ||
+				!finding.resolvedIn ||
+				!finding.file ||
+				finding.repairSteps.length ||
+				finding.fixIds.length
+			)
+				continue;
+			const before = receipts[finding.resolvedIn - 2];
+			const after = receipts[finding.resolvedIn - 1];
+			if (!before?.headSha || !after?.headSha || after.previous !== before.attemptId || before.verdict !== 'fail')
+				continue;
+			const repair = singleRepair(p, steps, before.headSha, after.headSha, finding.file);
+			if (repair === undefined) continue;
+			if (typeof repair === 'number') finding.repairSteps.push(repair);
+			else finding.fixIds.push(repair);
+			finding.inferredFromReview = true;
 		}
 		return { role, rounds, findings };
 	});

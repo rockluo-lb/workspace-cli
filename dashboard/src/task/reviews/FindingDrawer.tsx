@@ -41,8 +41,17 @@ export function FindingDrawer({ task, group, item, close, onTodo }: Props) {
 				)}
 				<h4>评审建议</h4>
 				<p>{item.suggestedChange}</p>
-				<h4>关联修复</h4>
-				{!linked.length && <p>未记录直接关联的修复步骤或提交。</p>}
+				<h4>{group.role === 'plan-review' ? '计划修订' : '关联修复'}</h4>
+				{item.inferredFromReview && (
+					<p>根据复审记录推断 · 两轮之间仅有一次修复提交，且修复范围包含问题文件。</p>
+				)}
+				{!linked.length && (
+					<p>
+						{group.role === 'plan-review'
+							? '计划问题通过修订计划处理，解决情况见下方评审过程。'
+							: '未记录直接关联的修复步骤或提交。'}
+					</p>
+				)}
 				{linked.map((row) => (
 					<div className={s.repair} key={row.id}>
 						<b>{'title' in row ? '第 ' + row.id + ' 步 · ' + row.title : '轻量修复 · ' + row.id}</b>

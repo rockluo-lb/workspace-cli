@@ -13,7 +13,7 @@ type ReviewResult = Extract<RoleResult, { role: 'plan-review' | 'branch-review' 
 export type ReviewReceipt = Pick<
 	ReviewResult,
 	'role' | 'attemptId' | 'verdict' | 'findings' | 'resolvedFindingIds' | 'openQuestions'
-> & { at: string; previous?: string; unreviewed?: string[] };
+> & { at: string; previous?: string; headSha?: string; unreviewed?: string[] };
 export async function attemptsFor(dir: string, files: Map<string, string>, key: string, runId: string | null) {
 	const attempts: TaskAttempt[] = [];
 	const reviews: ReviewReceipt[] = [];
@@ -79,6 +79,7 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 				openQuestions,
 				at: receipt.acceptedAt,
 				previous: brief.reviewContext.previousReviewAttemptId,
+				headSha: result.role === 'branch-review' ? result.headSha : undefined,
 				unreviewed: result.role === 'branch-review' ? result.unreviewed : undefined,
 			});
 			notes.push(...result.findings.map((f) => f.problem + ' → ' + f.suggestedChange));
