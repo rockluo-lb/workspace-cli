@@ -2,6 +2,10 @@
 
 Jira-driven, step-based vibe coding workflow CLI. Run commands from the repository you want to change. All task state lives outside the repository, under `~/.vibe/`, managed by Vibe for the local user.
 
+## Repository development
+
+For changes to Vibe itself, see the [研发规范与约束](AGENTS.md) and [Vibe maintenance skill](.agents/skills/vibe-maintainer/SKILL.md). The [delivery guide](definitions/skills/vibe/SKILL.md) covers running Vibe in a target project.
+
 ## Usage
 
 Node.js `>= 24` (run `nvm use` in the repository). Build, then register `vibe` globally:
