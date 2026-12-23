@@ -1,8 +1,9 @@
-import { Empty, Pagination, Tag } from 'antd';
+import { Button, Empty, Pagination, Tag } from 'antd';
 import { useState } from 'react';
 import type { Task } from '../../../../src/contracts/dashboard';
 import type { ReviewStage } from '../../../../src/contracts/review-history';
 import { label } from '../../shared/taskLabels';
+import { FindingDrawer } from './FindingDrawer';
 import s from './Reviews.module.css';
 
 const filters = { all: '全部', open: '待处理', unknown: '待核实', resolved: '已解决' };
@@ -10,11 +11,13 @@ const rank = { open: 0, unknown: 1, resolved: 2 };
 const states = { open: '待处理', unknown: '待核实', resolved: '已解决' };
 const colors = { open: 'red', unknown: 'orange', resolved: 'green' };
 const size = 6;
-export function Reviews({ task }: { task: Task }) {
+export function Reviews({ task, onTodo }: { task: Task; onTodo: (token: string) => void }) {
 	const [stage, setStage] = useState<ReviewStage['role']>();
 	const [status, setStatus] = useState<keyof typeof filters>('all');
 	const [page, setPage] = useState(1);
 	const entries = task.reviews.flatMap((group) => group.findings.map((item) => ({ group, item })));
+	const [selected, setSelected] = useState<string>();
+	const detail = entries.find(({ item }) => item.key === selected);
 	const scoped = entries.filter(({ group }) => !stage || stage === group.role);
 	const visible = scoped
 		.filter(({ item }) => status === 'all' || item.state === status)
@@ -131,10 +134,23 @@ export function Reviews({ task }: { task: Task }) {
 						<Tag color={colors[item.state]}>{states[item.state]}</Tag>
 						{label(group.role)} · 第 {item.rounds[0]} 轮发现 {item.step && <span>第 {item.step} 步</span>}
 					</div>
-					<h3>{item.problem}</h3>
-					{item.impact && <p>影响 · {item.impact}</p>}
-					<p>建议 · {item.suggestedChange}</p>
-					{item.resolvedIn && <small>第 {item.resolvedIn} 轮确认解决</small>}
+					<h3 className={s.clamp}>{item.problem}</h3>
+					{item.impact && <p className={s.clamp}>影响 · {item.impact}</p>}
+					<p className={s.clamp}>建议 · {item.suggestedChange}</p>
+					<div className={s.heading}>
+						<small>
+							{item.resolvedIn
+								? '第 ' + item.resolvedIn + ' 轮确认解决'
+								: item.state === 'unknown'
+									? '缺少可核实的解决记录'
+									: '尚未确认解决'}
+							{item.repairSteps.length + item.fixIds.length > 0 &&
+								' · 关联修复 ' + (item.repairSteps.length + item.fixIds.length) + ' 项'}
+						</small>
+						<Button type="link" size="small" onClick={() => setSelected(item.key)}>
+							查看处理过程 →
+						</Button>
+					</div>
 				</article>
 			))}
 			<Pagination
@@ -146,6 +162,17 @@ export function Reviews({ task }: { task: Task }) {
 				hideOnSinglePage
 				showSizeChanger={false}
 			/>
+			{detail && (
+				<FindingDrawer
+					{...detail}
+					task={task}
+					close={() => setSelected(undefined)}
+					onTodo={(token) => {
+						setSelected(undefined);
+						onTodo(token);
+					}}
+				/>
+			)}
 		</section>
 	);
 }

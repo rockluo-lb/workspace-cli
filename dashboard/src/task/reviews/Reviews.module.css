@@ -119,3 +119,26 @@
 		padding: 10px 12px;
 	}
 }
+.detail {
+	overflow-wrap: anywhere;
+	line-height: 1.7;
+	color: #24314a;
+}
+.detail h3 {
+	margin: 0 0 12px;
+	font-size: 17px;
+}
+.detail h4 {
+	margin: 24px 0 8px;
+	font-size: 15px;
+}
+.detail p {
+	margin: 6px 0;
+	color: #52607a;
+}
+.repair {
+	background: #f6f8fc;
+	padding: 14px 16px;
+	border-radius: 10px;
+	margin-bottom: 10px;
+}

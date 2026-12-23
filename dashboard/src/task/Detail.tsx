@@ -205,7 +205,13 @@ export default function Detail({ data }: { data: Overview }) {
 							key: 'activity',
 							label: '开发与评审',
 							icon: <DetailIcon name="branch" />,
-							children: <Reviews key={runKey} task={task} />,
+							children: (
+								<Reviews
+									key={runKey}
+									task={task}
+									onTodo={(token) => setTodoRun({ run: runKey, token })}
+								/>
+							),
 						},
 						{
 							key: 'decision',
