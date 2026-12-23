@@ -1,24 +1,24 @@
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import type { Task } from '../../contracts/dashboard.js';
+import { devOwner } from '../../contracts/dev.js';
+import type { TaskAttempt } from '../../contracts/task-activity.js';
 import { briefSchema } from '../../core/contracts/brief-schema.js';
-import { devOwner } from '../../core/contracts/dev.js';
-import { roleResultSchema } from '../../core/contracts/role-result-schema.js';
+import { roleResultSchema, type RoleResult } from '../../core/contracts/role-result-schema.js';
 import { hash } from '../../core/portable/artifacts.js';
 import type { ReportedDeviation } from './todos.js';
 
 const receiptSchema = z.object({ acceptedAt: z.string(), result: roleResultSchema });
-export async function attemptsFor(
-	dir: string,
-	files: Map<string, string>,
-	key: string,
-	runId: string | null,
-	timeline: Task['timeline']
-) {
-	const attempts: Task['attempts'] = [];
+type ReviewResult = Extract<RoleResult, { role: 'plan-review' | 'branch-review' }>;
+export type ReviewReceipt = Pick<
+	ReviewResult,
+	'role' | 'attemptId' | 'verdict' | 'findings' | 'resolvedFindingIds' | 'openQuestions'
+> & { at: string; previous?: string; unreviewed?: string[] };
+export async function attemptsFor(dir: string, files: Map<string, string>, key: string, runId: string | null) {
+	const attempts: TaskAttempt[] = [];
+	const reviews: ReviewReceipt[] = [];
 	const deviations: ReportedDeviation[] = [];
-	if (!runId) return { attempts, deviations };
+	if (!runId) return { attempts, deviations, reviews };
 	const read = async (name: string) => JSON.parse(await readFile(path.join(dir, name), 'utf8'));
 	const active = files.has('active-dispatch.json')
 		? z.string().parse((await read('active-dispatch.json')).attemptId)
@@ -58,10 +58,6 @@ export async function attemptsFor(
 				result.role !== brief.role)
 		)
 			throw Error('Invalid receipt');
-		if (dispatchedAt) timeline.push({ at: dispatchedAt, label: '已派发 · ' + brief.role });
-		if (stoppedAt) timeline.push({ at: stoppedAt, label: '已停止 · ' + brief.role });
-		if (receipt)
-			timeline.push({ at: receipt.acceptedAt, label: '收到结果 · ' + brief.role + ' · ' + result?.verdict });
 		if (active === id && !receipt && !stoppedAt) role = brief.role;
 		if (!dispatchedAt && !receipt) continue;
 		if (receipt)
@@ -72,12 +68,29 @@ export async function attemptsFor(
 					at: receipt.acceptedAt,
 				});
 		const notes = result ? [...result.openQuestions] : [];
-		if (result && 'findings' in result)
+		if (receipt && result && 'findings' in result) {
+			const { role, attemptId, verdict, findings, resolvedFindingIds, openQuestions } = result;
+			reviews.push({
+				role,
+				attemptId,
+				verdict,
+				findings,
+				resolvedFindingIds,
+				openQuestions,
+				at: receipt.acceptedAt,
+				previous: brief.reviewContext.previousReviewAttemptId,
+				unreviewed: result.role === 'branch-review' ? result.unreviewed : undefined,
+			});
 			notes.push(...result.findings.map((f) => f.problem + ' → ' + f.suggestedChange));
+		}
 		attempts.push({
 			active: active === id,
 			...(brief.role === 'coding' && {
 				dev: devOwner(brief.step),
+				checks:
+					result?.role === 'coding'
+						? { total: result.checks.length, passed: result.checks.filter((c) => c.code === 0).length }
+						: undefined,
 				step: brief.step.id,
 				devAction: dispatch?.devAction,
 				sessionRef: dispatch?.sessionId
@@ -96,6 +109,7 @@ export async function attemptsFor(
 	}
 	if (active && !role) throw Error('Dispatch changing');
 	return {
+		reviews,
 		attempts: attempts.sort((a, b) => (b.dispatchedAt ?? '').localeCompare(a.dispatchedAt ?? '')),
 		role,
 		deviations,

@@ -1,13 +1,15 @@
+import { devOwner, devSchema } from '../../contracts/dev.js';
 import { requireDecisions } from '../approval/decision.js';
-import { devOwner, devSchema } from '../contracts/dev.js';
 import { resolveScopeFiles } from '../execution/scope-files.js';
 import { repairFiles, validateAcceptanceIds } from '../portable/acceptance.js';
 import { dispatchAction } from '../portable/next-action.js';
+import { coversFile } from '../portable/repair.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
-import type { AddStepOptions, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';
+import type { AddStepOptions, ExecutionPlan, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';
 import { assertValidCommitMessage, commitBody } from '../shared/validation.js';
-import { savePlanReport, STEP_LABELS } from './plan-state.js';
+import { queueLocalFix } from './local-fix.js';
+import { archivePlanVersion, STEP_LABELS } from './plan-state.js';
 import type { WorkflowServices } from './workflow-services.js';
 import { requirePlan, requireProgress, updateTaskStatus } from './workflow-state.js';
 
@@ -52,7 +54,7 @@ export async function addStepScope(
 	}
 	await services.deps.taskStore.savePlan(jiraKey, plan);
 	if (progress?.portable) {
-		await savePlanReport(services, jiraKey, progress, plan);
+		await archivePlanVersion(services, jiraKey, progress, plan);
 		if (progress.status !== 'planned')
 			await services.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(progress, 'planned'));
 	}
@@ -78,25 +80,81 @@ export async function addStepScope(
 	};
 }
 
+async function reviewRepair(services: WorkflowServices, key: string, plan: ExecutionPlan, ids: string[]) {
+	const review = await services.portable.repairReview(key);
+	if (review?.role !== 'branch-review' || review.verdict !== 'fail' || new Set(ids).size !== ids.length)
+		throw new AppError('PLAN_INVALID', 'Use distinct finding IDs from the current failed branch review.');
+	if (
+		plan.steps.some(
+			(s) =>
+				s.reviewSource?.attemptId === review.attemptId &&
+				s.reviewSource.findingIds.some((id) => ids.includes(id))
+		)
+	)
+		throw new AppError('PLAN_INVALID', 'A repair already references that finding.');
+	const items = ids.map((id) => {
+		const item = review.findings.find((f) => f.id === id);
+		const step = plan.steps.find((s) => s.id === item?.step);
+		if (!item || !step || !coversFile(step, item.file))
+			throw new AppError(
+				'PLAN_INVALID',
+				'Finding ' +
+					id +
+					' is stale or outside its source step. Inspect the review and specify the repair scope.'
+			);
+		return { item, step };
+	});
+	return {
+		source: { attemptId: review.attemptId, findingIds: ids },
+		files: items.map(({ item }) => item.file),
+		acceptanceIds: [...new Set(items.flatMap(({ step }) => step.acceptanceIds ?? []))],
+		description: items.map(({ item }) => item.id + ' · ' + item.problem + ' → ' + item.suggestedChange).join('\n'),
+	};
+}
+
+export function addFixStep(
+	services: WorkflowServices,
+	key: string,
+	message: string,
+	files: string[],
+	options?: AddStepOptions
+): Promise<FixStepResult>;
+export function addFixStep(
+	services: WorkflowServices,
+	key: string,
+	message: string,
+	files: string[],
+	options: AddStepOptions,
+	local: true
+): Promise<FixStepResult | Awaited<ReturnType<typeof queueLocalFix>>>;
 export async function addFixStep(
 	services: WorkflowServices,
 	jiraKey: string,
 	message: string,
 	files: string[],
-	options: AddStepOptions = {}
-): Promise<FixStepResult> {
+	options: AddStepOptions = {},
+	local = false
+) {
 	const plan = await requirePlan(services, jiraKey);
 	const progress = await requireProgress(services, jiraKey);
 	if (progress.portable) {
-		await services.portable.ensureIdle(jiraKey);
+		await services.portable.ensureIdle(jiraKey, false, local);
 		if (options.fromDiff) throw new Error('Vibe tasks require explicit files; --from-diff is disabled');
 		await services.deps.gitService.ensureCleanWorktree();
 	}
 	if (progress.status === 'aborted') {
 		throw new AppError('STATE_CORRUPTED', `Task ${jiraKey} is aborted.`);
 	}
-	const open = plan.steps.find((item) => item.status !== 'committed');
-	if (open) {
+	const pending = plan.steps.filter((item) => item.status !== 'committed');
+	const open = pending[0];
+	const queuing =
+		progress.portable &&
+		!options.replan &&
+		progress.status === 'plan_approved' &&
+		pending.every((item) => item.origin === 'fix' && item.status === 'pending');
+	if (open && options.todoToken && pending.some((item) => item.todoToken === options.todoToken))
+		throw new AppError('PLAN_INVALID', 'TODO already queued for repair.');
+	if (open && !queuing) {
 		throw new AppError(
 			'STATE_CORRUPTED',
 			`Step ${open.id} is not committed yet. Fix it inside step ${open.id} instead of adding a fix step.`
@@ -110,7 +168,22 @@ export async function addFixStep(
 	const label = STEP_LABELS[type];
 	const commitMessage = `${type}(${jiraKey}): ${body}`;
 	assertValidCommitMessage(commitMessage, services.deps.config.jira.allowedPrefixes);
+	const linked = options.findingIds?.length
+		? await reviewRepair(services, jiraKey, plan, options.findingIds)
+		: undefined;
+	if (
+		linked &&
+		progress.fixes?.some(
+			(f) =>
+				f.reviewSource?.attemptId === linked.source.attemptId &&
+				f.reviewSource.findingIds.some((id) => linked.source.findingIds.includes(id))
+		)
+	)
+		throw new AppError('PLAN_INVALID', 'A repair already references that finding.');
+	if (options.todoToken && progress.fixes?.some((f) => !f.sha && f.todoToken === options.todoToken))
+		throw new AppError('PLAN_INVALID', 'TODO already queued for repair.');
 	const expectedFiles = await resolveScopeFiles(services.deps.rootDir, [
+		...(linked?.files ?? []),
 		...files,
 		...(options.fromDiff ? await services.deps.gitService.getDiffFiles() : []),
 	]);
@@ -118,7 +191,19 @@ export async function addFixStep(
 		throw new AppError('PLAN_INVALID', 'Pass at least one --file or --files-from.');
 	}
 	const stepId = Math.max(0, ...plan.steps.map((item) => item.id)) + 1;
-	const acceptanceIds = options.acceptanceIds ?? [];
+	const sources = plan.steps.filter(
+		(s) => s.status === 'committed' && expectedFiles.some((file) => coversFile(s, file))
+	);
+	const inferred = new Set(sources.flatMap((s) => s.acceptanceIds ?? []));
+	const acceptanceIds = linked
+		? [...new Set([...linked.acceptanceIds, ...(options.acceptanceIds ?? [])])]
+		: options.acceptanceIds?.length
+			? options.acceptanceIds
+			: progress.portable && !options.replan && inferred.size === 1
+				? [...inferred]
+				: [];
+	if (options.failedAcceptance && !acceptanceIds.includes(options.failedAcceptance))
+		acceptanceIds.push(options.failedAcceptance);
 	validateAcceptanceIds(acceptanceIds, plan.acceptanceCriteria ?? [], `Step ${stepId}`);
 	const repair = options.feedback;
 	if (repair) {
@@ -145,17 +230,16 @@ export async function addFixStep(
 			at: new Date().toISOString(),
 		};
 	}
-	const owners = new Set(
-		plan.steps.filter((s) => s.expectedFiles.some((f) => expectedFiles.includes(f))).map(devOwner)
-	);
+	const owners = new Set(sources.map(devOwner));
 	const owner = options.dev ?? (!options.replan && owners.size === 1 ? [...owners][0] : undefined);
 	const step: PlanStep = {
 		...(owner && { dev: devSchema.parse(owner) }),
-		...(options.todoToken && { todoToken: options.todoToken }),
+		...(options.todoToken && { todoToken: options.todoToken, todoId: options.todoId }),
+		...(linked && { reviewSource: linked.source }),
 		id: stepId,
 		title: `${label}: ${body}`,
 		description:
-			options.description ??
+			[options.description, linked?.description].filter(Boolean).join('\n') ||
 			(progress.lastError && type === 'fix' ? `Fix after failure: ${progress.lastError}` : `${label}: ${body}`),
 		expectedFiles,
 		verifyCommands: services.deps.config.verify.stepCommands,
@@ -164,19 +248,41 @@ export async function addFixStep(
 		origin: options.replan ? 'extend' : 'fix',
 		...(acceptanceIds.length > 0 && { acceptanceIds }),
 	};
-	// Extending the scope changes the plan itself, so it goes back through plan review.
-	const replan = options.replan || Boolean(progress.portable);
+	if (
+		local &&
+		progress.portable &&
+		!open &&
+		!options.replan &&
+		(type === 'fix' || type === 'style') &&
+		!options.failedAcceptance
+	) {
+		if (!['coding', 'failed', 'verifying', 'pr_ready', 'plan_approved'].includes(progress.status))
+			throw new AppError('PLAN_NOT_APPROVED', 'Resume the current plan before repairing it.');
+		const failed = await services.portable.failedRepairCriteria(jiraKey, progress, plan);
+		const affected = options.acceptanceIds?.length || linked ? acceptanceIds : [...inferred];
+		const matching = failed.filter((id) => affected.includes(id));
+		if (!matching.length) return queueLocalFix(services, progress, plan, step, repair?.id);
+		step.acceptanceIds = [...new Set([...acceptanceIds, ...matching])];
+	}
+	if (progress.fixes?.some((f) => !f.sha)) throw Error('Finish pending local repairs before starting a full step.');
+	plan.steps = [...plan.steps, step];
+	const replan =
+		options.replan || (progress.portable && !(await services.portable.canReusePlan(jiraKey, progress, plan)));
+	if (open && replan)
+		throw new AppError(
+			'PLAN_NOT_APPROVED',
+			'Queue only repairs covered by the reviewed plan. Finish pending repairs before changing scope.'
+		);
 	const reopened =
 		progress.status === 'planned' && replan
 			? { ...progress }
 			: updateTaskStatus(progress, replan ? 'planned' : 'plan_approved');
-	reopened.currentStep = stepId;
+	reopened.currentStep = open?.id ?? stepId;
 	reopened.codeReviewIteration = 0;
 	reopened.lastError = undefined;
 	if (options.replan) reopened.reviewIteration = 0;
-	plan.steps = [...plan.steps, step];
 	await services.deps.taskStore.savePlan(jiraKey, plan);
-	await savePlanReport(services, jiraKey, progress, plan);
+	await archivePlanVersion(services, jiraKey, progress, plan);
 
 	await services.deps.taskStore.saveProgress(jiraKey, reopened);
 	await services.deps.taskStore.appendLog(
@@ -190,7 +296,10 @@ export async function addFixStep(
 		commitMessage,
 		expectedFiles: step.expectedFiles,
 		nextAction: progress.portable
-			? dispatchAction(jiraKey, 'plan-review').nextAction
+			? (replan
+					? dispatchAction(jiraKey, 'plan-review')
+					: dispatchAction(jiraKey, 'coding', reopened.currentStep)
+				).nextAction
 			: options.replan
 				? `vibe review ${jiraKey}`
 				: `vibe code ${jiraKey} --step ${stepId}`,

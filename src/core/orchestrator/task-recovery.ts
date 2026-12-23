@@ -6,7 +6,11 @@ import { assertValidJiraKey, commitPatternFor, renderBranchName, renderCommitMes
 import type { WorkflowServices } from './workflow-services.js';
 import { hasCurrentCheck, requireProgress, updateTaskStatus } from './workflow-state.js';
 
-export async function resumeTask(services: WorkflowServices, jiraKey: string): Promise<ResumeResult> {
+export async function resumeTask(
+	services: WorkflowServices,
+	jiraKey: string,
+	readReceipts?: ReturnType<WorkflowServices['portable']['receiptReader']>
+): Promise<ResumeResult> {
 	const progress = await requireProgress(services, jiraKey);
 	const plan = await services.deps.taskStore.loadPlan(jiraKey);
 	const pendingSteps = plan?.steps.filter((step) => step.status !== 'committed').map((step) => step.id) ?? [];
@@ -16,6 +20,8 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 			status: progress.status,
 			pendingSteps,
 			actionKind: 'base',
+			questions: [`分支 ${progress.branch} 应基于哪个分支开发？`],
+			blocker: '尚未指定基线分支',
 			nextAction:
 				'Ask the user in Simplified Chinese for the base branch of ' +
 				progress.branch +
@@ -24,8 +30,23 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 				' --base <branch>',
 		};
 	const pending = pendingDecision(progress, plan);
-	if (pending)
-		return { jiraKey, status: progress.status, nextAction: pending.nextAction, pendingSteps, decision: pending };
+	if (pending) {
+		const reasons = [...pending.reasons, ...(pending.second?.reasons ?? [])].join(' / ');
+		const questions = pending.digest
+			? [pending.question.title]
+			: pending.action === 'clarify'
+				? pending.reasons
+				: undefined;
+		return {
+			jiraKey,
+			status: progress.status,
+			nextAction: pending.nextAction,
+			pendingSteps,
+			decision: pending,
+			questions,
+			blocker: reasons,
+		};
+	}
 	const currentStepStatus = plan?.steps.find((step) => step.id === progress.currentStep)?.status;
 	if (
 		!progress.portable &&
@@ -52,7 +73,7 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 		(await hasCurrentCheck(services, progress, plan, progress.currentStep));
 	const portableNext =
 		progress.portable && !['initialized', 'context_ready', 'aborted'].includes(progress.status)
-			? await services.portable.nextAction(jiraKey)
+			? await services.portable.nextAction(jiraKey, readReceipts)
 			: undefined;
 	if (portableNext) {
 		const worker = await services.portable.reviewWorker(jiraKey, progress, portableNext.actionKind);
@@ -95,6 +116,7 @@ export async function resumeTask(services: WorkflowServices, jiraKey: string): P
 	return {
 		jiraKey,
 		status: progress.status,
+		...(progress.status === 'failed' && { blocker: progress.lastError }),
 		...(progress.status === 'pr_ready' && { actionKind: 'pr' as const }),
 		nextAction,
 		pendingSteps,
@@ -180,7 +202,6 @@ export async function adoptTask(services: WorkflowServices, jiraKey: string): Pr
 	const progress: ProgressState = {
 		jiraKey,
 		branch,
-		completedSteps: steps.map((step) => step.id),
 		commits: taskCommits.map((commit, index) => ({
 			step: index + 1,
 			sha: commit.sha,

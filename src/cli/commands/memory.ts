@@ -1,9 +1,12 @@
 import type { Command } from 'commander';
+import { json, text } from 'node:stream/consumers';
+import { rewriteKnowledge } from '../../application/commands/publish-knowledge.js';
 import { learningAction } from '../../contracts/learning.js';
 import { operationSchema } from '../../contracts/palace.js';
 import { choices } from '../../contracts/preferences.js';
 import { roleSchema } from '../../core/contracts/brief-schema.js';
 import { learning, listLessons, reviseLearning, setLessonStatus } from '../../core/memory/backend.js';
+import { distill } from '../../core/memory/knowledge.js';
 import { managePalace, palaceStatus } from '../../core/memory/palace.js';
 import { preferences, propose, resolveProposal, undoPreference } from '../../core/memory/preferences.js';
 import { recall } from '../../core/memory/retrieval.js';
@@ -18,6 +21,31 @@ export function registerMemoryCommand(program: Command): void {
 	const output = async (result: Promise<unknown>) => {
 		console.log(JSON.stringify(await result, null, 2));
 	};
+	memory
+		.command('rewrite')
+		.description('Read the full project document or apply a host rewrite from stdin and link the final rule')
+		.requiredOption('--workspace <id>')
+		.requiredOption('--revision <revision>')
+		.requiredOption('--target <file>')
+		.option('--base <digest>', 'Apply the full replacement from stdin against this document version')
+		.option('--lines <start:end>', 'Unique rule lines in the rewritten document, one-based inclusive')
+		.action(async (options) => {
+			if (!!options.lines !== !!options.base) throw Error('Use --base and --lines together.');
+			await output(
+				rewriteKnowledge(
+					process.cwd(),
+					options,
+					options.base
+						? { base: options.base, lines: options.lines, content: await text(process.stdin) }
+						: undefined
+				)
+			);
+		});
+	memory
+		.command('distill')
+		.description('Propose reusable project knowledge from existing evidence (JSON array on stdin)')
+		.option('--dry-run', 'Check proposals without saving')
+		.action(async ({ dryRun }) => output(distill(process.cwd(), await json(process.stdin), !!dryRun)));
 	memory
 		.command('recall')
 		.description('Explain a local role-specific memory selection')
@@ -39,7 +67,35 @@ export function registerMemoryCommand(program: Command): void {
 		.command('learning')
 		.description('Inspect independent findings, verified fixes and review history')
 		.option('--check', 'Persist missing-file and dependency warnings')
-		.action(({ check }) => output(learning(process.cwd(), check)));
+		.option('--evidence <key>', 'Show unlinked evidence for one task')
+		.action(async ({ check, evidence }) => {
+			if (!evidence) return output(learning(process.cwd(), check));
+			if (check) throw Error('Use --evidence without --check.');
+			const items = await learning(process.cwd());
+			const linked = new Set(items.filter((i) => i.knowledge).flatMap((i) => i.sources));
+			const sources = items.filter(
+				(i) =>
+					!i.knowledge &&
+					i.tasks.includes(evidence) &&
+					!i.paused &&
+					i.state !== 'rejected' &&
+					i.status !== 'rejected' &&
+					!linked.has(i.id)
+			);
+			console.log(
+				JSON.stringify(
+					sources.map(({ id, kind, text, suggestion, verified }) => ({
+						id,
+						kind,
+						text,
+						suggestion,
+						verified: verified.includes(evidence),
+					})),
+					null,
+					2
+				)
+			);
+		});
 	memory
 		.command('revise')
 		.description('Review a correction or report a counterexample')

@@ -9,6 +9,7 @@ import type { LessonRecord } from '../shared/types.js';
 import { digest, privateEntry, resolveIdentity, statIfPresent, type Identity, type Principal } from './identity.js';
 import { events } from './learning-events.js';
 import { lessonsPath } from './lessons.js';
+import { guidanceSummary } from './project-guidance.js';
 import { capabilities, openLibrary, transaction } from './sqlite.js';
 import { audit, lessonSchema, persist, records, type Library } from './store.js';
 
@@ -113,6 +114,7 @@ async function inspect(root: string, principal?: Principal) {
 		JSON.stringify([workspace, projectId, state, legacy.hash, last, state && identity.store?.userId, principal])
 	);
 	const view = palaceSchema.parse({
+		guidance: mode === 'changed' ? undefined : await guidanceSummary(identity).catch(() => undefined),
 		workspace,
 		projectId,
 		source,
@@ -150,6 +152,53 @@ function importRows(lib: Library, actor: string, source: string, rows: LessonRec
 		}
 	});
 }
+async function createLibraries(identity: Identity) {
+	const users = await openLibrary(identity, 'user', true);
+	users.db.close();
+	const lib = await openLibrary(identity, 'project', true);
+	try {
+		transaction(lib.db, () =>
+			audit(lib.db, identity.store!.userId, 'bind', identity.workspace, null, identity.projectId)
+		);
+		return Number(lib.db.prepare('SELECT max(event_id) AS id FROM audit').get()?.id ?? 0);
+	} finally {
+		lib.db.close();
+	}
+}
+
+export async function ensureProjectMemory(root: string) {
+	const identity = await resolveIdentity(root, true);
+	const store = identity.store;
+	if (!store || !(await capabilities())) return false;
+	return withMemoryLock(async () => {
+		const state = await binding(identity);
+		if (state) return state.mode === 'active' && state.projectId === identity.projectId;
+		const { stats } = await scan(identity, true);
+		if (stats.total !== stats.other) return false;
+		if (await statIfPresent(store.projectDb)) {
+			const { db } = await openLibrary(identity, 'project');
+			try {
+				// A guidance-only preview may precede the first task.
+				if (
+					!db.prepare('SELECT 1 FROM guidance LIMIT 1').get() ||
+					db.prepare('SELECT 1 FROM memory UNION ALL SELECT 1 FROM audit LIMIT 1').get()
+				)
+					return false;
+			} finally {
+				db.close();
+			}
+		}
+		const baseline = await createLibraries(identity);
+		await save(store.binding, {
+			projectId: identity.projectId,
+			legacyProject: identity.projectId,
+			mode: 'active',
+			baseline,
+		});
+		return true;
+	});
+}
+
 export async function managePalace(root: string, action: PalaceOperation, expected: string, principal?: Principal) {
 	if (!(await capabilities())) throw Error('SQLite unavailable. Keep the legacy backend.');
 	if (action === 'bind' && (await palaceStatus(root, principal)).revision !== expected)
@@ -166,14 +215,7 @@ export async function managePalace(root: string, action: PalaceOperation, expect
 		let output: string | undefined;
 		if (action === 'bind') {
 			if (view.mode !== 'unbound' && view.mode !== 'changed') throw Error('Project already bound.');
-			const users = await openLibrary(identity, 'user', true);
-			users.db.close();
-			const lib = await openLibrary(identity, 'project', true);
-			try {
-				transaction(lib.db, () => audit(lib.db, actor, 'bind', workspace, null, projectId));
-			} finally {
-				lib.db.close();
-			}
+			await createLibraries(identity);
 			await save(store.binding, { projectId, legacyProject: state?.legacyProject ?? projectId, mode: 'bound' });
 		} else {
 			if (!state || state.projectId !== projectId) throw Error('Confirm the local directory binding first.');

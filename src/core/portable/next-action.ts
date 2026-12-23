@@ -1,14 +1,19 @@
 import { AppError } from '../shared/errors.js';
 import type { BriefRole, DevSession, ExecutionPlan, PlanStep, ProgressState, ResumeResult } from '../shared/types.js';
 
-export type NextAction = Pick<ResumeResult, 'nextAction' | 'actionKind' | 'devSession' | 'worker'>;
+export type NextAction = Pick<
+	ResumeResult,
+	'nextAction' | 'actionKind' | 'devSession' | 'worker' | 'questions' | 'blocker'
+>;
 export type WorkerRole = Exclude<BriefRole, 'lead'>;
 interface Evidence {
 	check(role: WorkerRole, step?: number): Promise<void>;
 	failure(
 		role: WorkerRole,
 		step?: number
-	): Promise<{ verifier?: string; blocked: boolean; questions: string[]; evidence: string } | undefined>;
+	): Promise<
+		{ verifier?: string; reason?: string; blocked: boolean; questions: string[]; evidence: string } | undefined
+	>;
 	takeover(): Promise<{ dir: string; id: string; step: Pick<PlanStep, 'id'>; questions?: string[] } | undefined>;
 	devSession(step: PlanStep): Promise<DevSession>;
 }
@@ -37,7 +42,7 @@ export function waitAction(key: string, session: string, role: BriefRole): NextA
 	const command = role === 'coding' ? 'finish' : 'result';
 	return {
 		actionKind: 'wait',
-		nextAction: `Wait for ${session}, then vibe ${command} ${key} --from <result.json>; if unavailable, stop it and run vibe dispatch-cancel ${key} --stopped`,
+		nextAction: `Wait for ${session}, then save the exact returned JSON at resultDraftPath and run vibe ${command} ${key} --from <resultDraftPath>. Only after confirming a lost worker has stopped, use vibe dispatch-cancel ${key} --stopped`,
 	};
 }
 
@@ -50,11 +55,14 @@ async function failureAction(
 	const failed = await source.failure(role, step);
 	if (!failed) return;
 	const { blocked, questions, evidence, verifier } = failed;
+	const blocker = failed.reason ?? questions[0] ?? (blocked ? '当前角色受阻' : '当前阶段未通过');
 	if (verifier && role === 'verify' && blocked) {
 		const prompt = questions.length
 			? 'Ask the user in Simplified Chinese: ' + questions.join(' / ')
 			: 'Resolve the blocker in ' + evidence;
 		return {
+			blocker,
+			questions,
 			actionKind: questions.length ? 'ask' : 'retry',
 			worker: { owner: 'verify', action: 'RESUME', sessionId: verifier },
 			nextAction:
@@ -66,27 +74,33 @@ async function failureAction(
 	}
 	if (questions.length)
 		return {
+			blocker,
+			questions,
 			actionKind: 'ask',
 			nextAction: `Ask the user in Simplified Chinese, then resolve the blocker in ${evidence} — ${questions.join(' / ')}`,
 		};
 	if (blocked)
 		return {
+			blocker,
 			actionKind: 'retry',
 			nextAction: `Inspect ${evidence}. Resolve the blocker before retrying ${role}. Ask for missing input if needed.`,
 		};
 	if (role === 'plan-review')
 		return {
+			blocker,
 			actionKind: 'revise',
 			nextAction: `Resolve the findings in ${evidence} and resubmit vibe plan ${key} --from <plan.json>`,
 		};
 	if (role === 'coding')
 		return {
+			blocker,
 			actionKind: 'recover',
 			nextAction: `Inspect ${evidence} and correct the failed step before retrying.`,
 		};
 	return {
+		blocker,
 		actionKind: 'fix',
-		nextAction: `Inspect ${evidence} and queue vibe fix ${key} for defects. Retry only after resolving the failure.`,
+		nextAction: `Inspect ${evidence} and queue vibe fix ${key} for defects. ${role === 'branch-review' ? 'Use --finding ID for each linked finding. ' : ''}Retry only after resolving the failure.`,
 	};
 }
 
@@ -120,6 +134,8 @@ async function unfinished(key: string, source: Evidence, step?: PlanStep): Promi
 	const prompt = prior.questions?.length ? `Ask in Simplified Chinese: ${prior.questions.join(' / ')}. ` : '';
 	const command = dispatchAction(key, 'coding', prior.step.id).nextAction;
 	return {
+		questions: prior.questions,
+		blocker: prior.questions?.[0] ?? '存在尚未交接的修改',
 		actionKind: prompt ? 'ask' : 'recover',
 		nextAction: `${prompt}Preserve unfinished changes. Inspect the diff and prior evidence in ${prior.dir}. If edits belong to this step, run ${command} --takeover ${prior.id}. Ask before using ambiguous edits.`,
 	};

@@ -12,7 +12,12 @@ export function renderPrMarkdown(input: PRBuildInput): string {
 	const commits =
 		input.progress.commits.length > 0
 			? input.progress.commits
-					.map((commit) => `- Step ${commit.step}: \`${commit.sha}\` ${commit.message}`)
+					.flatMap((commit, i) => [
+						`- Step ${commit.step}: \`${commit.sha}\` ${commit.message}`,
+						...(input.progress.fixes ?? [])
+							.filter((f) => f.sha && f.afterSteps === i + 1)
+							.map((f) => `- ${f.id}: \`${f.sha}\` ${f.commitMessage}`),
+					])
 					.join('\n')
 			: '- None';
 	const verify =

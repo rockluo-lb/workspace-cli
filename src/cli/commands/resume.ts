@@ -1,10 +1,14 @@
 import type { Command } from 'commander';
 import { simpleGit } from 'simple-git';
 import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
+import { taskHead } from '../../core/portable/artifacts.js';
 import { readCommitIntent } from '../../core/portable/checked-commit.js';
-import { plain } from '../output.js';
+import { recoveryContext } from '../../core/portable/continuity.js';
+import { readUsage } from '../../core/state/host-usage.js';
+import { output, plain } from '../output.js';
 import type { QueryContext } from '../runtime.js';
 import { guideLead, guideResume, printTaskFiles, printValue } from '../runtime.js';
+import { guideRevision } from '../skill-text.js';
 import { requireTaskEntry } from '../task-entry.js';
 
 export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
@@ -19,8 +23,11 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 				const git = simpleGit(process.cwd());
 				const status = await git.status();
 				const head = await git.revparse(['HEAD']);
-				const expected = p.commits.at(-1)?.sha ?? p.portable.baseSha;
-				const pending = await readCommitIntent(portable.commitIntentPath(key, p));
+				const expected = taskHead(p);
+				const fix = p.fixes?.find((f) => !f.sha);
+				const pending = await readCommitIntent(
+					fix ? portable.fixIntentPath(key, p, fix.id) : portable.commitIntentPath(key, p)
+				);
 				const active = await portable.activeBrief(key);
 				const branchChanged = status.current !== p.branch;
 				const info = {
@@ -41,11 +48,13 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 							(await git.raw(['show', '-s', '--format=%B', head])).trimEnd() === pending.message.trimEnd()
 						: !(await git.raw(['diff', '--cached', '--name-only', pending.tree, '--'])).trim();
 					const nextAction = matches
-						? 'vibe commit ' + key + ' --step ' + pending.step
+						? fix
+							? 'vibe fix ' + key + ' --finish ' + fix.id + ' --note "<Chinese verification evidence>"'
+							: 'vibe commit ' + key + ' --step ' + pending.step
 						: 'Preserve commits and staged files. Check the parent commit, commit message and file changes. Do not reset or delete branches.';
 					printValue('Commit Recovery', {
 						...info,
-						step: pending.step,
+						...(fix ? { fixId: fix.id } : { step: pending.step }),
 						committed,
 						code: matches ? 'COMMIT_PENDING' : 'COMMIT_TREE_CHANGED',
 						nextAction,
@@ -71,17 +80,53 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 		.action(async (jiraKey: string) => {
 			const app = await getApp();
 			const progress = await requireTaskEntry(app, jiraKey);
-			const result = await app.orchestrator.resumeTask(jiraKey);
-			printValue('Resume Task', result);
-			if (result.actionKind === 'wait')
-				printValue('Active Dispatch', await app.orchestrator.portable.activeBrief(jiraKey));
+			const readReceipts = app.orchestrator.portable.receiptReader(jiraKey);
+			const result = await app.orchestrator.resumeTask(jiraKey, readReceipts);
+			const usage = progress.runId
+				? await readUsage(app.taskStore.taskDir(jiraKey), progress.runId).catch(() => undefined)
+				: undefined;
+			result.nextAction = result.nextAction.replace(
+				'--from <plan.json>',
+				'--from - (JSON on stdin or use planDraftPath)'
+			);
+			printValue('Resume Task', { ...result, currentStep: progress.currentStep, hosts: usage?.hosts });
+			if (result.actionKind === 'repair') return guideResume(result);
+			printValue(
+				'Workflow Guide',
+				await guideRevision(progress.portable?.definitions).catch(() => ({
+					instruction: 'Guide revision unavailable. Check vibe skill.',
+				}))
+			);
+			if (result.actionKind === 'wait' || result.actionKind === 'recover') {
+				const active = await app.orchestrator.portable.activeBrief(jiraKey);
+				if (active) printValue('Active Dispatch', active);
+			}
 			await printTaskFiles(app, jiraKey);
+			const plan = await app.taskStore.loadPlan(jiraKey);
+			if (plan && progress.portable) {
+				const results = await app.orchestrator.portable.runResults(
+					jiraKey,
+					progress.portable.runId,
+					readReceipts
+				);
+				const context = recoveryContext(plan, results);
+				printValue(
+					'Task Continuity',
+					output.json
+						? {
+								goal: context.goal,
+								previous: context.previous,
+								revisions: context.revisions,
+								lastBranchFindings: context.lastBranchFindings,
+								lastVerification: context.lastVerification?.filter((item) => item.status !== 'passed'),
+								notice: context.notice,
+							}
+						: context
+				);
+			}
 			if (process.env.VIBE_MEMORY_RETRIEVAL !== '0') {
 				try {
-					const [issue, plan] = await Promise.all([
-						app.taskStore.loadIssue(jiraKey),
-						app.taskStore.loadPlan(jiraKey),
-					]);
+					const issue = await app.taskStore.loadIssue(jiraKey);
 					if (issue) {
 						const memory = await recallForTask(
 							process.cwd(),

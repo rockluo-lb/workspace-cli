@@ -10,7 +10,8 @@ export function SnapshotScreen({
 	value: { issue: unknown; plan: unknown; progress: ProgressState | null };
 }) {
 	const progress = value.progress;
-	const planSteps = isPlainObject(value.plan) && Array.isArray(value.plan.steps) ? value.plan.steps.length : 0;
+	const steps = isPlainObject(value.plan) && Array.isArray(value.plan.steps) ? value.plan.steps : [];
+	const completed = steps.filter((step) => step.status === 'committed').length;
 	const issueKey = isPlainObject(value.issue) && typeof value.issue.key === 'string' ? value.issue.key : 'unknown';
 
 	return (
@@ -21,12 +22,15 @@ export function SnapshotScreen({
 			<Section title="State">
 				<KV label="Branch" value={progress?.branch} />
 				<KV label="Current Step" value={progress?.currentStep} />
-				<KV label="Completed" value={progress?.completedSteps.length ?? 0} />
-				<KV label="Commits" value={progress?.commits.length ?? 0} />
+				<KV label="Completed" value={completed} />
+				<KV
+					label="Commits"
+					value={(progress?.commits.length ?? 0) + (progress?.fixes?.filter((f) => f.sha).length ?? 0)}
+				/>
 			</Section>
 			<Section title="Artifacts">
 				<KV label="Issue Loaded" value={value.issue ? 'yes' : 'no'} />
-				<KV label="Plan Steps" value={planSteps} />
+				<KV label="Plan Steps" value={steps.length} />
 			</Section>
 		</ScreenFrame>
 	);

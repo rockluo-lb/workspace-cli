@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { knowledgeMeta } from './knowledge.js';
 export const learningAction = z.enum([
 	'accept',
 	'reject',
@@ -21,6 +22,9 @@ export type LearningEvent = z.infer<typeof eventSchema>;
 export const learningSchema = z.array(
 	z.object({
 		id: z.string(),
+		knowledge: knowledgeMeta.optional(),
+		kind: z.enum(['decision', 'review', 'finding', 'files']),
+		status: z.enum(['pending', 'approved', 'rejected']),
 		text: z.string(),
 		suggestion: z.string().optional(),
 		tasks: z.array(z.string()),

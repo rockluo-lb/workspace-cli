@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import { unlink } from 'node:fs/promises';
 import { profileSchema, signalSchema } from '../../core/routing/profile.js';
 import { AppError } from '../../core/shared/errors.js';
 import { collect } from '../file-list.js';
@@ -6,6 +7,7 @@ import { plain } from '../output.js';
 import type { AppContext } from '../runtime.js';
 import { guideLead, guideResume, printValue } from '../runtime.js';
 import { taskEntry } from '../task-entry.js';
+import { draftPaths, intakePath, workflowInput } from '../workflow-files.js';
 
 export function registerStartCommand(program: Command, getApp: () => Promise<AppContext>): void {
 	program
@@ -20,7 +22,10 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 	async function context(app: AppContext, key: string) {
 		try {
 			printValue('Build Context', await app.orchestrator.buildContext(key));
-			guideLead('context', `vibe plan ${key} --from <plan.json>`);
+			guideLead(
+				'context',
+				`vibe plan ${key} --from - (JSON on stdin) or use ${draftPaths(app, key).planDraftPath}`
+			);
 		} catch (error) {
 			console.error('Task already started. Retry with vibe context ' + key + ' without restarting.');
 			throw error;
@@ -38,7 +43,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 		)
 		.option('--restart', 'Replace an existing run only on explicit restart')
 		.option('--no-context', 'Defer automatic context collection for an imported issue')
-		.requiredOption('--issue <path>', 'Start a task from a retrieved Jira snapshot')
+		.requiredOption('--issue <path>', 'Use the assigned issue.json or - for Jira JSON on stdin')
 		.option(
 			'--base <branch>',
 			'Branch to cut the task branch from, e.g. origin/feat/X; checked on the remote, with candidates when missing'
@@ -91,7 +96,7 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 					base: options.base,
 					group: options.group,
 					sourceRoot: options.source,
-					issueFile: options.issue,
+					issueFile: await workflowInput(app, intakePath(app, jiraKey), options.issue),
 					leadSessionId:
 						options.leadSession ??
 						process.env.CODEX_THREAD_ID ??
@@ -108,9 +113,12 @@ export function registerStartCommand(program: Command, getApp: () => Promise<App
 						'STATE_CORRUPTED',
 						'Could not verify initialization. Check the local task state first.'
 					);
+				// The validated requirement.json is now authoritative. Avoid retaining another copy outside the run.
+				if (options.issue === '-') await unlink(intakePath(app, jiraKey)).catch(() => undefined);
 				plain(`Initialized · ${jiraKey} · run ${initialized.runId}\n`);
 				printValue('Start Task', {
 					...result,
+					...draftPaths(app, jiraKey),
 					stateRoot: app.stateBase.baseDir,
 					stateRootStatus: app.stateBase.created
 						? 'created on this first start; every later start reuses it'

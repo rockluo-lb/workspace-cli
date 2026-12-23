@@ -1,0 +1,38 @@
+.todo {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: start;
+	gap: 12px;
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: 1px solid #e4e9f2;
+	overflow-wrap: anywhere;
+}
+.todo > label {
+	padding-top: 3px;
+}
+.todo details {
+	margin-bottom: 0;
+}
+
+.todoFilters {
+	display: grid;
+	gap: 10px;
+	margin-bottom: 16px;
+	color: #526585;
+}
+.todoFilters > div {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+.todoNumber {
+	color: #4059d6;
+	font-variant-numeric: tabular-nums;
+	margin-right: 10px;
+}
+.todo > div {
+	overflow-wrap: anywhere;
+	line-height: 1.8;
+}

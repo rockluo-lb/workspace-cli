@@ -4,7 +4,7 @@ import process from 'node:process';
 import { createQueryApp } from '../core/create-app.js';
 import { AppError, toAppError } from '../core/shared/errors.js';
 import { ensureStateBaseDir, resolveWorkspaceStateDir } from '../core/shared/state-paths.js';
-import { syncClaude } from '../core/state/host-usage.js';
+import { currentHost, recordHost, syncClaude } from '../core/state/host-usage.js';
 import { acquireWriteLock } from '../core/state/write-lock.js';
 import { registerAbortCommand } from './commands/abort.js';
 import { registerBriefCommand } from './commands/brief.js';
@@ -42,6 +42,7 @@ async function main(): Promise<void> {
 	const getApp = createAppLoader(process.cwd());
 	const query = () => createQueryApp(process.cwd());
 
+	program.option('--host <name>', 'Host agent label for local workflow metadata');
 	program.option('--json', 'Return one structured workflow result');
 	if (process.argv.includes('--json')) {
 		output.json = true;
@@ -125,8 +126,9 @@ async function main(): Promise<void> {
 				);
 			}
 		}
+		const host = currentHost(program.opts().host);
 		if (
-			!process.env.CLAUDE_CODE_SESSION_ID ||
+			!host ||
 			command.parent !== program ||
 			!release ||
 			(!taskCommands.has(command.name()) && !['start', 'decision'].includes(command.name()))
@@ -136,7 +138,11 @@ async function main(): Promise<void> {
 		try {
 			const app = await getApp();
 			const p = await taskEntry(app, key);
-			if (p) await syncClaude(app.taskStore.taskDir(key), p);
+			if (p?.runId) {
+				const dir = app.taskStore.taskDir(key);
+				await recordHost(dir, p.runId, host);
+				if (host === 'claude') await syncClaude(dir, p);
+			}
 		} catch {
 			// Tool telemetry must never turn a successful workflow action into a retry.
 		}

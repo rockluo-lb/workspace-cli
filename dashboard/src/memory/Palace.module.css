@@ -1,0 +1,260 @@
+.row,
+.command {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 20px;
+	color: #596781;
+}
+.command,
+.item {
+	border-top: 1px solid #e8ecf4;
+	padding: 14px 0;
+}
+.command b {
+	min-width: 118px;
+}
+.command span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.item div {
+	margin-top: 6px;
+}
+.item summary {
+	cursor: pointer;
+	color: #405aca;
+}
+.item code {
+	overflow-wrap: anywhere;
+}
+.item .row {
+	margin: 12px 0;
+}
+.search {
+	display: grid;
+	grid-template-columns: 130px 110px 1.4fr 1fr auto;
+	gap: 10px;
+	margin-bottom: 16px;
+}
+.search > * {
+	min-width: 0;
+}
+@media (max-width: 800px) {
+	.search {
+		grid-template-columns: 1fr 1fr;
+	}
+	.search input,
+	.search button {
+		grid-column: 1/-1;
+	}
+}
+.heading,
+.skill {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+.heading h2 {
+	margin: 0;
+}
+.skill {
+	border-top: 1px solid #e8ecf4;
+	margin-top: 14px;
+	padding-top: 14px;
+}
+.skill strong {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.editor {
+	display: block;
+	margin: 16px 0 8px;
+}
+.editor textarea {
+	font-family: ui-monospace, monospace;
+}
+.linkGroup {
+	margin-top: 20px;
+	padding: 16px;
+	background: #f7f9fd;
+	border-radius: 10px;
+}
+.linkGroup .heading > div {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.preview {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-height: 65vh;
+	overflow: auto;
+}
+
+.inbox {
+	margin-top: 0;
+}
+.filters,
+.controls,
+.tags {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.controls {
+	flex-wrap: nowrap;
+	max-width: 100%;
+}
+.filters button {
+	background: transparent;
+	border: 0;
+	border-radius: 8px;
+	padding: 8px 10px;
+	color: #50607b;
+	font: inherit;
+	cursor: pointer;
+}
+.filters button:hover,
+.filters button[aria-pressed='true'] {
+	color: #2d49c1;
+	background: #edf1ff;
+}
+.filters button[aria-pressed='true'] {
+	font-weight: 650;
+}
+.filters span {
+	font-variant-numeric: tabular-nums;
+}
+.hint,
+.tags {
+	color: #596781;
+	font-size: 13px;
+}
+.lesson {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 16px;
+	padding: 18px 0;
+	border-top: 1px solid #e7ebf4;
+	overflow-wrap: anywhere;
+}
+.evidence {
+	font-size: 13px;
+	color: #55637c;
+}
+.evidence summary {
+	cursor: pointer;
+	list-style: none;
+	margin-top: 7px;
+}
+.evidence strong {
+	display: block;
+	color: #19253d;
+	font-size: 15px;
+	font-weight: 560;
+}
+.evidence:not([open]) strong {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+.evidence em {
+	display: block;
+	font-style: normal;
+}
+.evidence:not([open]) em {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.evidence summary span {
+	color: #3653cc;
+}
+.evidence[open] summary span {
+	font-size: 0;
+}
+.evidence[open] summary span::after {
+	content: '收起详情';
+	font-size: 13px;
+}
+.evidence[open] em {
+	color: #243756;
+	background: #f6f8fc;
+	padding: 10px 14px;
+	border-radius: 8px;
+	white-space: pre-wrap;
+}
+@media (max-width: 640px) {
+	.lesson {
+		grid-template-columns: 1fr;
+		gap: 8px;
+	}
+	.filters {
+		gap: 3px;
+	}
+	.filters button {
+		padding: 6px;
+	}
+}
+.knowledge {
+	margin: 14px 0;
+	padding: 18px 22px;
+	border: 1px solid #e0e6f0;
+	border-radius: 14px;
+	background: #fff;
+	overflow-wrap: anywhere;
+	line-height: 1.65;
+}
+.knowledge h3 {
+	font-size: 17px;
+	margin: 12px 0 4px;
+}
+.knowledge p {
+	margin: 4px 0 10px;
+	color: #2c405e;
+	max-width: 85ch;
+}
+.knowledge .heading {
+	color: #62738e;
+	font-size: 13px;
+}
+.knowledge footer {
+	border-top: 1px solid #edf0f6;
+	margin-top: 14px;
+	padding-top: 12px;
+}
+.trace {
+	flex: 1 1 220px;
+	min-width: 0;
+}
+.trace summary {
+	color: #405aca;
+	cursor: pointer;
+}
+.trace[open] {
+	flex-basis: 100%;
+}
+.editPreview {
+	max-width: min(420px, 65vw);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	line-height: 1.65;
+}
+.editPreview div {
+	margin-top: 6px;
+	padding: 4px 8px;
+	font-weight: 400;
+}
+.removed {
+	background: #fff1f0;
+	color: #a32f25;
+}
+.added {
+	background: #edf9f2;
+	color: #056648;
+}

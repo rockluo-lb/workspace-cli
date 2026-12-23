@@ -16,7 +16,7 @@ const filePath = z
 		(value) => value === value.trim() && !value.startsWith('/') && !/[\\:]/.test(value) && !value.includes('\0'),
 		'Use a relative path with forward slashes'
 	);
-const profileSchema = z.strictObject({
+export const projectSkillProfile = z.strictObject({
 	skills: z.array(
 		z.strictObject({
 			path: filePath,
@@ -66,7 +66,7 @@ export async function snapshotProjectSkills(
 	}
 	const profile = await snapshotFile(await projectFile(root, profilePath));
 	const profileHash = hash(profile.bytes);
-	const { skills: entries } = profileSchema.parse(JSON.parse(profile.bytes.toString('utf8')));
+	const { skills: entries } = projectSkillProfile.parse(JSON.parse(profile.bytes.toString('utf8')));
 	const external = new Set(
 		await Promise.all(
 			[...new Set([...(options?.skillFiles ?? []), ...(options?.verifySkillFiles ?? [])])].map((file) => {

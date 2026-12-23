@@ -1,3 +1,4 @@
+import type { KnowledgeMeta } from '../../contracts/knowledge.js';
 import type { DecisionRequest, DecisionState } from '../approval/decision.js';
 import type { EvidenceKind, TaskSpec } from '../contracts/task-spec.js';
 import type { Recall } from '../memory/retrieval.js';
@@ -12,18 +13,20 @@ export type JiraProviderMode = 'auto' | 'atlassian-mcp' | 'atlassian-plugin';
 export type FigmaProviderMode = 'figma-mcp' | 'figma-plugin';
 export type GitHubProviderMode = 'github-mcp' | 'github-plugin';
 export type PlanStepStatus = 'pending' | 'coded' | 'verified' | 'reviewed' | 'committed' | 'failed';
-export type TaskStatus =
-	| 'initialized'
-	| 'context_ready'
-	| 'planned'
-	| 'reviewing'
-	| 'plan_approved'
-	| 'coding'
-	| 'code_review'
-	| 'verifying'
-	| 'pr_ready'
-	| 'aborted'
-	| 'failed';
+export const taskStatuses = [
+	'initialized',
+	'context_ready',
+	'planned',
+	'reviewing',
+	'plan_approved',
+	'coding',
+	'code_review',
+	'verifying',
+	'pr_ready',
+	'aborted',
+	'failed',
+] as const;
+export type TaskStatus = (typeof taskStatuses)[number];
 export type AppErrorCode =
 	| 'INVALID_JIRA_KEY'
 	| 'JIRA_FETCH_FAILED'
@@ -228,6 +231,8 @@ export interface AcceptanceOutcome {
 }
 
 export interface PlanStep {
+	reviewSource?: { attemptId: string; findingIds: string[] };
+	todoId?: string;
 	todoToken?: string;
 	dev?: string;
 	id: number;
@@ -410,9 +415,32 @@ export interface AcceptanceFeedback {
 	reason: string;
 	author: string;
 	at: string;
-	fix?: { request: DecisionRequest; stepId: number; author: string; at: string };
+	fix?: { request: DecisionRequest; stepId?: number; fixId?: string; author: string; at: string };
 }
+export interface LocalFix extends Pick<
+	PlanStep,
+	| 'description'
+	| 'expectedFiles'
+	| 'verifyCommands'
+	| 'commitMessage'
+	| 'acceptanceIds'
+	| 'todoToken'
+	| 'todoId'
+	| 'reviewSource'
+	| 'dev'
+> {
+	id: string;
+	afterSteps: number;
+	planHash: string;
+	createdAt: string;
+	checks?: { command: string; code: number }[];
+	note?: string;
+	sha?: string;
+	completedAt?: string;
+}
+
 export interface ProgressState {
+	fixes?: LocalFix[];
 	awaitingBase?: boolean;
 	/** Stable across resume. Older tasks may only have portable.runId. */
 	runId?: string;
@@ -420,6 +448,7 @@ export interface ProgressState {
 	human?: DecisionState;
 	sensitiveRequirements?: string[];
 	requirementsHash?: string;
+	legacyRequirementsHash?: string;
 	classification?: Classification;
 	portable?: {
 		runId: string;
@@ -436,7 +465,6 @@ export interface ProgressState {
 	currentStep?: number;
 	/** Legacy runs keep only the latest successful step check. Portable runs use worker receipts. */
 	checkedStep?: { stepId: number; snapshot: Snapshot };
-	completedSteps: number[];
 	commits: ProgressCommit[];
 	status: TaskStatus;
 	lastError?: string;
@@ -562,6 +590,7 @@ export interface BriefResult {
 	jsonPath?: string;
 	attemptId?: string;
 	briefHash?: string;
+	resultDraftPath?: string;
 	resultReportPath?: string;
 	resultTemplate?: Record<string, unknown>;
 	jiraKey: string;
@@ -581,6 +610,7 @@ export interface LessonEvidence {
 }
 
 export interface LessonRecord {
+	knowledge?: KnowledgeMeta;
 	id: string;
 	kind: LessonKind;
 	text: string;
@@ -609,6 +639,9 @@ export interface LearnResult {
 export type StepType = 'feat' | 'refactor' | 'fix' | 'style';
 
 export interface AddStepOptions {
+	failedAcceptance?: string;
+	findingIds?: string[];
+	todoId?: string;
 	dev?: string;
 	todoToken?: string;
 	feedback?: { id: string; request: DecisionRequest; author: string };
@@ -663,6 +696,7 @@ export interface AdoptTaskResult {
 }
 
 export interface ContextResult {
+	projectGuidance?: string;
 	leadMemory?: Recall & { notice: string };
 	acceptanceCriteria?: AcceptanceCriterion[];
 	jiraKey: string;
@@ -765,6 +799,8 @@ export interface CommitStepResult {
 }
 
 export interface VerifyResult {
+	reuseFallback?: string;
+	reuseCandidates?: { receiptPath: string; attemptId: string; headSha: string; ids: string[]; recheckIds: string[] };
 	reusedFrom?: string;
 	jiraKey: string;
 	reportPath: string;
@@ -784,11 +820,14 @@ export interface DevSession {
 	sessionId?: string;
 }
 export interface ResumeResult {
+	questions?: string[];
+	blocker?: string;
 	worker?: DevSession;
 	devSession?: DevSession;
 	actionKind?:
 		| 'base'
 		| 'fix'
+		| 'repair'
 		| 'revise'
 		| 'ask'
 		| 'retry'
@@ -939,12 +978,18 @@ export interface VerifyService {
 	run(commands: string[]): Promise<CommandResult[]>;
 }
 
+export interface TaskRequirement {
+	version: '1.0.0';
+	issue: JiraIssueContext;
+	source?: { provider: string; url: string; fetchedAt: string };
+	materials: { reference: string; content: string }[];
+}
 export interface TaskStore {
 	startRun<T>(jiraKey: string, initialize: () => Promise<T>): Promise<T>;
 	loadIssue(jiraKey: string): Promise<JiraIssueContext | null>;
 	saveIssue(jiraKey: string, issue: JiraIssueContext): Promise<void>;
-	loadLinks(jiraKey: string): Promise<ExternalLink[] | null>;
-	saveLinks(jiraKey: string, links: ExternalLink[]): Promise<void>;
+	loadRequirement(jiraKey: string): Promise<TaskRequirement | null>;
+	saveRequirement(jiraKey: string, requirement: TaskRequirement): Promise<void>;
 	loadRepoContext(jiraKey: string): Promise<RepoContext | null>;
 	saveRepoContext(jiraKey: string, repoContext: RepoContext): Promise<void>;
 	loadPlan(jiraKey: string): Promise<ExecutionPlan | null>;

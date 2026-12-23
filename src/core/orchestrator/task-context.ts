@@ -1,9 +1,11 @@
 import fs from 'fs-extra';
 import path from 'node:path';
+
 import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
+import { syncProjectGuidance } from '../memory/project-guidance.js';
 import { identifyCriteria } from '../portable/acceptance.js';
-import { hash } from '../portable/artifacts.js';
-import { issueImportSchema, materialSchema, readIssueImport } from '../portable/issue-import.js';
+import { issueImportSchema, materialSchema } from '../portable/issue-import.js';
+import { guidanceIndex, loadProjectRules } from '../repo/project-rules.js';
 import { describeProfile } from '../routing/profile.js';
 import { AppError } from '../shared/errors.js';
 import type { ContextOptions, ContextResult, ExternalLink } from '../shared/types.js';
@@ -27,11 +29,18 @@ export async function buildContext(
 		progress = await requireProgress(services, jiraKey);
 	}
 	const issue = await requireIssue(services, jiraKey);
-	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
+	const links = issue.links;
 	if (progress.portable) await services.portable.ensureIdle(jiraKey);
 	const confluencePages = [];
 	const figmaContexts = [];
 	const warnings: string[] = [];
+	let projectGuidance: string | undefined;
+	if (progress.portable) {
+		const rules = await loadProjectRules(services.deps.rootDir, []);
+		const warning = await syncProjectGuidance(services.deps.rootDir, rules);
+		if (warning) warnings.push(warning);
+		projectGuidance = guidanceIndex(rules);
+	}
 
 	for (const link of progress.portable ? [] : links) {
 		if (link.type === 'confluence') {
@@ -68,18 +77,9 @@ export async function buildContext(
 
 	await services.deps.taskStore.saveRepoContext(jiraKey, repoContext);
 	const acceptanceCriteria = progress.portable ? identifyCriteria(issue.acceptanceCriteria) : undefined;
-	let content = renderContextMarkdown({
-		issue,
-		acceptanceCriteria,
-		repoContext,
-		figmaContexts,
-		confluencePages,
-	});
+	let reportPath: string;
 	if (progress.portable) {
-		const imported = await readIssueImport(
-			path.join(services.deps.stateRoot, 'tasks', jiraKey, 'issue-import.json'),
-			jiraKey
-		);
+		const imported = issueImportSchema.parse(await services.deps.taskStore.loadRequirement(jiraKey));
 		const missing = links.filter(
 			(link) =>
 				['figma', 'confluence'].includes(link.type) &&
@@ -90,11 +90,13 @@ export async function buildContext(
 				'CAPABILITY_UNAVAILABLE',
 				`Import retrieved material for: ${missing.map((link) => link.url).join(', ')}`
 			);
-		content += `\n## Retrieved issue\n${imported.issue.description ?? ''}\n`;
-		content += imported.materials.map((material) => `\n## ${material.reference}\n${material.content}\n`).join('');
+		reportPath = path.join(services.deps.stateRoot, 'tasks', jiraKey, 'repo-context.json');
+	} else {
+		let content = renderContextMarkdown({ issue, acceptanceCriteria, repoContext, figmaContexts, confluencePages });
+		if (progress.classification)
+			content += '\n## Delivery profile\n' + describeProfile(progress.classification) + '\n';
+		reportPath = await services.deps.taskStore.writeReport(jiraKey, 'context.md', content);
 	}
-	if (progress.classification) content += '\n## Delivery profile\n' + describeProfile(progress.classification) + '\n';
-	const reportPath = await services.deps.taskStore.writeReport(jiraKey, 'context.md', content);
 	// A context refresh must not replace a retryable portable failure with a request to regenerate its plan.
 	const retryingPlan =
 		progress.status === 'failed' && progress.portable && (await services.deps.taskStore.loadPlan(jiraKey));
@@ -107,6 +109,7 @@ export async function buildContext(
 
 	const { selection } = await selectMemory(services.deps.rootDir, issue, progress, { role: 'lead' });
 	return {
+		...(projectGuidance && { projectGuidance }),
 		...(selection && { leadMemory: { notice: memoryNotice, ...selection } }),
 		jiraKey,
 		reportPath,
@@ -125,8 +128,7 @@ async function addMaterials(services: WorkflowServices, jiraKey: string, file: s
 			'Materials can only be added to portable tasks started with --issue'
 		);
 	await services.portable.ensureIdle(jiraKey);
-	const importPath = path.join(services.deps.stateRoot, 'tasks', jiraKey, 'issue-import.json');
-	const imported = await readIssueImport(importPath, jiraKey);
+	const imported = issueImportSchema.parse(await services.deps.taskStore.loadRequirement(jiraKey));
 	const raw: unknown = await fs.readJson(file);
 	const added = materialSchema
 		.array()
@@ -135,22 +137,13 @@ async function addMaterials(services: WorkflowServices, jiraKey: string, file: s
 	const byReference = new Map(imported.materials.map((material) => [material.reference, material]));
 	for (const material of added) byReference.set(material.reference, material);
 	imported.materials = [...byReference.values()];
-	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
-	const issue = await services.deps.taskStore.loadIssue(jiraKey);
+	const links = imported.issue.links;
 	for (const { reference } of added) {
 		if (!/^https?:\/\//.test(reference) || links.some((link) => link.url === reference)) continue;
 		const link = { type: linkTypeFor(reference), url: reference, source: 'manual' as const };
 		links.push(link);
-		imported.issue.links.push(link);
-		issue?.links.push(link);
 	}
-	await fs.writeFile(importPath, JSON.stringify(issueImportSchema.parse(imported), null, 2));
-	await services.deps.taskStore.saveProgress(jiraKey, {
-		...progress,
-		requirementsHash: hash(JSON.stringify(imported)),
-	});
-	await services.deps.taskStore.saveLinks(jiraKey, links);
-	if (issue) await services.deps.taskStore.saveIssue(jiraKey, issue);
+	await services.deps.taskStore.saveRequirement(jiraKey, issueImportSchema.parse(imported));
 	await services.deps.taskStore.appendLog(
 		jiraKey,
 		'context.log',

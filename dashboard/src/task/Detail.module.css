@@ -1,0 +1,112 @@
+.heading,
+.title,
+.meta,
+.actions,
+.meta span,
+.actions button,
+.tools {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.heading,
+.title,
+.meta,
+.actions {
+	flex-wrap: wrap;
+}
+.heading {
+	justify-content: space-between;
+	margin: 12px 0 20px;
+	gap: 16px;
+}
+.heading > div {
+	min-width: 0;
+}
+.title h1 {
+	font-size: clamp(21px, 2vw, 27px);
+	letter-spacing: -0.7px;
+	line-height: 1.35;
+	margin: 0;
+}
+.meta {
+	font-size: 13px;
+	color: #626d81;
+	margin-top: 10px;
+	gap: 8px 16px;
+}
+.meta span {
+	gap: 6px;
+}
+.heading button,
+.tools {
+	font: inherit;
+	background: none;
+	border: none;
+	cursor: pointer;
+	color: #4351bd;
+	padding: 0;
+}
+.actions button,
+.tools {
+	font-size: 13px;
+	color: #262c40;
+	gap: 7px;
+	white-space: nowrap;
+}
+.actions button {
+	background: white;
+	border: 1px solid #dcdee6;
+	padding: 8px 13px;
+	box-shadow: 0 1px 2px #151a3208;
+	border-radius: 8px;
+}
+.actions .primary {
+	background: #282a37;
+	border-color: #282a37;
+	color: white;
+}
+.actions button:hover,
+.tools:hover {
+	color: #5247d8;
+	border-color: #5247d8;
+}
+.actions .primary:hover {
+	background: #4439bd;
+	color: white;
+}
+.primary b,
+.tools b {
+	border-radius: 5px;
+	padding: 0 6px;
+	background: #ffda93;
+	color: #764009;
+	font-size: 12px;
+}
+.tools b {
+	background: #e9ecf3;
+	color: #586277;
+}
+.logs {
+	overflow-wrap: anywhere;
+}
+.logs h2 {
+	margin-top: 24px;
+}
+.views {
+	scroll-margin-top: 16px;
+}
+.views :global(.ant-tabs-tabpane) {
+	padding: 20px 24px;
+	border: 1px solid #dfe3ec;
+	background: white;
+	border-radius: 14px;
+}
+@media (max-width: 800px) {
+	.views :global(.ant-tabs-tabpane) {
+		padding: 14px;
+	}
+	.tools {
+		margin-left: 8px;
+	}
+}

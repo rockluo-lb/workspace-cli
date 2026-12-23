@@ -77,6 +77,7 @@ export async function resolveIdentity(root: string, create = false, principal?: 
 	return {
 		...project,
 		store: {
+			root: await realpath(root),
 			userId,
 			home,
 			userDb: path.join(home, 'user.db'),
@@ -86,3 +87,5 @@ export async function resolveIdentity(root: string, create = false, principal?: 
 	};
 }
 export type Identity = Awaited<ReturnType<typeof resolveIdentity>>;
+
+export type MemoryTarget = string | { privateRoot: string };

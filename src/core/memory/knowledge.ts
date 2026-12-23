@@ -1,0 +1,105 @@
+import { isDeepStrictEqual } from 'node:util';
+import { z } from 'zod';
+import { draftSchema, type KnowledgeMeta } from '../../contracts/knowledge.js';
+import { workspaceId } from '../shared/state-paths.js';
+import type { LessonRecord } from '../shared/types.js';
+import { access } from './backend.js';
+import { digest } from './identity.js';
+import { prepareRewrite, readDocument } from './knowledge-document.js';
+import { learningView } from './learning.js';
+import { withMemoryLock } from './palace.js';
+import { normalized, unsafeInput } from './policy.js';
+import { persist } from './store.js';
+
+function classify(root: string, meta: KnowledgeMeta, rule: string): KnowledgeMeta {
+	const { anchor, strategy, target: file, ...rest } = meta;
+	const fallback = { ...rest, ...(file && { target: file }), strategy: 'rewrite' as const };
+	if (!file || !anchor || !strategy || strategy === 'rewrite') return fallback;
+	try {
+		const proposal = { ...meta, documentHash: digest(readDocument(root, file).body) };
+		prepareRewrite(root, file, '', { meta: proposal, rule });
+		return proposal;
+	} catch {
+		return fallback;
+	}
+}
+
+export function distill(root: string, input: unknown, dryRun = false) {
+	const drafts = z.array(draftSchema).max(50).parse(input);
+	return withMemoryLock(() =>
+		access(root, !dryRun, (rows, target) => {
+			if (!target) throw Error('Active project library required.');
+			const { lib, actor } = target;
+			const items = learningView(root, lib.db, actor, rows);
+			const documents = lib.db.prepare('SELECT file,content FROM guidance WHERE kind=?').all('rule');
+			return drafts.map(({ rule, sources, ...fields }) => {
+				if (unsafeInput(rule, ...Object.values(fields))) throw Error('Unsafe knowledge.');
+				const knowledge = classify(root, fields, rule);
+				const evidence = [...new Set(sources)].flatMap((source) => {
+					const item = items.find((row) => row.id === source);
+					if (
+						!item ||
+						item.knowledge ||
+						item.status === 'rejected' ||
+						item.paused ||
+						item.state === 'rejected'
+					)
+						throw Error('Unavailable evidence: ' + source);
+					return item.tasks.map((jiraKey) => ({ jiraKey, source }));
+				});
+				const covered = documents.find((doc) => normalized(String(doc.content)).includes(normalized(rule)));
+				if (covered && knowledge.strategy !== 'replace') return { outcome: 'covered', file: covered.file };
+				const id = digest(
+					JSON.stringify([
+						'knowledge',
+						workspaceId(root),
+						knowledge.category,
+						normalized(knowledge.scenario),
+						normalized(rule),
+					])
+				).slice(0, 12);
+				const previous = rows.find((row) => row.id === id);
+				if (previous && (!previous.knowledge || previous.status === 'rejected'))
+					return { id, outcome: 'skipped' };
+				const refresh =
+					previous?.status === 'pending' &&
+					fields.strategy &&
+					previous.text === rule &&
+					!isDeepStrictEqual(previous.knowledge, knowledge);
+				if (refresh && previous) {
+					previous.knowledge = knowledge;
+					if (!dryRun)
+						lib.db
+							.prepare('UPDATE revision SET applies_to=? WHERE memory_id=? AND version=1')
+							.run(JSON.stringify(knowledge), id);
+				}
+				const added = evidence.filter(
+					(e) => !previous?.evidence.some((old) => old.source === e.source && old.jiraKey === e.jiraKey)
+				);
+				if (!added.length)
+					return {
+						id,
+						outcome: refresh ? 'updated' : 'duplicate',
+						strategy: previous?.knowledge?.strategy ?? 'rewrite',
+					};
+				const lesson: LessonRecord = previous ?? {
+					id,
+					kind: 'review' as const,
+					status: 'pending' as const,
+					scope: workspaceId(root),
+					text: rule,
+					knowledge,
+					evidence: [],
+				};
+				lesson.evidence.push(...added);
+				if (!previous) rows.push(lesson);
+				if (!dryRun) persist(lib, actor, lesson);
+				return {
+					id,
+					strategy: lesson.knowledge?.strategy ?? 'rewrite',
+					outcome: previous ? 'merged' : 'pending',
+				};
+			});
+		})
+	);
+}

@@ -131,10 +131,10 @@ async function activeWorker() {
 		jiraKey: key,
 		branch: 'feat',
 		commits: [],
-		completedSteps: [],
 		status: 'coding' as const,
 		portable: { runId: base.runId, baseSha: 'base', leadSessionId: 'lead' },
 	};
+	await taskStore.saveIssue(key, { key, summary: '保存', links: [], labels: [], acceptanceCriteria: ['保存成功'] });
 	await taskStore.saveProgress(key, progress);
 	const attemptId = randomUUID();
 	const task = taskStore.taskDir(key);

@@ -3,6 +3,7 @@ import fs from 'fs-extra';
 import type { BriefRole } from '../../core/shared/types.js';
 import type { AppContext } from '../runtime.js';
 import { guideLead, printAfterWrite, printValue } from '../runtime.js';
+import { workflowInput } from '../workflow-files.js';
 
 export function registerDispatchCommands(program: Command, getApp: () => Promise<AppContext>) {
 	program
@@ -14,6 +15,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 				'step',
 				'note',
 				'takeover',
+				'replaceStoppedReviewer',
 			])
 		)
 		.addOption(
@@ -31,6 +33,10 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 			(value: string, previous: string[] = []) => [...previous, value]
 		)
 		.option('--takeover <attempt>', 'Continue inspected in-scope edits from a stopped coding attempt')
+		.option(
+			'--replace-stopped-reviewer <oldId>',
+			'Transfer a confirmed stopped reviewer to this fresh review session before building its brief'
+		)
 		.requiredOption('--session <id>', 'Session or agent ID of the host-created worker')
 		.description('Register a waiting worker using an existing attempt or a new role brief')
 		.action(
@@ -38,6 +44,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 				key: string,
 				options: {
 					attempt?: string;
+					replaceStoppedReviewer?: string;
 					takeover?: string;
 					role?: Exclude<BriefRole, 'lead'>;
 					step?: number;
@@ -52,7 +59,7 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 					printValue('Register Dispatch', await portable.activeBrief(key));
 					guideLead(
 						'wait',
-						'Send resultTemplate and deltaPath (continuous context) or jsonPath (full brief). The worker returns compact JSON only. CLI owns report.md.'
+						'Send templatePath (fill only its template object) and focusPath (jsonPath on demand) or deltaPath with retained context. Include recoveryPath on handover. Save exact returned JSON to resultDraftPath or pass it via --from - on stdin. CLI owns report.md.'
 					);
 					return;
 				}
@@ -63,6 +70,21 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 						: options.step !== undefined
 				)
 					throw new InvalidArgumentError('Only --role coding requires a positive --step');
+				if (options.replaceStoppedReviewer !== undefined) {
+					if (
+						!['plan-review', 'branch-review'].includes(options.role) ||
+						options.takeover ||
+						!options.replaceStoppedReviewer.trim()
+					)
+						throw new InvalidArgumentError('Only a fresh review can replace a stopped reviewer');
+					await portable.replaceReviewer(
+						key,
+						options.session,
+						options.note?.join(' ') || 'Previous reviewer unavailable in host',
+						true,
+						options.replaceStoppedReviewer
+					);
+				}
 				const brief = await portable.buildBrief(key, {
 					role: options.role,
 					stepId: options.step,
@@ -78,13 +100,13 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 				printValue('Register Dispatch', { ...brief, ...dispatch });
 				guideLead(
 					'wait',
-					'Send resultTemplate and deltaPath (continuous context) or jsonPath (full brief). The worker returns compact JSON only. CLI owns report.md.'
+					'Send templatePath (fill only its template object) and focusPath (jsonPath on demand) or deltaPath with retained context. Include recoveryPath on handover. Save exact returned JSON to resultDraftPath or pass it via --from - on stdin. CLI owns report.md.'
 				);
 			}
 		);
 	program
 		.command('finish <key>')
-		.requiredOption('--from <path>', 'Coding result JSON returned by the assigned Dev')
+		.requiredOption('--from <path>', 'Assigned resultDraftPath or - for stdin')
 		.description('Accept a coding result and commit only a passing checked step')
 		.action(async (key: string, options: { from: string }) => {
 			const app = await getApp();
@@ -92,7 +114,10 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 			const active = await portable.activeBrief(key);
 			if (!active?.step)
 				throw Error('Finish needs an active coding dispatch. Check vibe resume ' + key + ' before retrying.');
-			const receipt = await portable.acceptFile(key, await fs.readFile(options.from));
+			const receipt = await portable.acceptFile(
+				key,
+				await fs.readFile(await workflowInput(app, active.resultDraftPath, options.from))
+			);
 			if (receipt.verdict !== 'pass') return printAfterWrite(app, key, 'Accept Result', receipt);
 			printValue('Accept Result', receipt);
 			try {
@@ -111,11 +136,16 @@ export function registerDispatchCommands(program: Command, getApp: () => Promise
 	program
 		.command('result')
 		.argument('<jiraKey>')
-		.requiredOption('--from <path>', 'Role-result JSON returned by the worker')
+		.requiredOption('--from <path>', 'Assigned resultDraftPath or - for stdin')
 		.description('Validate and retain the active role result')
 		.action(async (key: string, options: { from: string }) => {
 			const app = await getApp();
-			const receipt = await app.orchestrator.portable.acceptFile(key, await fs.readFile(options.from));
+			const active = await app.orchestrator.portable.activeBrief(key);
+			if (!active) throw Error('No active dispatch. Check vibe resume ' + key);
+			const receipt = await app.orchestrator.portable.acceptFile(
+				key,
+				await fs.readFile(await workflowInput(app, active.resultDraftPath, options.from))
+			);
 			await printAfterWrite(app, key, 'Accept Result', receipt);
 		});
 	program

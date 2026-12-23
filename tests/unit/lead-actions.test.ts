@@ -54,7 +54,6 @@ async function setup(combined = false) {
 		status: 'planned',
 		branch: 'feat',
 		commits: [],
-		completedSteps: [],
 		sensitiveRequirements: ['Permission change'],
 		human: combined ? { escalation: ['Confirm shared API'] } : undefined,
 	});

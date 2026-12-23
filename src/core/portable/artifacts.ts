@@ -19,13 +19,21 @@ export function planVersion(plan: ExecutionPlan) {
 	return hash(JSON.stringify({ ...plan, steps: plan.steps.map(({ status: _status, ...step }) => step) }));
 }
 
+export function taskHead(progress: ProgressState) {
+	const fix = progress.fixes
+		?.slice()
+		.reverse()
+		.find((f) => f.sha && f.afterSteps === progress.commits.length);
+	return fix?.sha ?? progress.commits.at(-1)?.sha ?? progress.portable?.baseSha;
+}
+
 export async function snapshot(root: string, progress: ProgressState, plan: ExecutionPlan, contextHash?: string) {
 	const git = simpleGit(root);
 	const branch = (await git.branchLocal()).current;
 	if (branch !== progress.branch)
 		throw new AppError('BASE_BRANCH_CHANGED', `Expected branch ${progress.branch}, got ${branch}`);
 	const headSha = await git.revparse(['HEAD']);
-	if (progress.portable && headSha !== (progress.commits.at(-1)?.sha ?? progress.portable.baseSha))
+	if (progress.portable && headSha !== taskHead(progress))
 		throw new AppError(
 			'BASE_BRANCH_CHANGED',
 			'Unexpected HEAD. Preserve all work and inspect vibe recover ' +

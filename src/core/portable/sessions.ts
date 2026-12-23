@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
+import { devOwner } from '../../contracts/dev.js';
 import { briefSchema, type RoleBrief } from '../contracts/brief-schema.js';
-import { devOwner } from '../contracts/dev.js';
 import type { DevSession, ResumeResult } from '../shared/types.js';
 import { hash } from './artifacts.js';
 
@@ -92,6 +92,7 @@ export function codingDelta(previous: RoleBrief, current: RoleBrief, briefHash: 
 		step: current.step,
 		removed: Object.keys(previous).filter((k) => !Object.hasOwn(current, k)),
 		...changed,
+		requirementRevisions: current.requirementRevisions ?? [],
 		changedSources: current.contextSources.filter((s) => !sources.has(JSON.stringify(s))),
 		removedSourceIds: previous.contextSources
 			.filter((s) => !current.contextSources.some((c) => c.id === s.id))

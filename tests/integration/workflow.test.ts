@@ -6,7 +6,20 @@ import { pendingDecision, recordDecision } from '../../src/core/approval/decisio
 import { createApp } from '../../src/core/create-app.js';
 import { hash } from '../../src/core/portable/artifacts.js';
 import { resolveWorkspaceStateDir, workspaceId } from '../../src/core/shared/state-paths.js';
+import type { ExecutionPlan, ProgressState } from '../../src/core/shared/types.js';
 import { createTempDir, initGitRepo, run, useTempStateRoot } from '../helpers/test-env.js';
+
+function commitOpenSteps(root: string, plan: ExecutionPlan, progress: ProgressState) {
+	for (const step of plan.steps) {
+		if (step.status === 'committed') continue;
+		run('git', ['commit', '--allow-empty', '-m', step.commitMessage], root);
+		progress.commits.push({
+			step: step.id,
+			sha: run('git', ['rev-parse', 'HEAD'], root),
+			message: step.commitMessage,
+		});
+	}
+}
 
 async function confirmPending(app: Awaited<ReturnType<typeof createApp>>, key: string) {
 	const pending = pendingDecision((await app.taskStore.loadProgress(key))!, await app.taskStore.loadPlan(key));
@@ -175,7 +188,7 @@ describe('workflow integration', () => {
 					{
 						id,
 						status: 'covered',
-						evidence: [{ reference: 'plan.md', observation: 'README update mapped to step 1' }],
+						evidence: [{ reference: 'plan.json', observation: 'README update mapped to step 1' }],
 					},
 				],
 			});
@@ -410,8 +423,8 @@ describe('workflow integration', () => {
 		await fs.writeFile(shot.file, modified);
 		await expect(app.orchestrator.portable.requirePass('PJ-1', 'verify')).rejects.toThrow(/Screenshot changed/);
 		await fs.writeFile(shot.file, png);
-		await app.orchestrator.addFixStep('PJ-1', 'Correct wording', ['README.md']);
-		await approvePlan();
+		const repair = await app.orchestrator.addFixStep('PJ-1', 'Correct wording', ['README.md']);
+		expect(repair.nextAction).toContain('--role coding --step 2');
 		await expect(app.orchestrator.portable.requirePass('PJ-1', 'branch-review')).rejects.toThrow(/current passing/);
 		// A later step reuses its developer with a new attempt and current brief.
 		expect((await app.orchestrator.resumeTask('PJ-1')).devSession).toMatchObject({
@@ -450,7 +463,60 @@ describe('workflow integration', () => {
 		await expect(
 			app.orchestrator.portable.accept('PJ-1', { ...secondResult, acceptance: [{ id, status: 'covered' }] })
 		).rejects.toThrow(/requires acceptance evidence/);
-		await app.orchestrator.portable.accept('PJ-1', secondResult);
+		const finding = {
+			step: 2,
+			file: 'README.md',
+			trigger: 'Reading instructions',
+			impact: 'Missing context',
+			evidence: checkedFiles,
+		};
+		await app.orchestrator.portable.accept('PJ-1', {
+			...secondResult,
+			verdict: 'fail',
+			findings: [
+				{ ...finding, id: 'BR-1', problem: 'Incomplete wording', suggestedChange: 'Add example' },
+				{ ...finding, id: 'BR-2', problem: 'No reference', suggestedChange: 'Add link' },
+			],
+		});
+		const first = await app.orchestrator.addFixStep('PJ-1', 'Add example', [], { findingIds: ['BR-1'] });
+		expect(first.expectedFiles).toEqual(['README.md']);
+		await expect(app.orchestrator.addFixStep('PJ-1', 'Duplicate', [], { findingIds: ['BR-1'] })).rejects.toThrow(
+			/already references/
+		);
+		await expect(
+			app.orchestrator.addFixStep('PJ-1', 'Expand', ['outside.ts'], { acceptanceIds: [id] })
+		).rejects.toThrow(/only repairs/);
+		const queued = await app.orchestrator.addFixStep('PJ-1', 'Add link', [], { findingIds: ['BR-2'] });
+		expect(queued.nextAction).toContain('--step ' + first.stepId);
+		for (const [stepId, description] of [
+			[first.stepId, 'Example'],
+			[queued.stepId, 'Link'],
+		] as const) {
+			expect((await app.orchestrator.resumeTask('PJ-1')).nextAction).toContain('--role coding --step ' + stepId);
+			const correction = await makeBrief('coding', 'coding-1', stepId);
+			expect(correction.brief.step.reviewSource.attemptId).toBe(second.base.attemptId);
+			await fs.appendFile(path.join(root, 'README.md'), description + '\n');
+			const checksAfterFix = await app.orchestrator.executeStep('PJ-1', stepId);
+			const handoffAfterFix = await app.orchestrator.recordHandoff('PJ-1', stepId, description);
+			await app.orchestrator.portable.accept('PJ-1', {
+				...correction.base,
+				step: stepId,
+				changedFiles: ['README.md'],
+				checks: checksAfterFix.verifyResults,
+				handoffPath: handoffAfterFix.logPath,
+			});
+			await app.orchestrator.commitStep('PJ-1', stepId);
+		}
+		expect((await app.orchestrator.resumeTask('PJ-1')).actionKind).toBe('branch-review');
+		const followupReview = await makeBrief('branch-review', 'review-1');
+		expect(followupReview.brief.reviewBaseSha).toBe(second.brief.repository.headSha);
+		await app.orchestrator.portable.accept('PJ-1', {
+			...secondResult,
+			...followupReview.base,
+			baseSha: followupReview.brief.reviewBaseSha,
+			headSha: followupReview.brief.repository.headSha,
+			resolvedFindingIds: ['BR-1', 'BR-2'],
+		});
 		await app.orchestrator.portable.requirePass('PJ-1', 'branch-review');
 
 		// A browser blocker can be cleared without rerunning successful checks or accepting stale evidence.
@@ -515,20 +581,27 @@ describe('workflow integration', () => {
 		});
 		const refreshed = await app.orchestrator.buildBrief('PJ-1', { role: 'branch-review' });
 		expect((await fs.readJson(refreshed.jsonPath!)).reviewBaseSha).toBe(branch.brief.repository.baseSha);
-		const links = (await app.taskStore.loadLinks('PJ-1')) ?? [];
+		const requirement = await app.taskStore.loadRequirement('PJ-1');
+		const links = requirement!.issue.links;
+		expect(requirement?.materials).toContainEqual(await fs.readJson(material));
+		const files = await fs.readdir(path.join(stateRoot, 'tasks/PJ-1'));
+		expect(files).toContain('requirement.json');
+		for (const legacy of ['issue-import.json', 'issue.json', 'links.json']) expect(files).not.toContain(legacy);
 		expect(links.some((link) => link.type === 'figma' && link.source === 'manual')).toBe(true);
-		expect(await fs.readFile(path.join(stateRoot, 'tasks/PJ-1/reports/context.md'), 'utf8')).toContain(
-			'Delivered design for the empty state'
-		);
+		expect(await fs.pathExists(path.join(stateRoot, 'tasks/PJ-1/reports/context.md'))).toBe(false);
+		const retained = await fs.readJson(refreshed.jsonPath!);
+		expect((await fs.readJson(retained.contextPath)).materials).toContainEqual(await fs.readJson(material));
+		expect(refreshed.reportPath).toBe(refreshed.jsonPath);
+		expect(await fs.pathExists(path.join(path.dirname(refreshed.jsonPath!), 'brief.md'))).toBe(false);
 		expect(await fs.pathExists(coding.built.jsonPath!)).toBe(true);
 		expect(await fs.pathExists(branch.built.jsonPath!)).toBe(true);
 
 		// Worker time is taken from dispatch to acceptance or cancellation, not from human hours.
 		const record = await app.orchestrator.productivity.build('PJ-1');
 		const retro = await app.orchestrator.retroTask('PJ-1');
-		expect(retro.counts).toMatchObject({ repairSteps: 1, branchReviews: 2, blockedAttempts: 1 });
+		expect(retro.counts).toMatchObject({ repairSteps: 3, branchReviews: 3, blockedAttempts: 1 });
 		expect(record.agentExecution.source).toBe('recorded');
-		expect(record.rework).toMatchObject({ followUpSteps: 1, branchReviewRounds: 2, failedBranchReviews: 0 });
+		expect(record.rework).toMatchObject({ followUpSteps: 3, branchReviewRounds: 3, failedBranchReviews: 1 });
 	}, 60_000);
 
 	it('extends the plan, commits lead tweaks and records commits made outside vibe', async () => {
@@ -547,8 +620,7 @@ describe('workflow integration', () => {
 			const plan = await app.taskStore.loadPlan('CRMCN-77');
 			const progress = await app.taskStore.loadProgress('CRMCN-77');
 			if (!plan || !progress) throw new Error('missing state');
-			plan.steps = plan.steps.map((step) => ({ ...step, status: 'committed' as const }));
-			await app.taskStore.savePlan('CRMCN-77', plan);
+			commitOpenSteps(rootDir, plan, progress);
 			await app.taskStore.saveProgress('CRMCN-77', { ...progress, status: 'pr_ready' });
 		};
 		await markDone();
@@ -614,7 +686,12 @@ describe('workflow integration', () => {
 
 		const plan = await app.orchestrator.generatePlan('CRMCN-1234');
 		expect(plan.plan.steps.length).toBeGreaterThanOrEqual(3);
-		expect(await fs.pathExists(path.join(stateRoot, 'tasks/CRMCN-1234/plan.md'))).toBe(true);
+		expect(await fs.pathExists(path.join(stateRoot, 'tasks/CRMCN-1234/plan.md'))).toBe(false);
+		expect(await fs.readJson(plan.reportPath)).toEqual({
+			...plan.plan,
+			steps: plan.plan.steps.map(({ status: _status, ...step }) => step),
+		});
+		expect(await app.taskStore.loadPlan('CRMCN-1234')).toEqual(plan.plan);
 
 		await expect(app.orchestrator.executeStep('CRMCN-1234', 1, { dryRun: true })).rejects.toThrow(/not approved/);
 
@@ -904,15 +981,13 @@ describe('workflow integration', () => {
 			throw new Error('missing progress');
 		}
 		progress.status = 'pr_ready';
-		await app.taskStore.saveProgress('CRMCN-56', progress);
+
 		const plan = await app.taskStore.loadPlan('CRMCN-56');
 		if (!plan) {
 			throw new Error('missing plan');
 		}
-		for (const step of plan.steps) {
-			step.status = 'committed';
-		}
-		await app.taskStore.savePlan('CRMCN-56', plan);
+		commitOpenSteps(rootDir, plan, progress);
+		await app.taskStore.saveProgress('CRMCN-56', progress);
 
 		const retro = await app.orchestrator.retroTask('CRMCN-56');
 		expect(await fs.readFile(retro.reportPath, 'utf8')).toContain('Retrospective · CRMCN-56');
@@ -1017,12 +1092,11 @@ describe('workflow integration', () => {
 		if (!plan) {
 			throw new Error('missing plan');
 		}
-		plan.steps = plan.steps.map((step) => ({ ...step, status: 'committed' as const }));
-		await app.taskStore.savePlan('CRMCN-88', plan);
 		const progress = await app.taskStore.loadProgress('CRMCN-88');
 		if (!progress) {
 			throw new Error('missing progress');
 		}
+		commitOpenSteps(rootDir, plan, progress);
 		await app.taskStore.saveProgress('CRMCN-88', { ...progress, status: 'coding' });
 		app.config.verify.taskCommands = ['pnpm test'];
 		await expect(app.orchestrator.verifyTask('CRMCN-88')).rejects.toThrow(/no applicable checks/);
@@ -1067,8 +1141,7 @@ describe('workflow integration', () => {
 		if (!plan || !progress) {
 			throw new Error('missing state');
 		}
-		plan.steps = plan.steps.map((step) => ({ ...step, status: 'committed' as const }));
-		await app.taskStore.savePlan('CRMCN-99', plan);
+		commitOpenSteps(rootDir, plan, progress);
 		await app.taskStore.saveProgress('CRMCN-99', { ...progress, status: 'coding' });
 		await expect(app.orchestrator.preparePR('CRMCN-99')).rejects.toThrow(/not pr_ready/);
 

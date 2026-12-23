@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import { devSchema } from '../../contracts/dev.js';
 import { AppError } from '../shared/errors.js';
-import { devSchema } from './dev.js';
 
 const text = z.string().trim().min(1);
 export const evidenceKind = z.enum(['static', 'unit', 'integration', 'browser', 'api', 'network', 'visual', 'manual']);

@@ -2,6 +2,14 @@ import { z } from 'zod';
 const count = z.number().int().nonnegative();
 const counts = z.object({ approved: count, pending: count, rejected: count });
 export const palaceSchema = z.object({
+	guidance: z
+		.object({
+			updatedAt: z.string(),
+			sources: z.array(
+				z.object({ file: z.string(), description: z.string().optional(), kind: z.enum(['rule', 'skill']) })
+			),
+		})
+		.optional(),
 	workspace: z.string(),
 	projectId: z.string(),
 	source: z.literal('local'),

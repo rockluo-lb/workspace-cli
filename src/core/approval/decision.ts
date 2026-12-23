@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
+import { activeRequirements } from '../planning/plan-trace.js';
 import { hash, planVersion } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
 import type { ExecutionPlan, JiraIssueContext, ProgressState, TaskStore } from '../shared/types.js';
@@ -49,6 +50,16 @@ export interface DecisionState {
 	approvals?: Array<{ value: Approval; at: string; request?: DecisionRequest }>;
 }
 
+// Only active behavior and scope drive consent. Full trace history still binds technical receipts.
+function approvalRevisions(plan: ExecutionPlan) {
+	return activeRequirements(plan.requirementRevisions).map(({ decision, source, stepIds, acceptanceIds }) => ({
+		decision: decision.trim(),
+		source,
+		stepIds: [...stepIds].sort((a, b) => a - b),
+		acceptanceIds: [...acceptanceIds].sort(),
+	}));
+}
+
 // In-scope repairs and check commands still invalidate technical receipts.
 function architectureVersion(plan: ExecutionPlan) {
 	const initial = plan.steps.filter((step) => step.origin !== 'fix' && step.origin !== 'tweak');
@@ -63,7 +74,9 @@ function architectureVersion(plan: ExecutionPlan) {
 	const steps = plan.steps
 		.filter((step) => initial.includes(step) || step.expectedFiles.some((file) => !covered(file)))
 		.map((step) => ({ ...step, expectedFiles: [...step.expectedFiles].sort(), verifyCommands: [] }));
-	return planVersion({ ...plan, steps });
+	if (!plan.requirementRevisions && !plan.appliedAmendments) return planVersion({ ...plan, steps });
+	const { appliedAmendments: _history, requirementRevisions: _trace, ...scopePlan } = plan;
+	return hash(JSON.stringify([planVersion({ ...scopePlan, steps }), approvalRevisions(plan)]));
 }
 
 export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | null) {
@@ -98,7 +111,7 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 				!plan.decisions?.some((d) => d.source === 'user' && d.question.trim() === q.trim() && d.answer.trim())
 		),
 		...(progress.sensitiveRequirements ?? []),
-		...(plan.requirementRevisions ?? []).map((r) => r.decision),
+		...approvalRevisions(plan).map((r) => r.decision),
 	];
 	const architecture = [
 		...(change?.stage === 'architecture' ? [change.reason] : []),
@@ -110,15 +123,15 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 		...(state?.escalation ?? []),
 	];
 	if (progress.classification?.profile === 'complex' && !architecture.length) architecture.push('Complex delivery');
-	const inputs = [
+	const inputs = (version?: string) => [
 		key,
 		progress.portable?.runId ?? progress.statusHistory?.[0]?.at,
 		progress.targetRoot,
-		progress.requirementsHash,
+		version,
 		state?.revision,
 		plan.spec,
 		plan.decisions,
-		plan.requirementRevisions,
+		plan.requirementRevisions && approvalRevisions(plan),
 	];
 	const requests: { stage: Approval['stage']; reasons: string[]; digest: string; nextAction: string }[] = [];
 	for (const [stage, rawReasons] of [
@@ -127,21 +140,34 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 	] as const) {
 		const reasons = [...new Set(rawReasons)];
 		if (!reasons.length) continue;
-		const digest = hash(
-			JSON.stringify([stage, inputs, reasons, stage === 'architecture' ? architectureVersion(plan) : undefined])
-		);
+		const architectureHash = stage === 'architecture' ? architectureVersion(plan) : undefined;
+		const digestFor = (version?: string) =>
+			hash(JSON.stringify([stage, inputs(version), reasons, architectureHash]));
+		const digest = digestFor(progress.requirementsHash);
 		const existing = state?.approvals
 			?.slice()
 			.reverse()
 			.find((a) => a.value.stage === stage);
-		if (existing?.value.digest === digest && existing.value.jiraKey === key) {
+		if (
+			existing?.value.jiraKey === key &&
+			(existing.value.digest === digest ||
+				(progress.legacyRequirementsHash &&
+					existing.value.digest === digestFor(progress.legacyRequirementsHash)))
+		) {
 			receipt.parse(existing.value);
 			continue;
 		}
 		requests.push({ stage, reasons, digest, nextAction: `vibe decision ${key}` });
 	}
 	const [first, second] = requests;
-	if (first) return { ...first, second };
+	if (!first) return;
+	const subject = second ? '需求范围及架构方案' : first.stage === 'requirement' ? '需求范围' : '架构方案';
+	const approvalId = 'D-' + (second ? hash(first.digest + second.digest) : first.digest).slice(0, 12);
+	const question = {
+		title: `${key} · 是否同意本次${subject}？`,
+		options: [`同意本次${subject}`, '需要调整', '暂停本次任务'],
+	};
+	return { ...first, second, subject, approvalId, question };
 }
 
 export function requireDecisions(progress: ProgressState, plan: ExecutionPlan | null) {

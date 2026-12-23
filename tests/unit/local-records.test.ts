@@ -93,7 +93,6 @@ it('syncs only main-session names, including lines completed later, without reta
 		targetRoot: '/repo',
 		branch: 'main',
 		commits: [],
-		completedSteps: [],
 		status: 'initialized',
 		statusHistory: [{ status: 'initialized', at: timestamp }],
 		portable: { runId: run, baseSha: 'base', leadSessionId: sessionId },

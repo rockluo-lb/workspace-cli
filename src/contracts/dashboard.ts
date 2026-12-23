@@ -1,20 +1,13 @@
 import { z } from 'zod';
+import { hostToolSchema } from './host-usage.js';
+import { reviewHistory } from './review-history.js';
+import { attemptSchema, keySchema, statuses } from './task-activity.js';
 import { todoSchema, todoToken } from './todos.js';
 
 const str = z.string();
 const list = z.array(str);
 const count = z.number().int().nonnegative();
-export const keySchema = str.regex(/^[A-Z][A-Z0-9_]*-\d+$/);
-export const statuses = [
-	'Planning',
-	'Awaiting Decision',
-	'Developing',
-	'Reviewing',
-	'Verifying',
-	'Blocked',
-	'Ready',
-	'Aborted',
-] as const;
+export { keySchema, statuses } from './task-activity.js';
 export const decisionAction = z.enum(['approve', 'request-changes']);
 export type DecisionAction = z.infer<typeof decisionAction>;
 export const decisionInput = z.strictObject({
@@ -45,7 +38,7 @@ export const feedbackInput = decisionInput.omit({ digest: true }).extend({
 });
 export const fixInput = feedbackInput
 	.omit({ reason: true })
-	.extend({ feedbackId: z.uuid(), fileIndexes: z.array(count).min(1).max(256) });
+	.extend({ feedbackId: z.uuid(), failed: z.boolean().optional(), fileIndexes: z.array(count).min(1).max(256) });
 export type FeedbackInput = z.infer<typeof feedbackInput>;
 export type FixInput = z.infer<typeof fixInput>;
 export type DashboardAction = DecisionAction | 'feedback' | 'fixes';
@@ -82,31 +75,29 @@ const outcome = z.object({
 	reason: str.optional(),
 	evidence: z.array(z.object({ kind: str.optional(), reference: str, observation: str })).optional(),
 });
-const attempt = z.object({
-	active: z.boolean().optional(),
-	dev: str.optional(),
-	step: count.optional(),
-	devAction: z.enum(['CREATE', 'RESUME', 'REPLACE']).optional(),
-	sessionRef: str.optional(),
-	incremental: z.boolean().optional(),
-	id: str,
-	role: str,
-	dispatchedAt: str.optional(),
-	acceptedAt: str.optional(),
-	stoppedAt: str.optional(),
-	verdict: str.optional(),
-	notes: list,
-	current: z.boolean().optional(),
-});
-export const hostToolSchema = z.strictObject({
-	kind: z.enum(['skill', 'mcp', 'tool']),
-	name: z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,159}$/),
-	source: z.enum(['claude', 'host']),
-	count: z.number().int().positive(),
-});
 export const detailSchema = summarySchema.extend({
 	actionKind: str.optional(),
+	fixes: z
+		.array(
+			z.object({
+				id: str,
+				description: str,
+				commitMessage: str,
+				dev: str.optional(),
+				createdAt: str,
+				completedAt: str.optional(),
+				sha: str.optional(),
+				note: str.optional(),
+				expectedFiles: list,
+				acceptanceIds: list.optional(),
+				todoToken: str.optional(),
+				reviewSource: z.object({ findingIds: list }).optional(),
+				checks: z.array(z.object({ command: str, code: z.number() })).optional(),
+			})
+		)
+		.optional(),
 	todos: z.array(todoSchema).default([]),
+	hosts: list.optional(),
 	hostUsage: z.array(hostToolSchema).default([]),
 	branch: str,
 	currentStep: count.optional(),
@@ -123,9 +114,12 @@ export const detailSchema = summarySchema.extend({
 				z.object({
 					id: count,
 					title: str,
+					sha: str.optional(),
 					description: str,
 					status: str,
 					origin: str.optional(),
+					todoToken: todoToken.optional(),
+					reviewSource: z.object({ attemptId: str, findingIds: list }).optional(),
 					expectedFiles: list,
 					dev: str.optional(),
 				})
@@ -134,8 +128,9 @@ export const detailSchema = summarySchema.extend({
 		.nullable(),
 	timeline: z.array(event),
 	scores: list,
-	attempts: z.array(attempt),
-	reviews: z.array(attempt),
+	attempts: z.array(attemptSchema),
+	reviews: reviewHistory.default([]),
+
 	guidance: list,
 	matrix: z.array(
 		z.object({
@@ -153,6 +148,7 @@ export const detailSchema = summarySchema.extend({
 					at: str,
 					attemptId: str,
 					stepId: count.optional(),
+					fixId: str.optional(),
 					canFix: z.boolean(),
 					state: z.enum(['open', 'coding', 'review', 'verify', 'passed']),
 				})

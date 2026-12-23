@@ -69,11 +69,41 @@ export async function verifyTask(
 	const waitsForAcceptance = progress.portable || plan.spec?.verificationMethods;
 	if (!waitsForAcceptance)
 		await services.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(verifying, 'pr_ready'));
+	// Incomplete historical evidence must never block a fresh verification.
+	let reuseFallback: string | undefined;
+	const prior =
+		progress.portable && !reused
+			? await services.portable
+					.repairEvidence(jiraKey, (reason) => {
+						reuseFallback = reason;
+					})
+					.catch(() => {
+						reuseFallback = '历史证据无法核实，需重新验收。';
+						return undefined;
+					})
+			: undefined;
 	const outcome = waitsForAcceptance ? 'command checks passed; waiting for the acceptance result' : 'passed';
 	await services.deps.taskStore.appendLog(jiraKey, 'verify.log', `Task verification ${outcome} for ${jiraKey}`);
 	return {
 		jiraKey,
 		reusedFrom: reused?.attemptId,
+		...(!prior &&
+			!reused &&
+			progress.portable &&
+			(progress.fixes?.length || plan.steps.at(-1)?.origin === 'fix') && {
+				reuseFallback: reuseFallback ?? '没有满足当前版本、检查和范围要求的历史通过证据。',
+			}),
+		...(prior && {
+			reuseCandidates: {
+				attemptId: prior.attemptId,
+				headSha: prior.headSha,
+				receiptPath: prior.receiptPath,
+				ids: prior.acceptance.map((a) => a.id),
+				recheckIds: (plan.acceptanceCriteria ?? [])
+					.map((c) => c.id)
+					.filter((id) => !prior.acceptance.some((a) => a.id === id)),
+			},
+		}),
 		reportPath,
 		results,
 	};
@@ -101,7 +131,7 @@ export async function requireDelivery(services: WorkflowServices, jiraKey: strin
 
 export async function preparePR(services: WorkflowServices, jiraKey: string): Promise<PRResult> {
 	const issue = await requireIssue(services, jiraKey);
-	const links = (await services.deps.taskStore.loadLinks(jiraKey)) ?? [];
+	const links = issue.links;
 	const { plan, progress, verified } = await requireDelivery(services, jiraKey, 'pr');
 	const acceptance = verified?.role === 'verify' ? verified.acceptance : undefined;
 	const prContext =

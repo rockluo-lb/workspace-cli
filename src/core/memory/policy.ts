@@ -4,9 +4,8 @@ import { digest } from './identity.js';
 import { mergeLessons, type LessonCandidate } from './lessons.js';
 import { audit, persist, type Library } from './store.js';
 
-export function normalized(text: string) {
-	return text.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
-}
+import { normalized } from './terms.js';
+export { normalized };
 
 // Drop the entire candidate when we cannot safely separate the secret from its context.
 const unsafe = [

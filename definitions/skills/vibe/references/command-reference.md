@@ -1,34 +1,36 @@
 # Command reference
 
-Use `vibe COMMAND --help` for flags. Lead runs commands in the target project and handles user questions in chat. Store input and result files outside the worktree.
+Use `vibe COMMAND --help` for flags. Lead runs commands in the target project and handles user questions in chat. Pipe workflow JSON on stdin with `-` or write only to the assigned paths from Vibe.
+
+The JSON flags `--issue -`, `--add-material -` and `--from -` read stdin. Alternatively, substitute the exact absolute path returned for the input. Use the intake path for the issue, planDraftPath for plan, amendmentPath for plan --amend, materialPath for context and resultDraftPath for the active attempt only. Attachments and screenshots retain their own import commands. Use `--host NAME` or `VIBE_HOST` for optional host attribution. Never include the host in a filename.
 
 ## Intake and decisions
 
 1. Read `vibe skill` and run `vibe resume KEY`. Use `vibe show KEY --files` to locate task records.
-2. On `TASK_NOT_INITIALIZED` run `vibe start KEY --issue /absolute/issue.json`. The CLI takes Lead's ID from `CODEX_THREAD_ID`, `CODEX_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`. Supply `--lead-session ID` when needed. Use `--base REF` for a specified base, `--group ID` for shared decisions, and `--confirm-target` for a confirmed migration target. Use `--source PATH` for its read-only reference.
+2. On `TASK_NOT_INITIALIZED` run `vibe start KEY --issue -`. The CLI takes Lead's ID from `CODEX_THREAD_ID`, `CODEX_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`. Supply `--lead-session ID` when needed. Use `--base REF` for a specified base, `--group ID` for shared decisions, and `--confirm-target` for a confirmed migration target. Use `--source PATH` for its read-only reference.
 3. At start, `--enable-skill ID` selects a packaged skill. `--skill PATH` and `--verify-skill PATH` accept absolute paths for shared and verification-only instructions. Each flag is repeatable.
-4. Without an explicit base, ask which branch to use after registration and run `vibe base KEY --base BRANCH`. Context runs automatically unless deferred with `--no-context`. Retry `vibe context KEY` after a failure. Use `--add-material FILE` for retrieved material containing `reference` and `content`. Review any changed scope before continuing.
-5. Run `vibe plan KEY --from FILE` with a JSON draft. Include `steps` with titles, `expectedFiles` and `acceptanceIds` covering every criterion from context. Use `verifyCommands` for focused step checks. Use `vibe review KEY` if diagnostics were deferred.
+4. Without an explicit base, ask which branch to use after registration and run `vibe base KEY --base BRANCH`. Context runs automatically unless deferred with `--no-context`. Retry `vibe context KEY` after a failure. Use `--add-material -` for retrieved material containing `reference` and `content`. Review any changed scope before continuing.
+5. Run `vibe plan KEY --from -` with a JSON draft. Include `steps` with titles, `expectedFiles` and `acceptanceIds` covering every criterion from context. Use `verifyCommands` for focused step checks. Use `vibe review KEY` if diagnostics were deferred.
 6. For pending decisions run `vibe decision KEY`, ask the user, then record explicit approval using `vibe decision KEY --approve APPROVAL_ID --reply "EXACT USER ANSWER"`. If the approval ID changed, inspect the new request and ask again. For changes, revise the draft. Respect a stop request.
 
 ## Dispatch and delivery
 
-Create or resume a waiting worker before `vibe dispatch KEY --role ROLE --session ID`. For coding add `--step N`. Optionally preview `vibe brief KEY --role ROLE` and register it with `vibe dispatch KEY --attempt ATTEMPT_ID --session ID`. Send the registered brief, wait for the report and use `vibe finish KEY --from FILE` for coding and import other results with `vibe result KEY --from FILE`. The [role contract](../../../teams/delivery/roles.contract.md) defines the JSON and evidence.
+Create or resume a waiting worker before `vibe dispatch KEY --role ROLE --session ID`. For coding add `--step N`. Optionally preview `vibe brief KEY --role ROLE` and register it with `vibe dispatch KEY --attempt ATTEMPT_ID --session ID`. Send the registered brief, wait for the report and use `vibe finish KEY --from -` for coding and import other results with `vibe result KEY --from -`. The [role contract](../../../teams/delivery/roles.contract.md) defines the JSON and evidence.
 
 | Role | Action after dispatch |
 | --- | --- |
 | `plan-review` | Check scope, requirements and acceptance coverage. Return unresolved findings to Lead for revision. |
 | `coding` | Edit only the approved step. Run `vibe code KEY --step N --handoff "Summary"`. With `--manual-handoff` run `vibe handoff KEY --step N --text "Summary"` separately. Recover interrupted commits via `vibe commit KEY --step N`. |
 | `branch-review` | Reuse the plan reviewer. Check the committed diff range and report findings, coverage and unreviewed areas. |
-| `verify` | A separate worker runs `vibe verify KEY` and returns results and acceptance evidence. Lead prepares the local draft with `vibe pr KEY` after acceptance. After an external blocker clears, resume the indicated independent verifier with a fresh dispatch. Use `vibe verify KEY --resume-checks` only when the command environment and dependencies are unchanged. Otherwise run full checks. Submit fresh acceptance evidence. |
+| `verify` | A separate worker runs `vibe verify KEY` and returns results and acceptance evidence. Lead prepares the local draft with `vibe pr KEY` after acceptance. After an external blocker clears, resume the indicated independent verifier with a fresh dispatch. Use `vibe verify KEY --resume-checks` only when the command environment and dependencies are unchanged. Otherwise run full checks. For explicit verify reuseCandidates after repairs, or when checks are reused after a blocker, list previously passed IDs in optional reuseAcceptanceIds only after confirming unchanged environment, data, permissions, design and evidence. Omit those IDs from acceptance. Submit fresh acceptance evidence for everything else. |
 
 After a lost worker stops, cancel its active dispatch with `vibe dispatch-cancel KEY --stopped`. Replace a lost reviewer with `vibe reviewer-replace KEY --session ID --reason TEXT --stopped`. Preserve unfinished edits. Follow `vibe resume KEY`.
 
 ## Changed scope and repairs
 
 - For a clean, idle task use `vibe scope KEY --step N --file PATH` to expand scope or `--verify COMMAND` to replace commands. Repeat flags as needed or supply one path per line via `--files-from FILE`.
-- After all steps are committed use `vibe fix KEY --message TEXT --file PATH --acceptance ID` for an in-scope repair. Use `vibe extend KEY` with the same arguments for a scope extension. Review the revised plan before further edits.
-- Use `vibe plan KEY --amend --from FILE` for requirement revisions and shared impacts. Preserve committed steps and obtain fresh review and verification.
+- After committed steps use `vibe fix KEY --message TEXT --file PATH [--acceptance ID]`. For a local repair Lead edits directly or resumes the existing Dev, then runs `vibe fix KEY --finish FIX-001 --note "CHINESE EVIDENCE"`. Only use `--failed-acceptance ID` when a defined criterion failed. Follow the returned action. Use `vibe extend KEY` for new scope and review changed requirements before editing.
+- Use `vibe plan KEY --amend --from -` for requirement revisions and shared impacts. Preserve committed steps and obtain fresh review and verification.
 - `vibe memory recall --role lead --query TEXT` retrieves relevant local evidence. `vibe learn KEY` records lessons after delivery. Treat memory as historical context only.
 
 ## Optional records

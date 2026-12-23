@@ -1,6 +1,12 @@
 # Vibe Flow CLI
 
-Jira-driven, step-based vibe coding workflow CLI. Run commands from the repository you want to change. All task state lives outside the repository, under `~/.vibe/`, which the host agent creates and manages; contributing to this project only ever commits source.
+Jira-driven, step-based vibe coding workflow CLI. Run commands from the repository you want to change. All task state lives outside the repository, under `~/.vibe/`, managed by Vibe for the local user.
+
+## Repository development
+
+Track planned work and acceptance criteria in [Vibe 研发待办 · 数据架构与研发能力](docs/vibe-milestones.md).
+
+For changes to Vibe itself, see the [研发规范与约束](AGENTS.md) and [Vibe maintenance skill](.agents/skills/vibe-maintainer/SKILL.md). The [delivery guide](definitions/skills/vibe/SKILL.md) covers running Vibe in a target project.
 
 ## Usage
 
@@ -20,7 +26,25 @@ Without a global install:
 pnpm dev -- skill
 ```
 
-In the target repository, the host runs `vibe skill` and `vibe resume PROJ-123`. On `TASK_NOT_INITIALIZED` it runs `vibe start PROJ-123 --issue /absolute/issue.json`. See [Vibe workflow](#vibe-workflow) for the full sequence.
+### 跨宿主交接
+
+在同一工作区、同一用户和相同的 `VIBE_STATE_ROOT`（默认 `~/.vibe`）下，宿主通过 `vibe resume KEY --json` 接手。工作流 JSON 参数中的 `-` 表示从标准输入读取，CLI 自动保存。已有外部 JSON 可用重定向导入，例如 `vibe plan KEY --from - < existing.json`。直接传文件时仅接受 CLI 分配的绝对路径。
+
+| 输入 | CLI 提供的位置 | 文件名 |
+| --- | --- | --- |
+| Jira 快照 | 未初始化时的提示 | `intake/KEY/issue.json` |
+| 计划草稿 | `planDraftPath` | `plan-draft.json` |
+| 计划变更 | `amendmentPath` | `amendment.json` |
+| 补充材料 | `materialPath` | `materials.json` |
+| 角色结果 | 当前派发的 `resultDraftPath` | `attempts/ID/result-draft.json` |
+
+每项业务事实只有一个当前来源。新任务将 Jira 需求、链接和材料保存在 `requirement.json`，步骤状态取自 `plan.json`，运行阶段、提交和决策取自 `progress.json`。用 `vibe show KEY --markdown` 即时查看计划。角色简报引用本次派发的需求和仓库上下文快照。历史计划、回执、归档和截图用于追溯，不能替代当前状态。
+
+宿主按需使用 `vibe show KEY --json` 查看当前任务摘要。通过 `vibe show KEY --section plan --json` 读取单项，支持 `requirement`、`plan`、`progress`、`acceptance`、`todos`。使用 `--section full` 获取完整需求、计划和进度。摘要和各项查询均按需生成，无需额外同步。
+
+读取以 `resume` 和 `show KEY --files` 返回的本地文件为准。草稿仍需校验，已接收的计划和回执由 CLI 管理。宿主可通过 `--host NAME` 或 `VIBE_HOST` 记录名称，参与写入的宿主显示在「宿主工具调用」。切换宿主不会迁移原会话，已确认停止的角色按恢复指引更换。不要使用宿主缓存目录作为交接位置。
+
+In the target repository, the host runs `vibe skill` and `vibe resume PROJ-123`. On `TASK_NOT_INITIALIZED` it runs `vibe start PROJ-123 --issue -`. See [Vibe workflow](#vibe-workflow) for the full sequence.
 
 ### Base selection and recovery
 
@@ -34,7 +58,7 @@ This panel is for human engineers only. The host and workers use workflow CLI co
 
 From any directory, use `vibe dashboard PROJ-123` to open the task in its recorded project. With or without a key, the overview, decisions, acceptance and activity lists include all local projects. Search by partial key, title or project. Each row links to its own workspace, even for duplicate keys.
 
-Discovery uses current task records under the same local state root. The project must still exist and match the recorded workspace ID. When multiple projects have the same key, the current project takes priority. Otherwise select one of the printed IDs with `vibe dashboard PROJ-123 --workspace <id>`. To enable approvals, launch the selected project with `--allow-approvals` in an interactive terminal. Cross-project detail links never enable approvals or feedback or switch the memory library.
+Discovery uses current task records under the same local state root. The project must still exist and match the recorded workspace ID. When multiple projects have the same key, the current project takes priority. Otherwise select one of the printed IDs with `vibe dashboard PROJ-123 --workspace <id>`. To enable approvals, launch the selected project with `--allow-approvals` in an interactive terminal. Cross-project detail links keep approval and feedback permissions unchanged. The Memory Palace link carries the selected task workspace into the project view.
 
 ```bash
 vibe dashboard
@@ -58,7 +82,7 @@ For intake calls before registration or hosts without a matching log, use `vibe 
 
 工作台直接展示本机任务记录。宿主和各角色在回复和写入任务详情时直接用简体中文。原始材料、技术标识、命令、日志和历史记录保持原样。工作台不生成或保存译文。
 
-编码会话在同一任务运行内按职责复用。计划步骤的 `dev` 默认为 `business`，基建用 `infra`，独立模块可用 `business:email`。计划前可让基建 Dev 只读调研，将组件选择和依据写入 `spec.reuse`，首次计划顶层用 `infraSession` 登记其会话。`vibe resume KEY --json` 给出创建、复用或替换建议。宿主登记每次派发后再发送消息，上下文连续时使用 `deltaPath`，否则读取完整 `jsonPath`。每步仍单独检查、回执和提交，共享工作区一次仅允许一项派发。`vibe fix KEY --todo TOKEN --message "..." --file PATH` 可按负责人回派，必要时通过 `--dev` 指定。任务详情「派发与评审」展示编码会话复用次数、步骤、不可逆摘要短标识和简报类型。
+编码会话在同一任务运行内按职责复用。计划步骤的 `dev` 默认为 `business`，基建用 `infra`，独立模块可用 `business:email`。计划前可让基建 Dev 只读调研，将组件选择和依据写入 `spec.reuse`，首次计划顶层用 `infraSession` 登记其会话。`vibe resume KEY --json` 给出创建、复用或替换建议。宿主登记每次派发后再发送消息，上下文连续时使用 `deltaPath`，否则读取完整 `jsonPath`。每步仍单独检查、回执和提交，共享工作区一次仅允许一项派发。`vibe fix KEY --todo TOKEN --message "..." --file PATH` 可按负责人回派，必要时通过 `--dev` 指定。任务详情「开发与评审」按步骤展示提交、检查和评审发现。明确记录的解决项可追溯复审轮次，缺少解决依据的历史问题标为待核实。「运行记录」保留派发明细、会话复用统计和完整时间线。
 
 任务概览用「待确认」标记待办数。点击任务详情右侧悬浮的「待确认」打开 **TODO List** 抽屉。宽屏卡片分列设计稿缺失和实现偏差数量，可用箭头收起。空间不足时入口自动缩为胶囊，窄屏显示在右下角。点击关闭按钮、遮罩或按 Esc 收起，悬浮入口保留待确认数量。确认处理后勾选归档，展开「已完成」可查看来源、时间与说明，取消勾选可恢复当前版本。跨工作区也可整理本机清单。该操作不代替审批、评审或验收。
 
@@ -66,11 +90,25 @@ For intake calls before registration or hosts without a matching log, use `vibe 
 
 In **工作台概览 → 全部任务**, select **删除** and check the project, workspace ID and ticket before choosing **删除记录**. This permanently removes the current local task directory, including its plan, logs, dispatch history and evidence. Code, Git branches, Jira, archived runs, shared memory and other projects stay intact. Deletion is unavailable during an active dispatch. If the record changes while the dialog is open, refresh and review it again.
 
-### Memory Palace (M1)
+### Memory Palace
 
-Open **记忆宫殿** at `/memory` in the authenticated dashboard. It shows the workspace, project fingerprint, migration counts and a sample of up to eight project records after binding. Refresh after each change. Project binding, migration and preference decisions still use CLI commands in the current local directory.
+#### 项目规范与技能
 
-Opening **记忆宫殿 → 用户记忆目录 · Skills** initializes an empty private directory at `<state-root>/memory-palace/users/<user-id>/skills` without binding a project or enabling SQLite. Projects under the same account and state root share this directory. Use **新建 Skill** to save Markdown as `<name>/SKILL.md`. Use **查看 / 编辑** to update or delete it. Deleting removes the managed file and preserves unrelated files. Click **复制引用参数** and append the copied `--skill` argument to a new `vibe start PROJ-123` command. Skills are opt-in. Existing run snapshots keep their original content.
+任务初始化、构建上下文及生成计划评审简报时，Vibe 自动同步当前项目的规范和技能到本地记忆宫殿。打开 **记忆宫殿 → 项目 → 规范与技能** 可查看数量、来源和最近更新时间。同步无需绑定或迁移经验库，内容未变时不会重复写入。删除的来源在下次同步时移除。同步失败时直接使用当前项目文件。
+
+规范来源包括根目录的 `AGENTS.md`、`CLAUDE.md`、`.github/copilot-instructions.md` 和 `.cursor/rules`、`.claude/rules` 下的 Markdown 规则。技能优先遵循 `vibe.skills.json` 的显式路由。没有清单时，从项目内的 `.cursor`、`.agents`、`.claude`、`.codex`、`.github` 下发现 `skills/*/SKILL.md`，按真实路径去重，跳过项目外链接和大于 1 MiB 的技能文件。仅限手动调用的技能不加入自动参考列表。
+
+计划与评审使用当前文件，按索引打开适用内容。项目已有明确约定且满足需求时直接采用。需求冲突、真实实现偏差和仍缺失的设计继续记录为 TODO。历史待办不会自动删除。
+
+#### 项目与私人记忆
+
+在 **记忆宫殿 → 项目** 切换本地项目。项目记录和检索预览使用同一工作区。只有一个任务项目时默认选中该项目。
+
+**记忆宫殿 → 私人** 无需绑定项目。手动新增的经验和偏好先进入待审列表，确认后可供本机同一账号的项目检索。私人检索预览只读取私人库。项目经验不会自动转入私人库。
+
+使用导入工单启动工作流时，新项目会自动启用本地经验库。已回退、目录变更、待迁移的项目保留原状态。评审问题、偏差、验收失败和已完成的轻量修复自动记录为候选。验收通过时合并决策、手写交接、修复和验证证据。候选需经批准才可用于其他任务。记忆不可用时研发流程可继续。历史任务满足交付检查后可在对应项目运行 `vibe learn KEY --no-retro` 补录，保留原复盘报告。
+
+Opening **记忆宫殿 → 私人 → 规范与技能** initializes an empty private directory at `<state-root>/memory-palace/users/<user-id>/skills` without binding a project. Projects under the same account and state root share this directory. Use **新建 Skill** to save Markdown as `<name>/SKILL.md`. Use **查看 / 编辑** to update or delete it. Deleting removes the managed file and preserves unrelated files. Click **复制引用参数** and append the copied `--skill` argument to a new `vibe start PROJ-123` command. Skills are opt-in. Existing run snapshots keep their original content.
 
 Use **导入目录** with an absolute path or `~/` path such as `~/.codex/skills`. Vibe links each Skill separately under `skills/.imports/`, scanning a single root `SKILL.md` or immediate non-hidden child directories on import. **刷新列表** reads only the saved links. **解除链接** removes one Skill, while **解除目录** removes the entire group. Only **手动同步** reconciles the group with the source, restoring previously unlinked Skills and removing missing ones. Use it once to convert older directory links. Content edits remain visible through existing symlinks. Vibe never edits the source files or their permissions.
 
@@ -80,11 +118,15 @@ Use **导入目录** with an absolute path or `~/` path such as `~/.codex/skills
 4. Run `vibe memory enable --revision <digest>` to use SQLite for listing, learning and review. New briefs in enabled directories use scoped retrieval. Unscoped and global legacy records remain excluded.
 5. Run `vibe memory rollback --revision <digest>` to export the project records and audit delta before returning to legacy storage. The output path is printed. SQLite files are retained. Rollback does not copy new records into the global file.
 
+For task progress, use `vibe show KEY --section plan --json` or `vibe resume KEY --json`. The task store derives completed steps from `progress.json` commits. A verified delivery on a different branch remains visible, with live actions subject to the current checkout.
+
+The project database stores a replaceable mirror of local guidance. On first open the v2 migration imports the previous guidance JSON and indexes task, file and dependency associations. Role recall looks up candidate IDs before loading evidence and returns up to three relevant guidance paths. Current project files govern execution. Pending lessons require review and remain excluded from recall.
+
 Use a private local state root outside the working directory (default `~/.vibe`). The local identity, per-user database, project databases and backups live under `<state-root>/memory-palace`. The CLI probes SQLite on demand. Without FTS5, exact lookups remain available. If SQLite is missing or a database is busy or unreadable, resolve the error before writing to that library. No automatic fallback writes occur.
 
 ### Local preferences and decisions (M2)
 
-After enabling a directory, open **记忆宫殿 → 偏好与裁决**. Review the proposed value, overlapping roles, earlier versions and sources. Choose a scope and run the command displayed by the dashboard in the same directory. Refresh to check the result. To propose a preference independently of a task, use a stable topic and a distinct source identifier for each observation.
+Open **记忆宫殿 → 项目 → 偏好裁决** to compare proposals, roles, earlier versions and sources. Select a scope and confirm in the panel. Use 当前偏好 to undo the current version. To propose a preference independently of a task, use a stable topic and a distinct source identifier for each observation.
 
 ```bash
 vibe memory propose --topic tests.policy --value 'Add unit tests on request' --source manual-1 --role coding
@@ -99,7 +141,7 @@ vibe memory undo --revision <current-undo-digest>
 
 ### Role retrieval (M3)
 
-Use **记忆宫殿 → 角色检索预览** or run a local query. Preview does not select a task or apply a one-time task choice.
+Use **记忆宫殿 → 项目或私人 → 检索预览** or run a local query. Preview does not select a task or apply a one-time task choice.
 
 ```bash
 vibe memory recall --role coding --profile quick --query '订单筛选 OrderList' --files src/OrderList.tsx
@@ -121,7 +163,14 @@ Set `VIBE_MEMORY_MAX_ITEMS` or `VIBE_MEMORY_MAX_TOKENS` to lower either cap. Set
 
 In an enabled directory, `vibe learn KEY` counts distinct tasks after the existing verification gates pass. Two tasks with the same finding produce a single correction for review. Two independently verified fixes can suggest a separate Skill, test or CLI improvement. Each fix requires a resolved finding in a later passing review and evidence for each linked acceptance criterion in the current passing verification. No business files are modified.
 
-Use **记忆宫殿 → 复盘与纠正** or `vibe memory learning` for history and available actions. Run one of these commands with the latest item revision, then refresh.
+在 **记忆宫殿 → 项目 → 知识沉淀** 审核项目知识。原始记录保留问题、交接、历史决定及「纠正与复核」。宿主用 `vibe memory learning --evidence KEY` 读取尚未关联的来源，结合项目规范和相似业务提炼中文候选，按[复盘指引](definitions/skills/vibe/references/recovery.md)通过标准输入提交给 `vibe memory distill`。加 `--dry-run` 可预演。命令校验来源并匹配归一化文本，语义重叠由宿主判断。
+
+- **仅本地复用** 将知识用于本项目后续相关任务。验证类知识只提供给验证角色。
+- **覆盖原规则 / 追加规则** 由宿主在学习时指定一行唯一原文和拟写入的完整行。核对差异并确认后，覆盖只替换该行，追加只在其后插入一行。文件变化后停止写入。原文不唯一、缺少定位信息或需调整多处时使用宿主重写。
+- **交给宿主重写** 复制提示词到项目宿主会话。宿主用 `vibe memory rewrite` 读取完整文档、核对项目约定并整合已有段落，再通过标准输入提交完整新稿及规则所在行。CLI 校验原文版本和唯一片段后更新本地关联。复制提示词不会批准知识或写文件。业务文档可按项目模板新建，已有规则可重新整合。
+- 已写入的章节按文件核对，内容变化或文件不可见时暂停复用。**忽略** 保留历史并排除召回。
+
+The panel checks the selected workspace and revision on each write. CLI users can inspect history with `vibe memory learning` and run the following actions with the latest item revision.
 
 ```bash
 vibe memory revise --action accept --revision <digest>
@@ -133,7 +182,7 @@ vibe memory learning --check
 vibe memory revise --action restore --revision <digest>
 ```
 
-Use `reject` to decline a suggestion. Accepting a suggestion does not approve its underlying lesson. Counterexamples are explicit user reports with a reference, not automatically verified task receipts. Branch findings can supply a file link. Dependency tracking compares the declared version in the directory's package.json. Learning, brief selection and `--check` persist environment failures. Fix the missing file or version mismatch before explicitly restoring the record. Rollback exports learning history alongside project records.
+Use `reject` to decline a suggestion. Accepting a suggestion does not approve its underlying lesson. Counterexamples are explicit user reports with a reference, not automatically verified task receipts. Files observed in findings are provenance only. Explicit track-file references remain required. Dependency tracking compares the declared version in the directory's package.json. Learning, brief selection and `--check` persist environment failures. Fix the missing file or version mismatch before explicitly restoring the record. Rollback exports learning history alongside project records.
 
 ### Optional decision requests
 
@@ -141,7 +190,7 @@ Run `vibe dashboard --allow-approvals` in an interactive terminal. In **人工�
 
 The server rechecks the session, run, plan revision, decision digest and worker state under a lock shared with the CLI. A stale request returns HTTP 409 and refreshes the task. A repeated request ID with the same payload cannot create another decision. The server records the local OS user and reason. Human confirmation leaves the existing review gates in place.
 
-Change requests are available before any step is committed, when the workflow can regenerate a plan. The request remains unresolved until the lead submits a changed plan with `vibe plan KEY --from <file>`. Review the new decision digest. If a pending decision deferred diagnostics, run `vibe review KEY` after confirmation.
+Change requests are available before any step is committed, when the workflow can regenerate a plan. The request remains unresolved until the lead submits a changed plan with `vibe plan KEY --from -`. Review the new decision digest. If a pending decision deferred diagnostics, run `vibe review KEY` after confirmation.
 
 Preview retained Markdown, text, PNG, JPEG and WebP files up to 8 MiB under the task's `reports/`, `screenshots/` and `evidence/` directories. Accepted attempts can also provide reports and images. External evidence references are displayed as text. The local PR draft and optional human review suggestions appear at delivery.
 
@@ -153,17 +202,17 @@ Use `vibe dashboard PROJ-123 --allow-feedback` in an interactive terminal. This 
 
 1. Open **验收与交付** and choose **提交验收反馈** for a criterion with current branch review or verification evidence. Confirm the feedback in the terminal. Feedback records the run, criterion, source attempt, author and observation. It leaves the delivery verdict unchanged.
 2. To schedule a repair, choose **追加 Fix** on the feedback. Select explicit files from committed steps mapped to that criterion and confirm the file list in the terminal. The dashboard never accepts arbitrary file paths or verification commands. An outstanding decision, active dispatch, open step or stale snapshot prevents the write.
-3. Follow `vibe resume PROJ-123` to dispatch coding, commit the fix, review the updated branch and verify again. The panel links the feedback to the step and marks it reverified only when current receipts cover and pass the criterion. No code is edited or committed by the dashboard.
+3. 样式和小 Bug 默认登记为独立轻量修复。仅在确认该验收项未通过时勾选「已确认此验收项不通过」。当前回执中对应的失败项会自动进入标准修复流程。任务详情中的轻量修复记录可展开查看文件、检查和提交。
 
 ## Human decisions and delivery
 
-Use `vibe decision KEY` to inspect a pending requirement or architecture decision. Blocking questions suspend the previous plan. Resolve them in an explicit spec and resubmit with `vibe plan KEY --from <file>`. Requirement decisions also cover user-sourced answers, requirement revisions, missing criteria and sensitive task signals. Complex work, shared interfaces, cross-repo work, permission changes and unresolved uncertainty at the review limit can require architecture confirmation.
+Use `vibe decision KEY` to inspect a pending requirement or architecture decision. Blocking questions suspend the previous plan. Resolve them in an explicit spec and resubmit with `vibe plan KEY --from -`. Requirement decisions also cover user-sourced answers, requirement revisions, missing criteria and sensitive task signals. Complex work, shared interfaces, cross-repo work, permission changes and unresolved uncertainty at the review limit can require architecture confirmation.
 
 - Lead asks the user in chat about the current scope, risks and recommendation. On explicit approval, Lead runs `vibe decision KEY --approve APPROVAL_ID --reply "EXACT USER ANSWER"` with the short `approvalId` from the question and follows the returned next action. Ask separately for each new decision. On changes, revise and resubmit. On refusal, stop. The user never needs to run a command.
 - Vibe trusts the host to interpret and relay consent. The CLI checks the digest and stores the reply with the local account. It cannot authenticate the chat participant. Manual terminal confirmation via `--confirm` remains optional.
 To request changes, leave the request pending and revise the plan. Run `vibe resume KEY` after each confirmation. Decisions are bound to their task inputs. A changed verification command invalidates technical checks without restarting architecture approval. Human confirmation never substitutes for independent review.
 
-At delivery, `vibe pr KEY` includes optional human code review suggestions. No human code review receipt is required. For a defect, use `vibe fix KEY --message "<issue>" --file <path>` with applicable `--acceptance <id>` flags, then repeat review and verification and regenerate the draft. Use `extend` for new scope. Publishing still requires separate authorization.
+At delivery, `vibe pr KEY` includes optional human code review suggestions. No human code review receipt is required. For a defect, use `vibe fix KEY --message "<issue>" --file <path>` with applicable `--acceptance <id>` flags, then repeat review and verification once at delivery and regenerate the draft. Use `extend` for new scope. Publishing still requires separate authorization.
 
 ## Productivity records
 
@@ -190,7 +239,7 @@ Append `--skill /absolute/path/to/definitions/skills/frontend-design-system/SKIL
 Use the optional [Software architecture skill](definitions/skills/software-architecture/SKILL.md) for changes to shared contracts, software boundaries, or migration paths. Enable it explicitly at start:
 
 ```bash
-vibe start PROJ-123 --issue /absolute/issue.json --lead-session lead-session-id \
+vibe start PROJ-123 --issue - --lead-session lead-session-id \
   --enable-skill software-architecture
 ```
 
@@ -222,26 +271,26 @@ Keep a project skill in one entry with all its applicable roles. If a file is se
 
 Lead reads the full AI workflow guide with `vibe skill`, independent of the local project or personal skill library. Run `vibe resume KEY` in the target project first. On `TASK_NOT_INITIALIZED`, verify the project and state root and initialize with the retrieved issue. A duplicate CLI start leaves the active run intact. Use `--restart` only when the user explicitly requests a new run. Never restart on a read or context error.
 
-Start with the retrieved Jira snapshot. The CLI reads `CODEX_THREAD_ID`, `CODEX_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`. If none is available, pass `--lead-session ID` with the actual host session.
+Pipe the corresponding JSON into each command that uses `-` below. Start with the retrieved Jira snapshot. The CLI reads `CODEX_THREAD_ID`, `CODEX_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`. If none is available, pass `--lead-session ID` with the actual host session.
 
 ```bash
-vibe start PROJ-123 --issue /absolute/issue.json --base main
-vibe plan PROJ-123 --from /absolute/plan.json
+vibe start PROJ-123 --issue - --base main
+vibe plan PROJ-123 --from -
 # Resolve pending decisions in chat. Register the waiting independent reviewer.
 vibe dispatch PROJ-123 --role plan-review --session "$REVIEWER_ID"
-vibe result PROJ-123 --from /absolute/plan-review.json
+vibe result PROJ-123 --from -
 # After approval, register the waiting coding worker.
 vibe dispatch PROJ-123 --role coding --step 1 --session "$WORKER_ID"
 # Send the registered brief to the worker. After editing, the worker runs
 vibe code PROJ-123 --step 1 --handoff "Describe the change and remaining work"
 # Lead accepts the worker's result and commits the checked step.
-vibe finish PROJ-123 --from /absolute/result.json
+vibe finish PROJ-123 --from -
 # After all steps, collect reports from the reviewer and a separate verifier.
 vibe dispatch PROJ-123 --role branch-review --session "$REVIEWER_ID"
-vibe result PROJ-123 --from /absolute/branch-review.json
+vibe result PROJ-123 --from -
 vibe dispatch PROJ-123 --role verify --session "$VERIFY_ID"
 # The verify worker runs vibe verify PROJ-123 before returning its result.
-vibe result PROJ-123 --from /absolute/verify.json
+vibe result PROJ-123 --from -
 vibe pr PROJ-123
 ```
 
@@ -271,9 +320,9 @@ The import format is validated by `src/core/portable/issue-import.ts`:
 
 This example describes the shape only; do not use it as real task input. Include retrieved comments and external context in `materials` as `{ "reference": "original URL or comment ID", "content": "retrieved text" }`. Figma and Confluence links need matching material references. The host is responsible for retrieving authentic input; the CLI validates its shape and provenance declarations, not the remote server's authenticity.
 
-Vibe tasks require agent-authored plans, emit JSON and Markdown briefs for lead/plan-review/coding/branch-review/verify, and retain attempt sources and hashes outside the business repository. Coding results must match the command and exit code of the CLI's own checks before commit; workers do not echo command output. Branch review and verify results bind to the current plan, Git HEAD and worktree; repairs invalidate old results, and the next review covers only the changes since the last passing review. Verification includes existing `lint`, `typecheck` and `test` scripts even when omitted from task commands; unit tests run only the test files added or modified on the branch. Configure non-mutating checks for the read-only verify role.
+Vibe tasks require agent-authored plans, emit JSON and Markdown briefs for lead/plan-review/coding/branch-review/verify, and retain attempt sources and hashes outside the business repository. Coding results must match the command and exit code of the CLI's own checks before commit; workers do not echo command output. Branch review and verify results bind to the current plan, Git HEAD and worktree; repairs invalidate old results, and incremental review requires an eligible prior snapshot. Verification includes existing `lint`, `typecheck` and `test` scripts even when omitted from task commands; unit tests run only the test files added or modified on the branch. Configure non-mutating checks for the read-only verify role.
 
-Material retrieved after start, such as a design delivered mid-task, is added with `vibe context KEY --add-material /absolute/material.json`.
+Material retrieved after start, such as a design delivered mid-task, is added with `vibe context KEY --add-material -`.
 
 Keep per-step checks lightweight, such as lint on changed files or targeted type checking. When browser or visual acceptance applies, run it in final verification after branch review. Retain screenshots when needed and record checks that were blocked.
 
@@ -281,7 +330,7 @@ Keep per-step checks lightweight, such as lint on changed files or targeted type
 
 Validation uses the existing suite plus a lifecycle integration case. Live Jira and native sub-agent acceptance remains pending until a real task and target repository are supplied.
 
-All repository changes, including design-gap TODOs, go through coding dispatch. Use `vibe fix` to queue a follow-up within scope and `vibe extend` for a scope change. Both reopen plan review for the new revision. The task directory retains versioned plans, review results, deviations, and checks. See the [role contract](definitions/teams/delivery/roles.contract.md) for artifact paths, result fields, and host requirements.
+After committed steps, start a small repair with `vibe fix KEY --message TEXT --file PATH`. Lead or the existing Dev edits the specified tracked files. Self-review and run `vibe fix KEY --finish FIX-001 --note "CHINESE EVIDENCE"` with the returned ID. Each local repair has its own commit and leaves the plan unchanged. Review and verify once at delivery. Use `--acceptance ID` for traceability and `--failed-acceptance ID` for a confirmed failure requiring a standard repair step. Use `vibe extend` for new scope.
 
 ### Acceptance trace
 
@@ -291,21 +340,21 @@ The reviewer records criterion coverage and the verify worker records the final 
 
 #### Requirement revisions and shared interface changes
 
-A plan can link changed requirements and shared interface impacts to acceptance IDs and their owning steps. Run `vibe plan KEY --amend --from /absolute/changes.json` to append those records and any follow-up steps to an existing plan. The original Jira criteria and recorded commits stay traceable. Reviewers and verify see the active decision beside each linked criterion. The amendment reopens plan review and requires a new branch review and verification. See the [trace record fields](definitions/teams/delivery/roles.contract.md#requirement-revisions-and-shared-interface-impacts).
+A plan can link changed requirements and shared interface impacts to acceptance IDs and their owning steps. Run `vibe plan KEY --amend --from -` to append those records and any follow-up steps to an existing plan. The original Jira criteria and recorded commits stay traceable. Reviewers and verify see the active decision beside each linked criterion. The amendment reopens plan review and requires a new branch review and verification. See the [trace record fields](definitions/teams/delivery/roles.contract.md#requirement-revisions-and-shared-interface-impacts).
 
 ## One ticket in several repositories
 
 Start each repository with the same group, cutting from the base the user named:
 
 ```bash
-vibe start PROJ-123 --issue /absolute/issue.json --base origin/feat/PROJ-100 --group PROJ-123
+vibe start PROJ-123 --issue - --base origin/feat/PROJ-100 --group PROJ-123
 ```
 
 `--base` is checked on the remote and lists similar branches when it is missing. Already started tasks join with `vibe group PROJ-123 --join PROJ-123`. A group shares the user's decisions between the repositories' plans, keeps a single estimate for the ticket, sums each repository's actual hours, and reports the ticket once. Group state lives under `groups/<id>/` in the vibe state directory.
 
 ## Task specification
 
-Include a spec in the JSON passed to `vibe plan KEY --from plan.json`. Without one, replanning keeps the last spec or starts with the issue summary and acceptance criteria. Provide the complete replacement spec when changing scope. Decisions, assumptions and acceptance IDs stay on the plan.
+Include a spec in the JSON passed to `vibe plan KEY --from -`. Without one, replanning keeps the last spec or starts with the issue summary and acceptance criteria. Provide the complete replacement spec when changing scope. Decisions, assumptions and acceptance IDs stay on the plan.
 
 ```json
 {
@@ -330,7 +379,7 @@ Bare test runners and runners with only an unqualified `--changed` target change
 
 ## Delivery profiles
 
-Start classifies Jira text, labels and design links once. Narrow copy edits default to quick, shared contracts, migrations and permissions to complex, and other tasks to standard. Review the reason and signals in start output and context. Override with `vibe start KEY --issue /absolute/issue.json --profile standard` or add repeatable `--signal` values from `vibe start --help`. The profile guides planning and briefs for the run. It never removes review or verification requirements.
+Start classifies Jira text, labels and design links once. Narrow copy edits default to quick, shared contracts, migrations and permissions to complex, and other tasks to standard. Review the reason and signals in start output and context. Override with `vibe start KEY --issue - --profile standard` or add repeatable `--signal` values from `vibe start --help`. The profile guides planning and briefs for the run. It never removes review or verification requirements.
 
 ### Conditional project skills
 
@@ -366,4 +415,4 @@ VIBE_STATE_ROOT=$(mktemp -d) pnpm test:coverage tests/unit --coverage.reportsDir
 VIBE_STATE_ROOT=$(mktemp -d) pnpm test:coverage --coverage.reportsDirectory=coverage/all
 ```
 
-Open `coverage/unit/index.html` for unit tests or `coverage/all/index.html` for the full suite. Both measure all TypeScript and TSX sources in `src` and `dashboard/src`, including files never imported by a test. Declaration files are excluded. Review uncovered branches alongside line coverage, especially for approval and recovery paths.
+Open `coverage/unit/index.html` for unit tests or `coverage/all/index.html` for the full suite. Both measure all TypeScript and TSX sources in `src`, including files never imported by a test. Coverage includes Dashboard server and query logic. The React frontend in `dashboard/src` and declaration files are excluded. Review uncovered branches alongside line coverage, especially for approval and recovery paths.

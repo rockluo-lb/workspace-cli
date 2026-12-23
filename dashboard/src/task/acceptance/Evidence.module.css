@@ -1,0 +1,90 @@
+.screenshots {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px;
+}
+.screenshots button {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 0 0 12px;
+	overflow: hidden;
+	border: 1px solid #dbe2f5;
+	border-radius: 10px;
+	background: white;
+	color: inherit;
+	text-align: left;
+	cursor: zoom-in;
+	font: inherit;
+}
+.screenshots button:hover,
+.screenshots button:focus-visible {
+	border-color: #405aca;
+}
+.screenshots img {
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	object-fit: contain;
+	background: #f5f7fb;
+	margin-bottom: 6px;
+}
+.shotCaption {
+	position: absolute;
+	top: 12px;
+	display: grid;
+	gap: 4px;
+	width: min(880px, calc(100vw - 112px));
+	box-sizing: border-box;
+	max-height: max(42px, calc(15dvh - 20px));
+	overflow: auto;
+	padding: 8px 16px;
+	border-radius: 10px;
+	background: rgb(15 23 42 / 90%);
+	color: white;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+.shotCaption small {
+	color: #cbd5e1;
+}
+.screenshots button > :is(strong, span, small) {
+	margin-inline: 12px;
+}
+.screenshots small {
+	color: #586787;
+}
+
+.gallery {
+	min-width: 0;
+}
+.heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 16px;
+}
+.heading h2 {
+	font-size: 16px;
+	margin: 0;
+}
+.heading small {
+	background: #eef0f6;
+	border-radius: 5px;
+	padding: 2px 6px;
+}
+.screenshots button > :is(strong, span, small) {
+	font-size: 13px;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+.screenshots button > small {
+	display: none;
+}
+@media (max-width: 520px) {
+	.screenshots {
+		grid-template-columns: 1fr;
+	}
+}

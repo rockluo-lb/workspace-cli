@@ -13,7 +13,6 @@ describe('task store', () => {
 		await store.saveProgress('CRMCN-1', {
 			jiraKey: 'CRMCN-1',
 			branch: 'feat/CRMCN-1',
-			completedSteps: [],
 			commits: [],
 			status: 'initialized',
 		});
@@ -57,7 +56,6 @@ describe('task store', () => {
 		await store.saveProgress('CRMCN-1', {
 			jiraKey: 'CRMCN-1',
 			branch: 'feat/CRMCN-1',
-			completedSteps: [],
 			commits: [],
 			status: 'initialized',
 		});

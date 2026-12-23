@@ -6,8 +6,10 @@ import { resolveDefinitions } from '../definitions/resolver.js';
 import { snapshotDefinitions } from '../definitions/snapshot.js';
 import { resolveBaseRef } from '../git/base-ref.js';
 import { assertGroupId } from '../group/task-group.js';
-import { hash } from '../portable/artifacts.js';
+import { ensureProjectMemory } from '../memory/palace.js';
+import { syncProjectGuidance } from '../memory/project-guidance.js';
 import { readIssueImport } from '../portable/issue-import.js';
+import { loadProjectRules } from '../repo/project-rules.js';
 import { classify } from '../routing/profile.js';
 import { AppError } from '../shared/errors.js';
 import { slimIssue } from '../shared/issue-text.js';
@@ -111,13 +113,11 @@ export async function startTask(
 		if (!awaitingBase) await services.deps.gitService.createBranch(branch, resolvedBase?.sha);
 		const currentBranch = await services.deps.gitService.getCurrentBranch();
 
-		await store.saveIssue(jiraKey, issue);
-		await store.saveLinks(jiraKey, links);
-		if (imported) await store.writeTaskFile(jiraKey, 'issue-import.json', JSON.stringify(imported, null, 2));
+		const requirement = imported ? { ...imported, issue } : { version: '1.0.0' as const, issue, materials: [] };
+		await store.saveRequirement(jiraKey, requirement);
 		const progress: ProgressState = {
 			awaitingBase,
 			runId,
-			requirementsHash: hash(JSON.stringify(imported ?? issue)),
 			sensitiveRequirements: requirementRisks(issue, classification.signals.includes('permissionChange')),
 			classification,
 			...(imported
@@ -132,7 +132,6 @@ export async function startTask(
 				: {}),
 			jiraKey,
 			branch,
-			completedSteps: [],
 			commits: [],
 			status: 'initialized',
 			statusHistory: [{ status: 'initialized', at: new Date().toISOString() }],
@@ -161,6 +160,17 @@ export async function startTask(
 		if (options?.group) await services.groups.join(options.group, jiraKey, groupMember(services, progress));
 		return { currentBranch, definitions };
 	});
+	if (imported) {
+		const root = services.deps.rootDir;
+		if (!(await ensureProjectMemory(root).catch(() => false)))
+			warnings.push('Project memory inactive. Check local library status. Workflow can continue.');
+		try {
+			const warning = await syncProjectGuidance(root, await loadProjectRules(root, []));
+			if (warning) warnings.push(warning);
+		} catch {
+			warnings.push('Project guidance unavailable at start. Retry during context.');
+		}
+	}
 	const confirmation = [
 		`Target repository: ${services.deps.rootDir}`,
 		`Base branch: ${baseBranch}${resolvedBase?.remoteBranch ? ` (PR target: ${resolvedBase.remoteBranch})` : ''}`,
@@ -171,7 +181,7 @@ export async function startTask(
 			: 'Source repository: none (current repo is the write target)',
 	].join('\n');
 	const planningSkills = definitions?.skills.flatMap(({ id, roles, snapshotPath }) =>
-		id && roles.includes('lead') ? [{ id, snapshotPath }] : []
+		id && id !== 'vibe' && roles.includes('lead') ? [{ id, snapshotPath }] : []
 	);
 
 	return {

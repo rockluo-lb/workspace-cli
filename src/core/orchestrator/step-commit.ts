@@ -3,7 +3,7 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { shellQuote } from '../execution/files-placeholder.js';
-import { planVersion } from '../portable/artifacts.js';
+import { planVersion, taskHead } from '../portable/artifacts.js';
 import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/checked-commit.js';
 import { AppError } from '../shared/errors.js';
 import type { CommitStepResult, ExecutionPlan, PlanStep, ProgressState } from '../shared/types.js';
@@ -123,7 +123,7 @@ export async function commitStep(
 					services.deps.rootDir,
 					stepId,
 					step.commitMessage,
-					progress.commits.at(-1)?.sha ?? progress.portable!.baseSha,
+					taskHead(progress)!,
 					planVersion(plan),
 					changedFiles
 				),
@@ -150,14 +150,15 @@ async function recordStepCommit(
 		assertStepTransition(step.status, 'committed');
 		step.status = 'committed';
 		// Legacy plans collect actual paths. Vibe plans retain the approved scope.
-		if (!progress.portable) step.expectedFiles = [...new Set([...step.expectedFiles, ...changedFiles])].sort();
-		await services.deps.taskStore.savePlan(jiraKey, plan);
+		if (!progress.portable) {
+			step.expectedFiles = [...new Set([...step.expectedFiles, ...changedFiles])].sort();
+			await services.deps.taskStore.savePlan(jiraKey, plan);
+		}
 	}
 	delete progress.checkedStep;
 	const recorded = progress.commits.find((item) => item.step === stepId);
 	if (recorded && recorded.sha !== sha) throw new Error('Step already records a different commit');
 	if (!recorded) {
-		progress.completedSteps = [...new Set([...progress.completedSteps, stepId])].sort((a, b) => a - b);
 		progress.commits = [...progress.commits, { step: stepId, sha, message: step.commitMessage }];
 		progress.currentStep = stepId;
 		await services.deps.taskStore.saveProgress(jiraKey, progress);

@@ -1,15 +1,60 @@
 import fs from 'fs-extra';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { hash } from '../portable/artifacts.js';
+import { issueImportSchema } from '../portable/issue-import.js';
 import { writeJsonAtomic } from '../shared/fs-utils.js';
 import type {
 	ExecutionPlan,
-	ExternalLink,
 	JiraIssueContext,
 	ProgressState,
 	RepoContext,
+	TaskRequirement,
 	TaskStore,
 } from '../shared/types.js';
+
+export const requirementFile = 'requirement.json';
+export async function requirementPath(dir: string) {
+	const current = path.join(dir, requirementFile);
+	if (await fs.pathExists(current)) return current;
+	const imported = path.join(dir, 'issue-import.json');
+	return (await fs.pathExists(imported)) ? imported : path.join(dir, 'issue.json');
+}
+// Preserve Vibe's original document order for existing approvals and receipt snapshots.
+const fields = issueImportSchema.shape;
+const fieldOrder = [
+	...Object.keys(fields),
+	...Object.keys(fields.source.shape),
+	...Object.keys(fields.issue.shape),
+	...Object.keys(fields.materials.element.shape),
+	'fileId',
+	'nodeId',
+	'mode',
+];
+const linkOrder = Object.keys(fields.issue.shape.links.element.shape);
+function orderedFields(_key: string, value: unknown) {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+	const order = Object.hasOwn(value, 'url') && Object.hasOwn(value, 'type') ? linkOrder : fieldOrder;
+	const rank = (field: string) => (order.includes(field) ? order.indexOf(field) : order.length);
+	return Object.fromEntries(
+		Object.entries(value).sort(([a], [b]) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
+	);
+}
+async function requirementHashes(dir: string) {
+	const document: unknown = await fs.readJson(await requirementPath(dir));
+	const json = JSON.stringify(document, orderedFields, 2);
+	return { requirementsHash: hash(json), legacyRequirementsHash: hash(json + '\n') };
+}
+export async function requirementVersion(dir: string, prior?: string) {
+	const { requirementsHash, legacyRequirementsHash } = await requirementHashes(dir);
+	return prior === legacyRequirementsHash ? prior : requirementsHash;
+}
+
+// A plan describes work. Only a recorded commit can complete a step.
+type StoredStep = Omit<ExecutionPlan['steps'][number], 'status'> & {
+	status?: ExecutionPlan['steps'][number]['status'];
+};
+type StoredPlan = Omit<ExecutionPlan, 'steps'> & { steps: StoredStep[] };
 
 export class FileTaskStore implements TaskStore {
 	constructor(private readonly stateRoot: string) {}
@@ -61,21 +106,24 @@ export class FileTaskStore implements TaskStore {
 	}
 
 	async loadIssue(jiraKey: string): Promise<JiraIssueContext | null> {
-		return this.readJson<JiraIssueContext>(jiraKey, 'issue.json');
+		return (await this.loadRequirement(jiraKey))?.issue ?? null;
 	}
-
-	async saveIssue(jiraKey: string, issue: JiraIssueContext): Promise<void> {
-		await this.writeJson(jiraKey, 'issue.json', issue);
+	async loadRequirement(jiraKey: string): Promise<TaskRequirement | null> {
+		const file = path.basename(await requirementPath(this.taskDir(jiraKey)));
+		if (file === 'issue.json') {
+			const issue = await this.readJson<JiraIssueContext>(jiraKey, file);
+			return issue ? { version: '1.0.0', issue, materials: [] } : null;
+		}
+		return this.readJson<TaskRequirement>(jiraKey, file);
 	}
-
-	async loadLinks(jiraKey: string): Promise<ExternalLink[] | null> {
-		return this.readJson<ExternalLink[]>(jiraKey, 'links.json');
+	async saveRequirement(jiraKey: string, requirement: TaskRequirement) {
+		if (requirement.issue.key !== jiraKey) throw Error('Requirement key mismatch');
+		await this.writeJson(jiraKey, requirementFile, requirement);
 	}
-
-	async saveLinks(jiraKey: string, links: ExternalLink[]): Promise<void> {
-		await this.writeJson(jiraKey, 'links.json', links);
+	async saveIssue(jiraKey: string, issue: JiraIssueContext) {
+		const previous = await this.loadRequirement(jiraKey);
+		await this.saveRequirement(jiraKey, { version: '1.0.0', materials: [], ...previous, issue });
 	}
-
 	async loadRepoContext(jiraKey: string): Promise<RepoContext | null> {
 		return this.readJson<RepoContext>(jiraKey, 'repo-context.json');
 	}
@@ -85,19 +133,47 @@ export class FileTaskStore implements TaskStore {
 	}
 
 	async loadPlan(jiraKey: string): Promise<ExecutionPlan | null> {
-		return this.readJson<ExecutionPlan>(jiraKey, 'plan.json');
+		const plan = await this.readJson<StoredPlan>(jiraKey, 'plan.json');
+		if (!plan) return null;
+		const progress = await this.readJson<ProgressState>(jiraKey, 'progress.json');
+		const committed = new Set(progress?.commits.map((commit) => commit.step));
+		return {
+			...plan,
+			steps: plan.steps.map((step) => ({
+				...step,
+				status: committed.has(step.id)
+					? 'committed'
+					: step.status === 'committed'
+						? 'pending'
+						: (step.status ?? 'pending'),
+			})),
+		};
 	}
 
 	async savePlan(jiraKey: string, plan: ExecutionPlan): Promise<void> {
-		await this.writeJson(jiraKey, 'plan.json', plan);
+		const steps = plan.steps.map(({ status, ...step }) =>
+			status === 'committed' || status === 'pending' ? step : { ...step, status }
+		);
+		await this.writeJson(jiraKey, 'plan.json', { ...plan, steps });
 	}
 
 	async loadProgress(jiraKey: string): Promise<ProgressState | null> {
-		return this.readJson<ProgressState>(jiraKey, 'progress.json');
+		const progress = await this.readJson<ProgressState>(jiraKey, 'progress.json');
+		if (!progress) return null;
+		const versions = await requirementHashes(this.taskDir(jiraKey)).catch((error) => {
+			if (error.code === 'ENOENT' && !progress.portable && !progress.requirementsHash) return undefined;
+			throw error;
+		});
+		return {
+			...progress,
+			requirementsHash: versions?.requirementsHash,
+			legacyRequirementsHash: versions?.legacyRequirementsHash,
+		};
 	}
 
 	async saveProgress(jiraKey: string, progress: ProgressState): Promise<void> {
-		await this.writeJson(jiraKey, 'progress.json', progress);
+		const { requirementsHash: _derived, legacyRequirementsHash: _legacy, ...state } = progress;
+		await this.writeJson(jiraKey, 'progress.json', state);
 	}
 
 	async writeReport(jiraKey: string, name: string, content: string): Promise<string> {

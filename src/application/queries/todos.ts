@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { todoSchema, type Todo } from '../../contracts/todos.js';
 import type { Deviation, TaskSpec } from '../../core/contracts/task-spec.js';
 import { hash } from '../../core/portable/artifacts.js';
+import type { Activity } from './activity.js';
 
 export const todoFile = 'todo-archive.json';
 export type ReportedDeviation = { at: string; stage: string; item: Deviation };
@@ -83,4 +84,14 @@ export async function taskTodos(
 			}
 	}
 	return items;
+}
+
+export function activityTodos({
+	dir,
+	runId,
+	plan,
+	deviations,
+	files,
+}: Pick<Activity, 'dir' | 'runId' | 'plan' | 'deviations' | 'files'>) {
+	return taskTodos(dir, runId, plan?.spec, deviations, files.has(todoFile));
 }

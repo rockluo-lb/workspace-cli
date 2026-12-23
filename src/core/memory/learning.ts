@@ -3,6 +3,7 @@ import path from 'node:path';
 import { learningAction, type LearningEvent, type LearningItem } from '../../contracts/learning.js';
 import type { LessonRecord } from '../shared/types.js';
 import { digest } from './identity.js';
+import { publishedRule } from './knowledge-document.js';
 import { appendEvent, events } from './learning-events.js';
 import { unsafeInput } from './policy.js';
 import type { Db } from './sqlite.js';
@@ -46,13 +47,24 @@ function project(root: string, lesson: LessonRecord, history: LearningEvent[], a
 	for (const event of history) {
 		switch (event.action) {
 			case 'track-file':
-				if (!localFile(root, event.source)) blocked.push('file: ' + event.source);
+				// Automatically observed files identify evidence, not prerequisites on every checkout.
+				if (!event.task && !localFile(root, event.source)) blocked.push('file: ' + event.source);
 				break;
 			case 'track-dependency':
 				if (dependency(root, event.source) !== event.detail)
 					blocked.push('dependency: ' + event.source + ' ' + event.detail);
 				break;
 			case 'pause':
+				if (
+					event.source
+						.split(', ')
+						.every((reason) =>
+							history.some((e) => e.action === 'track-file' && e.task && reason === 'file: ' + e.source)
+						)
+				)
+					break;
+				paused = true;
+				break;
 			case 'counterexample':
 				paused = true;
 				break;
@@ -77,6 +89,8 @@ function project(root: string, lesson: LessonRecord, history: LearningEvent[], a
 				break;
 		}
 	}
+	const linked = lesson.knowledge?.published ? publishedRule(root, lesson.knowledge) : undefined;
+	if (lesson.knowledge?.published && !linked) blocked.push('项目章节已变化或当前工作区不可见，请核对原文');
 	const actions: LearningItem['actions'] = [];
 	if (!blocked.length && paused) actions.push('restore');
 	if (!paused && !blocked.length) {
@@ -87,7 +101,10 @@ function project(root: string, lesson: LessonRecord, history: LearningEvent[], a
 	const revision = digest(JSON.stringify(['learning-v1', actor, lesson, history, blocked, actions]));
 	return {
 		id: lesson.id,
-		text: lesson.text,
+		kind: lesson.kind,
+		...(lesson.knowledge && { knowledge: lesson.knowledge }),
+		status: lesson.status,
+		text: lesson.knowledge?.published ? (linked ?? '当前无法复用该章节') : lesson.text,
 		suggestion: lesson.evidence.find((e) => e.suggestion)?.suggestion,
 		tasks: [...new Set(lesson.evidence.map((e) => e.jiraKey))],
 		sources: lesson.evidence.map((e) => e.source),
@@ -101,9 +118,9 @@ function project(root: string, lesson: LessonRecord, history: LearningEvent[], a
 		actions,
 	};
 }
-export function learningIndex(db: Db) {
+export function learningIndex(db: Db, ids?: string[]) {
 	const index = new Map<string, LearningEvent[]>();
-	for (const event of events(db)) {
+	for (const event of events(db, ids)) {
 		const history = index.get(event.id);
 		if (history) history.push(event);
 		else index.set(event.id, [event]);
@@ -120,9 +137,13 @@ export function learningItem(
 	check: boolean
 ) {
 	const item = project(root, lesson, history, actor);
-	if (check && item.blocked.length) {
+	if (check && item.blocked.length && !lesson.knowledge?.published) {
 		const last = history.filter((e) => ['pause', 'restore', 'counterexample'].includes(e.action)).at(-1);
-		if (!last || last.action === 'restore') {
+		if (
+			!last ||
+			last.action === 'restore' ||
+			(last.action === 'pause' && last.source !== item.blocked.join(', '))
+		) {
 			appendEvent(db, actor, history, lesson.id, 'pause', item.blocked.join(', '));
 			return project(root, lesson, history, actor);
 		}

@@ -3,31 +3,65 @@ import { z } from 'zod';
 import { choices, preferencesSchema, proposal, type Preferences } from '../../contracts/preferences.js';
 import { resolveWorkspaceStateDir } from '../shared/state-paths.js';
 import { FileTaskStore } from '../state/task-store.js';
-import { digest, resolveIdentity } from './identity.js';
+import { digest, resolveIdentity, type MemoryTarget } from './identity.js';
 import { binding, withMemoryLock } from './palace.js';
 import { normalized, unsafeInput } from './policy.js';
 import { openLibrary, transaction, type Db } from './sqlite.js';
 import { audit } from './store.js';
 
-type Context = { indexed: boolean; user: Db; project: Db; actor: string; projectId: string };
+type Context = {
+	indexed: boolean;
+	userIndexed: boolean;
+	user: Db;
+	db: Db;
+	scope: 'project' | 'user';
+	actor: string;
+	projectId: string;
+};
 type Input = z.infer<typeof proposal>;
 const hash = (...args: unknown[]) => digest(JSON.stringify(args));
 const stale = () => Error('Memory decision expired or outside this directory. Refresh preferences.');
-async function locked<T>(root: string, fn: () => Promise<T>) {
-	const identity = await resolveIdentity(root);
+async function locked<T>(root: MemoryTarget, fn: () => Promise<T>) {
+	const personal = typeof root !== 'string';
+	const identity = await resolveIdentity(personal ? root.privateRoot : root, personal);
 	if (!identity.store) throw Error('Enable the local memory library first.');
 	return withMemoryLock(fn);
 }
-async function libraries<T>(root: string, fn: (ctx: Context) => T) {
-	const identity = await resolveIdentity(root);
+async function libraries<T>(root: MemoryTarget, fn: (ctx: Context) => T) {
+	const personal = typeof root !== 'string';
+	const identity = await resolveIdentity(personal ? root.privateRoot : root, personal);
+	if (personal && identity.store) {
+		const lib = await openLibrary(identity, 'user', true);
+		try {
+			return fn({
+				db: lib.db,
+				user: lib.db,
+				scope: 'user',
+				actor: identity.store.userId,
+				projectId: 'user',
+				indexed: lib.indexed,
+				userIndexed: lib.indexed,
+			});
+		} finally {
+			lib.db.close();
+		}
+	}
 	const state = await binding(identity);
 	if (!identity.store || state?.mode !== 'active' || state.projectId !== identity.projectId)
 		throw Error('Enable the local memory library first.');
-	const { db: user } = await openLibrary(identity, 'user');
+	const { db: user, indexed: userIndexed } = await openLibrary(identity, 'user');
 	try {
 		const { db: project, indexed } = await openLibrary(identity, 'project');
 		try {
-			return fn({ project, indexed, user, actor: identity.store.userId, projectId: identity.projectId });
+			return fn({
+				db: project,
+				scope: 'project',
+				indexed,
+				userIndexed,
+				user,
+				actor: identity.store.userId,
+				projectId: identity.projectId,
+			});
 		} finally {
 			project.close();
 		}
@@ -62,11 +96,13 @@ function entries(db: Db, kind: 'proposal' | 'preference') {
 		})
 	);
 }
-function snapshot(ctx: Context, proposals = entries(ctx.project, 'proposal')): Preferences {
+function snapshot(ctx: Context, proposals = entries(ctx.db, 'proposal')): Preferences {
 	const history: Preferences['history'] = [];
+	const libraries = ctx.scope === 'user' ? [ctx.user] : [ctx.user, ctx.db];
 	for (const scope of ['project', 'user'] as const) {
+		if (scope === 'project' && ctx.scope === 'user') continue;
 		const seen = new Set<string>();
-		for (const row of entries(ctx[scope], 'preference')) {
+		for (const row of entries(scope === 'user' ? ctx.user : ctx.db, 'preference')) {
 			const current = !seen.has(row.id);
 			seen.add(row.id);
 			history.push({
@@ -81,7 +117,7 @@ function snapshot(ctx: Context, proposals = entries(ctx.project, 'proposal')): P
 	const decisions: Preferences['decisions'] = [];
 	for (const row of proposals) {
 		// A user decision lives entirely in the user transaction. Only opaque references cross libraries.
-		const receipts = [ctx.user, ctx.project].flatMap((db) =>
+		const receipts = libraries.flatMap((db) =>
 			db.prepare('SELECT resolution,reason FROM conflict WHERE right_ref=? ORDER BY rowid DESC').all(row.id)
 		);
 		for (const receipt of receipts)
@@ -100,7 +136,10 @@ function snapshot(ctx: Context, proposals = entries(ctx.project, 'proposal')): P
 				h.topic === row.topic &&
 				(h.role === row.role || h.role === 'all' || row.role === 'all')
 		);
-		const options = choices.options.filter((choice) => choice !== 'once' || (row.task && row.run));
+		const options = choices.options.filter(
+			(choice) =>
+				(choice !== 'once' || (row.task && row.run)) && (ctx.scope === 'project' || choice !== 'project')
+		);
 		const versions = history.filter((h) => h.current && h.topic === row.topic).map((h) => [h.id, h.version]);
 		const revision = hash('resolve', ctx.actor, ctx.projectId, row, previous, versions, options, receipts);
 		pending.push({
@@ -118,19 +157,19 @@ function snapshot(ctx: Context, proposals = entries(ctx.project, 'proposal')): P
 		decisions: decisions.sort((a, b) => b.time.localeCompare(a.time)),
 	});
 }
-export function preferences(root: string) {
+export function preferences(root: MemoryTarget) {
 	return locked(root, () => libraries(root, snapshot));
 }
 // Re-read the binding under the same lock as review and rollback. Never return an open library.
 export function withRecallSources<T>(
-	root: string,
+	root: MemoryTarget,
 	task: string | undefined,
 	run: string | undefined,
 	select: (ctx: Context, view: Preferences, once: Row[]) => T
 ) {
 	return locked(root, () =>
 		libraries(root, (ctx) => {
-			const proposals = entries(ctx.project, 'proposal');
+			const proposals = entries(ctx.db, 'proposal');
 			const view = snapshot(ctx, proposals);
 			const once: Row[] = [];
 			if (task && run) {
@@ -174,13 +213,14 @@ function evidence(db: Db, id: string, version: number, source: string, key: stri
 		"INSERT INTO evidence(memory_id,version,source_type,source_ref,digest,outcome) VALUES(?,?,'explicit',?,?,'source')"
 	).run(id, version, source, key);
 }
-async function taskContext(root: string, task?: string) {
+async function taskContext(root: MemoryTarget, task?: string) {
 	if (!task) return {};
+	if (typeof root !== 'string') throw stale();
 	const progress = await new FileTaskStore(resolveWorkspaceStateDir(root)).loadProgress(task);
 	if (!progress || progress.jiraKey !== task) throw Error('Unknown task in this directory.');
 	return { task, run: progress.runId ?? progress.portable?.runId };
 }
-export async function propose(root: string, raw: unknown) {
+export async function propose(root: MemoryTarget, raw: unknown) {
 	const parsed = proposal.safeParse(raw);
 	if (!parsed.success)
 		throw Error('Invalid proposal. Supply topic, value, source and an optional role or local task.');
@@ -190,8 +230,8 @@ export async function propose(root: string, raw: unknown) {
 	const context = reason ? {} : await taskContext(root, task);
 	return locked(root, () =>
 		libraries(root, (ctx) =>
-			transaction(ctx.project, () => {
-				const db = ctx.project;
+			transaction(ctx.db, () => {
+				const db = ctx.db;
 				const drop = (code: string) => {
 					audit(db, ctx.actor, 'DROP:' + code, 'proposal', null, null);
 					return { outcome: 'DROP', reason: code };
@@ -209,7 +249,7 @@ export async function propose(root: string, raw: unknown) {
 				if (previous.some((p) => view.decisions.some((d) => d.id === p.id && d.choice === 'keep')))
 					return drop('rejected');
 				const same = previous.find((p) => view.pending.some((item) => item.id === p.id));
-				const active = view.history.find((p) => p.scope === 'project' && p.current && !p.archived && match(p));
+				const active = view.history.find((p) => p.scope === ctx.scope && p.current && !p.archived && match(p));
 				const target = same ?? active;
 				if (target) {
 					evidence(db, target.id, target.version, source, event);
@@ -237,18 +277,18 @@ export async function propose(root: string, raw: unknown) {
 	);
 }
 
-export async function resolveProposal(root: string, revision: string, choice: z.infer<typeof choices>) {
+export async function resolveProposal(root: MemoryTarget, revision: string, choice: z.infer<typeof choices>) {
 	if (!choices.safeParse(choice).success) throw stale();
 	return locked(root, async () => {
 		const candidate = await libraries(root, (ctx) => {
 			const pending = snapshot(ctx).pending.find((p) => p.revision === revision);
 			if (!pending || !pending.options.includes(choice)) throw stale();
-			return entries(ctx.project, 'proposal').find((p) => p.id === pending.id)!;
+			return entries(ctx.db, 'proposal').find((p) => p.id === pending.id)!;
 		});
 		const current = await taskContext(root, candidate.task);
 		if (current.run !== candidate.run) throw stale();
 		return libraries(root, (ctx) => {
-			const db = choice === 'user' ? ctx.user : ctx.project;
+			const db = choice === 'user' ? ctx.user : ctx.db;
 			return transaction(db, () => {
 				const view = snapshot(ctx);
 				const item = view.pending.find((p) => p.revision === revision);
@@ -285,13 +325,13 @@ export async function resolveProposal(root: string, revision: string, choice: z.
 		});
 	});
 }
-export function undoPreference(root: string, revision: string) {
+export function undoPreference(root: MemoryTarget, revision: string) {
 	return locked(root, () =>
 		libraries(root, (ctx) => {
 			if (!revision) throw stale();
 			const entry = snapshot(ctx).history.find((row) => row.undo === revision);
 			if (!entry) throw stale();
-			const db = ctx[entry.scope];
+			const db = entry.scope === 'user' ? ctx.user : ctx.db;
 			return transaction(db, () => {
 				const old = entries(db, 'preference').find(
 					(row) => row.id === entry.id && row.version === entry.version - 1

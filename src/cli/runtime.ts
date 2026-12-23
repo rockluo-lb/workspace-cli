@@ -3,8 +3,10 @@ import path from 'node:path';
 import { createApp } from '../core/create-app.js';
 import type { StateBaseInit } from '../core/shared/state-paths.js';
 import type { ResumeResult, ReviewResult } from '../core/shared/types.js';
+import { requirementPath } from '../core/state/task-store.js';
 import { output } from './output.js';
 import { renderValueScreen } from './render.js';
+import { draftPaths } from './workflow-files.js';
 
 export type QueryContext = Omit<AppContext, 'stateBase'>;
 export type AppContext = Awaited<ReturnType<typeof createApp>>;
@@ -24,14 +26,23 @@ export function printValue(title: string, value: unknown): void {
 export async function taskFiles(app: QueryContext, key: string) {
 	const dir = app.taskStore.taskDir(key);
 	const files: Record<string, string> = {};
-	for (const name of ['issue.json', 'plan.json', 'progress.json', 'reports/context.md']) {
+	for (const name of [
+		path.basename(await requirementPath(dir)),
+		'plan.json',
+		'progress.json',
+		'host-usage.json',
+		'repo-context.json',
+		'plan-draft.json',
+		'amendment.json',
+		'materials.json',
+	]) {
 		const file = path.join(dir, name);
 		const stat = await lstat(file).catch((error: NodeJS.ErrnoException) => {
 			if (error.code !== 'ENOENT') throw error;
 		});
 		if (stat?.isFile()) files[name] = file;
 	}
-	return files;
+	return Object.keys(files).length ? { ...files, ...draftPaths(app, key) } : files;
 }
 
 export async function printTaskFiles(app: QueryContext, key: string) {
@@ -47,11 +58,16 @@ export async function printTaskFiles(app: QueryContext, key: string) {
 const guidance = {
 	create: ['CREATE_WORKER', 'Prepare a waiting worker for this assignment and dispatch it.'],
 	resume: ['RESUME_WORKER', 'Continue the assigned native session with the new brief.'],
-	fix: ['FIX', 'Inspect the findings and assign the repair to the responsible Dev.'],
+	repaired: [
+		'FIX_COMPLETE',
+		'Report the local repair and its evidence. Delivery still needs current review and verification.',
+	],
+	repair: ['FIX', 'Repair directly or resume the existing Dev. Do not start another worker.'],
+	fix: ['FIX', 'Inspect the findings, register the repair and follow the returned action.'],
 	base: ['ASK_USER', 'Ask the user for the base branch. Never assume the current branch.'],
 	context: [
 		'CONTINUE',
-		'Check acceptance criteria and prepare a plan. If the user only requested initialization, report the result and stop.',
+		'Read applicable project guidance, check acceptance criteria and prepare a plan. If the user only requested initialization, report the result and stop.',
 	],
 	decision: [
 		'ASK_USER',
@@ -104,6 +120,7 @@ export function guideDecision(decision: NonNullable<ResumeResult['decision']>) {
 export function guideResume(result: ResumeResult) {
 	if (result.actionKind === 'ask') return guideLead('clarify', result.nextAction, result.worker);
 	if (result.actionKind === 'revise') return guideLead('revise', result.nextAction);
+	if (result.actionKind === 'repair') return guideLead('repair', result.nextAction);
 	if (result.actionKind === 'fix') return guideLead('fix', result.nextAction);
 	if (result.actionKind === 'retry') return guideLead('recover', result.nextAction, result.worker);
 	const worker = result.devSession ?? result.worker;

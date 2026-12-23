@@ -5,7 +5,7 @@ export async function writeJsonAtomic(filePath: string, value: unknown): Promise
 	await fs.ensureDir(path.dirname(filePath));
 	const tempPath = `${filePath}.tmp`;
 	await fs.writeJson(tempPath, value, { spaces: 2 });
-	await fs.move(tempPath, filePath, { overwrite: true });
+	await fs.rename(tempPath, filePath);
 }
 
 export async function writeTextAtomic(filePath: string, content: string): Promise<void> {
