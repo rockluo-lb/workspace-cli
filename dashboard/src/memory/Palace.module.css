@@ -201,3 +201,41 @@
 		padding: 6px;
 	}
 }
+.knowledge {
+	margin: 14px 0;
+	padding: 18px 22px;
+	border: 1px solid #e0e6f0;
+	border-radius: 14px;
+	background: #fff;
+	overflow-wrap: anywhere;
+	line-height: 1.65;
+}
+.knowledge h3 {
+	font-size: 17px;
+	margin: 12px 0 4px;
+}
+.knowledge p {
+	margin: 4px 0 10px;
+	color: #2c405e;
+	max-width: 85ch;
+}
+.knowledge .heading {
+	color: #62738e;
+	font-size: 13px;
+}
+.knowledge footer {
+	border-top: 1px solid #edf0f6;
+	margin-top: 14px;
+	padding-top: 12px;
+}
+.trace {
+	flex: 1 1 220px;
+	min-width: 0;
+}
+.trace summary {
+	color: #405aca;
+	cursor: pointer;
+}
+.trace[open] {
+	flex-basis: 100%;
+}

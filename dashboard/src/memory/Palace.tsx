@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Select, Spin, Tabs, Tag } from 'antd';
 import { useSearchParams } from 'react-router';
+import { KnowledgePanel } from './KnowledgePanel';
 
 import { palace, privateMemory } from '../api/memory';
 import common from '../shared/style.module.css';
@@ -176,9 +177,18 @@ function MemoryTabs({
 				{
 					key: 'learning',
 					label:
-						'经验审核 · ' + (insights?.filter((item) => item.status === 'pending').length ?? 0) + ' 待审',
+						(workspace === 'user' ? '经验审核 · ' : '知识沉淀 · ') +
+						(insights?.filter(
+							(item) => (workspace === 'user' || item.knowledge) && item.status === 'pending'
+						).length ?? 0) +
+						(workspace === 'user' ? ' 待审' : ' 待决策'),
 					disabled: !review,
-					children: <LearningPanel workspace={workspace} items={insights ?? []} />,
+					children:
+						workspace !== 'user' ? (
+							<KnowledgePanel workspace={workspace} items={insights ?? []} />
+						) : (
+							<LearningPanel workspace={workspace} items={insights ?? []} />
+						),
 				},
 				{
 					key: 'preferences',
