@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import type { ProjectRules } from '../repo/project-rules.js';
 import { digest, privateEntry, resolveIdentity, type Identity } from './identity.js';
+import { replaceGuidance } from './search-index.js';
+import { openLibrary, transaction } from './sqlite.js';
 
 function documents(rules: ProjectRules) {
 	return [
@@ -11,45 +11,40 @@ function documents(rules: ProjectRules) {
 	].sort((a, b) => a.file.localeCompare(b.file));
 }
 
-// Project sources are a replaceable local mirror, independent of curated lessons and migration mode.
-async function load(identity: Identity) {
-	if (!identity.store) return;
-	const file = identity.store.projectDb + '.guidance.json';
-	if (!(await privateEntry(file, 'file'))) return;
-	return JSON.parse(await readFile(file, 'utf8')) as {
-		revision: string;
-		updatedAt: string;
-		sources: ReturnType<typeof documents>;
-	};
-}
-
 export async function guidanceSummary(identity: Identity) {
-	const saved = await load(identity);
-	if (saved?.sources.length)
-		return {
-			updatedAt: saved.updatedAt,
-			sources: saved.sources.map(({ file, kind, description }) => ({ file, kind, description })),
-		};
+	if (!identity.store || !(await privateEntry(identity.store.projectDb, 'file'))) return;
+	const { db } = await openLibrary(identity, 'project');
+	try {
+		const rows = db.prepare('SELECT file,kind,description,updated_at FROM guidance ORDER BY file').all();
+		if (rows.length)
+			return {
+				updatedAt: String(rows[0]!.updated_at),
+				sources: rows.map((r) => ({
+					file: String(r.file),
+					kind: String(r.kind),
+					description: r.description === null ? undefined : String(r.description),
+				})),
+			};
+	} finally {
+		db.close();
+	}
 }
 
 export async function syncProjectGuidance(root: string, rules: ProjectRules) {
 	try {
-		const sources = documents(rules);
-		const identity = await resolveIdentity(root, sources.length > 0);
+		const identity = await resolveIdentity(root);
 		if (!identity.store) return;
-		const previous = await load(identity);
-		const revision = digest(JSON.stringify(sources));
-		if (previous?.revision === revision || (!previous && !sources.length)) return;
-		const file = identity.store.projectDb + '.guidance.json';
-		const temp = file + '.' + randomUUID();
+		const sources = documents(rules);
+		const lib = await openLibrary(identity, 'project');
 		try {
-			await writeFile(temp, JSON.stringify({ revision, updatedAt: new Date().toISOString(), sources }), {
-				mode: 0o600,
-				flag: 'wx',
-			});
-			await rename(temp, file);
+			const revision = digest(JSON.stringify(sources));
+			const current = lib.db.prepare('SELECT revision FROM guidance LIMIT 1').get();
+			if (current?.revision === revision || (!current && !sources.length)) return;
+			transaction(lib.db, () =>
+				replaceGuidance(lib.db, lib.indexed, { sources, revision, updatedAt: new Date().toISOString() })
+			);
 		} finally {
-			await unlink(temp).catch(() => undefined);
+			lib.db.close();
 		}
 	} catch {
 		return 'Project memory sync unavailable. Use current project files for planning and review.';

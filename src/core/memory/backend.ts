@@ -136,12 +136,12 @@ export async function setLessonStatus(
 	if (personal && !revision) throw Error('Missing revision.');
 	return withMemoryLock(() =>
 		access(root, true, (rows, target) => {
-			if (revision !== undefined) {
+			if (revision !== undefined || (target && status === 'approved')) {
 				if (!target) throw Error('Project library inactive.');
 				const item = learningView(directory, target.lib.db, target.actor, rows).find((row) => row.id === id);
 				if (
 					!item ||
-					item.revision !== revision ||
+					(revision !== undefined && item.revision !== revision) ||
 					(status === 'approved' && (item.paused || item.state === 'rejected'))
 				)
 					throw Error('Refresh the current lesson before review.');
@@ -172,7 +172,13 @@ async function activeLibrary<T>(
 }
 export function learning(root: MemoryTarget, check = false) {
 	return activeLibrary(root, check, (rows, db, actor) =>
-		learningView(typeof root === 'string' ? root : root.privateRoot, db, actor, rows, check)
+		learningView(typeof root === 'string' ? root : root.privateRoot, db, actor, rows, check).sort(
+			(a, b) =>
+				Number(b.status === 'pending') - Number(a.status === 'pending') ||
+				Number(a.paused) - Number(b.paused) ||
+				b.verified.length - a.verified.length ||
+				b.tasks.length - a.tasks.length
+		)
 	);
 }
 export function reviseLearning(root: MemoryTarget, revision: string, action: string, source?: string) {

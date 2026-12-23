@@ -6,12 +6,13 @@ import { learningIndex, learningItem } from './learning.js';
 import { binding } from './palace.js';
 import { normalized, unsafeInput } from './policy.js';
 import { withRecallSources } from './preferences.js';
+import { lessonCandidates, matchingGuidance } from './search-index.js';
 import { transaction } from './sqlite.js';
 import { records } from './store.js';
 import { terms } from './terms.js';
 
 const defaults = { quick: [3, 500], standard: [5, 1500], complex: [8, 3000] } as const;
-const policy = 'local-role-v1';
+const policy = 'local-role-v2';
 export type RecallInput = {
 	role: BriefRole;
 	profile?: Profile;
@@ -133,19 +134,18 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 					return keys.filter((key) => tokens.has(key));
 				};
 				function addLessons(db: typeof project, scope: string) {
-					const rows = records(db, scope);
-					if (!rows.length) return;
-					const index = learningIndex(db);
-					const fts = new Set<string>();
-					if ((db === user ? userIndexed : indexed) && keys.length) {
-						const expression = keys.map((key) => '"' + key.replaceAll('"', '""') + '"').join(' OR ');
-						for (const row of db
-							.prepare(
-								'SELECT title FROM memory_fts WHERE memory_fts MATCH ? ORDER BY rank,title LIMIT 128'
-							)
-							.all(expression))
-							fts.add(String(row.title));
-					}
+					const { ids, fts, entities, ineligible, unrelated } = lessonCandidates(
+						db,
+						db === user ? userIndexed : indexed,
+						keys,
+						files,
+						input.query
+					);
+					omitted.ineligible += ineligible;
+					omitted.unrelated += unrelated;
+					if (!ids.length) return;
+					const rows = records(db, scope, ids);
+					const index = learningIndex(db, ids);
 					for (const row of rows) {
 						// Suspension, rejection and tracked paths require recorded learning events.
 						const history = index.get(row.id);
@@ -170,6 +170,7 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 							omitted.ineligible++;
 							continue;
 						}
+						const entity = entities.has(row.id);
 						const file = [...files].some(
 							(path) =>
 								path &&
@@ -178,7 +179,7 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 						);
 						const hits = matches(text);
 						const full = fts.has(row.id);
-						if (!file && !hits.length && !full) {
+						if (!entity && !file && !hits.length && !full) {
 							omitted.unrelated++;
 							continue;
 						}
@@ -190,8 +191,13 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 							text,
 							topic: digest(normalized(row.text)),
 							rank,
-							strength: file ? 100 : Math.min(10, hits.length) + (full ? 0.25 : 0),
-							reason: [file ? 'path' : 'terms', full ? 'fts5' : 'exact', row.kind, input.role].join('/'),
+							strength: file ? 100 : entity ? 80 : Math.min(10, hits.length) + (full ? 0.25 : 0),
+							reason: [
+								file ? 'path' : entity ? 'entity' : 'terms',
+								full ? 'fts5' : 'exact',
+								row.kind,
+								input.role,
+							].join('/'),
 							proof: new Set(evidence.map((e) => e.jiraKey)).size,
 							verified: history?.filter((e) => e.action === 'verified').at(-1)?.time ?? '',
 							source: digest(JSON.stringify(evidence)),
@@ -246,7 +252,21 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 						verified: '',
 					});
 				}
-				return budget(input, candidates, omitted, indexed);
+				const selection = budget(input, candidates, omitted, indexed);
+				const guidance =
+					personal || !selection.summary.max.items || !selection.summary.max.tokens
+						? []
+						: matchingGuidance(project, indexed, keys).filter(
+								(file) => !unsafeInput(file) && !file.startsWith('/') && !file.split('/').includes('..')
+							);
+				const references: string[] = [];
+				for (const file of guidance) {
+					const cost = estimate(file);
+					if (selection.summary.used + cost > selection.summary.max.tokens) continue;
+					references.push(file);
+					selection.summary.used += cost;
+				}
+				return { ...selection, guidance: references };
 			})
 	);
 }

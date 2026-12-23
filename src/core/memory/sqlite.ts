@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import { privateEntry, type Identity } from './identity.js';
+import { previousGuidance, replaceGuidance, upgradeSearch } from './search-index.js';
 
 export type Db = DatabaseSync;
 const fts = 'CREATE VIRTUAL TABLE memory_fts USING fts5(title,text,symbols,terms)';
@@ -66,17 +67,33 @@ export async function openLibrary(identity: Identity, scope: 'user' | 'project',
 			transaction(db, () => {
 				db.exec(schema);
 				db.prepare('INSERT INTO identity VALUES(?,?,?)').run(scope, store.userId, id);
-				if (runtime.fts) db.exec(fts);
 			});
 		const meta = db.prepare('SELECT * FROM identity').get();
 		if (
-			db.prepare('PRAGMA user_version').get()?.user_version !== 1 ||
+			![1, 2].includes(Number(db.prepare('PRAGMA user_version').get()?.user_version)) ||
 			meta?.owner !== store.userId ||
 			meta?.scope !== scope ||
 			meta?.library !== id
 		)
 			throw Error('Unexpected memory schema or owner.');
-		const indexed = runtime.fts && !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='memory_fts'").get();
+		const hasIndex = () =>
+			Number(
+				db
+					.prepare(
+						"SELECT count(*) n FROM sqlite_master WHERE name='memory_fts' OR (name='guidance_fts' AND ?='project')"
+					)
+					.get(scope)?.n
+			) === (scope === 'project' ? 2 : 1);
+		const v1 = db.prepare('PRAGMA user_version').get()?.user_version === 1;
+		if (v1 || (runtime.fts && !hasIndex())) {
+			const previous = v1 && scope === 'project' ? await previousGuidance(file + '.guidance.json') : undefined;
+			transaction(db, () => {
+				if (db.prepare('PRAGMA user_version').get()?.user_version === 2 && (!runtime.fts || hasIndex())) return;
+				upgradeSearch(db, runtime.fts, scope === 'project');
+				if (previous) replaceGuidance(db, runtime.fts, previous);
+			});
+		}
+		const indexed = runtime.fts && hasIndex();
 		return { db, indexed };
 	} catch (error) {
 		db.close();

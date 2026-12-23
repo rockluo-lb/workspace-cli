@@ -25,7 +25,7 @@ export function lessonScope(lesson: Lesson): string {
 }
 
 export function lessonId(kind: LessonKind, text: string, scope = GLOBAL_LESSON_SCOPE): string {
-	const normalized = text.trim().replace(/\s+/g, ' ').toLowerCase();
+	const normalized = text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 	const prefix = scope === GLOBAL_LESSON_SCOPE ? '' : scope + '\n';
 	return createHash('sha1')
 		.update(prefix + `${kind}\n${normalized}`)
@@ -122,7 +122,14 @@ export function mergeLessons(
 		if (found.status === 'rejected') {
 			continue;
 		}
-		if (!found.evidence.some((item) => item.jiraKey === jiraKey && item.source === candidate.source)) {
+		if (
+			!found.evidence.some(
+				(item) =>
+					item.jiraKey === jiraKey &&
+					item.source === candidate.source &&
+					item.suggestion === evidence.suggestion
+			)
+		) {
 			found.evidence.push(evidence);
 			merged += 1;
 		}

@@ -112,6 +112,10 @@ Use **导入目录** with an absolute path or `~/` path such as `~/.codex/skills
 4. Run `vibe memory enable --revision <digest>` to use SQLite for listing, learning and review. New briefs in enabled directories use scoped retrieval. Unscoped and global legacy records remain excluded.
 5. Run `vibe memory rollback --revision <digest>` to export the project records and audit delta before returning to legacy storage. The output path is printed. SQLite files are retained. Rollback does not copy new records into the global file.
 
+For task progress, use `vibe show KEY --section plan --json` or `vibe resume KEY --json`. The task store derives completed steps from `progress.json` commits. A verified delivery on a different branch remains visible, with live actions subject to the current checkout.
+
+The project database stores a replaceable mirror of local guidance. On first open the v2 migration imports the previous guidance JSON and indexes task, file and dependency associations. Role recall looks up candidate IDs before loading evidence and returns up to three relevant guidance paths. Current project files govern execution. Pending lessons require review and remain excluded from recall.
+
 Use a private local state root outside the working directory (default `~/.vibe`). The local identity, per-user database, project databases and backups live under `<state-root>/memory-palace`. The CLI probes SQLite on demand. Without FTS5, exact lookups remain available. If SQLite is missing or a database is busy or unreadable, resolve the error before writing to that library. No automatic fallback writes occur.
 
 ### Local preferences and decisions (M2)

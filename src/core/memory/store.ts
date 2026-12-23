@@ -2,8 +2,8 @@ import { z } from 'zod';
 import type { LessonRecord } from '../shared/types.js';
 import { digest } from './identity.js';
 import { lessonId } from './lessons.js';
+import { indexEntity, indexLesson } from './search-index.js';
 import type { Db } from './sqlite.js';
-import { terms } from './terms.js';
 
 export const lessonSchema = z.object({
 	id: z.string().min(1),
@@ -14,18 +14,25 @@ export const lessonSchema = z.object({
 	evidence: z.array(z.object({ jiraKey: z.string(), source: z.string(), suggestion: z.string().optional() })),
 });
 export type Library = { db: Db; indexed: boolean };
-export function records(db: Db, scope: string): LessonRecord[] {
+export function records(db: Db, scope: string, ids?: string[]): LessonRecord[] {
+	if (ids?.length === 0) return [];
+	const filter = ids ? ' AND m.id IN (SELECT value FROM json_each(?))' : '';
+	const params = ids ? [JSON.stringify(ids)] : [];
 	const items = db
 		.prepare(
-			"SELECT m.id,m.kind,r.text,m.status FROM memory m JOIN revision r ON m.id=r.memory_id AND m.active_version=r.version WHERE m.kind NOT IN ('proposal','preference') ORDER BY m.rowid"
+			"SELECT m.id,m.kind,r.text,m.status FROM memory m JOIN revision r ON m.id=r.memory_id AND m.active_version=r.version WHERE m.kind NOT IN ('proposal','preference')" +
+				filter +
+				' ORDER BY m.rowid'
 		)
-		.all();
+		.all(...params);
 	const evidence = new Map<string, LessonRecord['evidence']>();
 	for (const e of db
 		.prepare(
-			"SELECT e.* FROM evidence e JOIN memory m ON e.memory_id=m.id AND e.version=m.active_version WHERE m.kind NOT IN ('proposal','preference') ORDER BY e.rowid"
+			"SELECT e.* FROM evidence e JOIN memory m ON e.memory_id=m.id AND e.version=m.active_version WHERE m.kind NOT IN ('proposal','preference')" +
+				filter +
+				' ORDER BY e.rowid'
 		)
-		.all()) {
+		.all(...params)) {
 		const key = String(e.memory_id);
 		const list = evidence.get(key) ?? [];
 		list.push({
@@ -94,15 +101,11 @@ export function persist(lib: Library, actor: string, lesson: LessonRecord, sourc
 				'source',
 				evidence.suggestion ?? null
 			);
+		if (saved.changes && /^[A-Z][A-Z0-9]+-\d+$/.test(evidence.jiraKey))
+			indexEntity(db, id, 'task', evidence.jiraKey);
 		if (saved.changes) audit(db, actor, 'evidence', id, null, key);
 	}
-	if (indexed && !found && status === 'approved')
-		db.prepare('INSERT INTO memory_fts(title,text,symbols,terms) VALUES(?,?,?,?)').run(
-			id,
-			text,
-			'',
-			terms(text).join(' ')
-		);
+	if (indexed && (found?.status ?? status) === 'approved') indexLesson(db, id, text);
 	return !found;
 }
 
@@ -116,14 +119,8 @@ export function review(lib: Library, actor: string, id: string, status: 'approve
 		.run(status, id, lesson.status);
 	if (!result.changes) throw Error('Memory version changed. Reload and try again.');
 	if (indexed) {
-		db.prepare('DELETE FROM memory_fts WHERE title=?').run(id);
-		if (status === 'approved')
-			db.prepare('INSERT INTO memory_fts(title,text,symbols,terms) VALUES(?,?,?,?)').run(
-				id,
-				lesson.text,
-				'',
-				terms(lesson.text).join(' ')
-			);
+		if (status === 'approved') indexLesson(db, id, lesson.text);
+		else db.prepare('DELETE FROM memory_fts WHERE title=?').run(id);
 	}
 	audit(db, actor, status, id, digest(lesson.status), digest(status));
 	return { ...lesson, status };

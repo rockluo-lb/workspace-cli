@@ -103,9 +103,9 @@ function project(root: string, lesson: LessonRecord, history: LearningEvent[], a
 		actions,
 	};
 }
-export function learningIndex(db: Db) {
+export function learningIndex(db: Db, ids?: string[]) {
 	const index = new Map<string, LearningEvent[]>();
-	for (const event of events(db)) {
+	for (const event of events(db, ids)) {
 		const history = index.get(event.id);
 		if (history) history.push(event);
 		else index.set(event.id, [event]);

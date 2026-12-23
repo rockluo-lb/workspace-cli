@@ -95,6 +95,11 @@ export async function assembleBrief(input: {
 	}
 	const lessons = [];
 	const memory = await selectMemory(root, issue, progress, options, plan);
+	const suggested = memory.selection?.guidance.filter((file) =>
+		[...projectRules.onDemand, ...(projectRules.declared ? [] : (projectRules.skills ?? []))].some(
+			(rule) => rule.file === file && !rule.manualOnly
+		)
+	);
 	for (const lesson of memory.lessons) {
 		lessons.push({
 			id: lesson.id,
@@ -195,6 +200,9 @@ export async function assembleBrief(input: {
 					]
 				: []),
 			...(lessons.length ? [memoryNotice] : []),
+			...(suggested?.length
+				? ['Relevant project references, consult only when applicable: ' + suggested.join(', ')]
+				: []),
 			'Write human-readable replies, handoffs, questions, review feedback, observations and blockers directly in Simplified Chinese. Preserve raw evidence, identifiers, commands, paths and enum values.',
 			'Check applicable project rules and existing patterns first. Apply settled defaults without a TODO. Report actual conflicts, implementation deviations and missing designs in deviations with stable id, kind (implementation or design-gap), expected, observed and disposition. Use priority blocking for unresolved delivery blockers, important by default or advisory for suggestions. Include source and evidence when available. Reviewers and verifiers should name the responsible dev. Reuse IDs on follow-up and flag unresolved blockers.',
 			...(options.role === 'coding'

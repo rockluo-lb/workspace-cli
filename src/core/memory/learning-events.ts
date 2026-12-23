@@ -3,13 +3,20 @@ import type { LessonRecord } from '../shared/types.js';
 import { digest } from './identity.js';
 import type { LessonCandidate } from './lessons.js';
 import { normalized, unsafeInput } from './policy.js';
+import { indexEntity } from './search-index.js';
 import type { Db } from './sqlite.js';
 import { audit } from './store.js';
 
 type Action = LearningEvent['action'];
-export function events(db: Db) {
+export function events(db: Db, ids?: string[]) {
 	if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='learning_event'").get()) return [];
-	return eventSchema.array().parse(db.prepare('SELECT * FROM learning_event ORDER BY rowid').all());
+	if (ids?.length === 0) return [];
+	const rows = ids
+		? db
+				.prepare('SELECT * FROM learning_event WHERE id IN (SELECT value FROM json_each(?)) ORDER BY rowid')
+				.all(JSON.stringify(ids))
+		: db.prepare('SELECT * FROM learning_event ORDER BY rowid').all();
+	return eventSchema.array().parse(rows);
 }
 // The caller holds the project write transaction. A failed learn rolls back both evidence and suggestions.
 export function appendEvent(
@@ -37,6 +44,7 @@ export function appendEvent(
 		detail,
 		event.time
 	);
+	if (action === 'track-file' || action === 'track-dependency') indexEntity(db, id, action.slice(6), source);
 	audit(db, actor, 'learning:' + action, id, null, digest(JSON.stringify(event)));
 	log.push(event);
 }
