@@ -49,16 +49,15 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 		warnings: string[],
 		recorded?: () => ReturnType<typeof portable.recordedDelivery>
 	) {
+		const flags: { recordedOnly?: boolean } = {};
 		// Open steps invalidate delivery receipts even before a worker changes Git.
 		const outcomes =
 			eligible && attempts.some((a) => a.acceptedAt && (a.role === 'branch-review' || a.role === 'verify'))
-				? await portable
-						.currentOutcomes(key)
-						.catch((error) =>
-							error instanceof AppError && error.code === 'BASE_BRANCH_CHANGED'
-								? recorded?.().catch(() => undefined)
-								: undefined
-						)
+				? await portable.currentOutcomes(key).catch(async (error) => {
+						if (!(error instanceof AppError) || error.code !== 'BASE_BRANCH_CHANGED') return;
+						flags.recordedOnly = true;
+						return recorded?.().catch(() => undefined);
+					})
 				: undefined;
 		const current = (kind: 'verify' | 'branch-review') => {
 			const latest = attempts.find((a) => a.role === kind && a.acceptedAt);
@@ -77,7 +76,7 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 		const review = current('branch-review');
 		const verification = current('verify');
 
-		return { review, verification };
+		return { review, verification, ...flags };
 	}
 	async function readActivity(key: string, allowRecordedDelivery = false) {
 		const taskData = await readTask(key);

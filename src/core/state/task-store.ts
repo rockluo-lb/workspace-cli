@@ -50,6 +50,12 @@ export async function requirementVersion(dir: string, prior?: string) {
 	return prior === legacyRequirementsHash ? prior : requirementsHash;
 }
 
+// A plan describes work. Only a recorded commit can complete a step.
+type StoredStep = Omit<ExecutionPlan['steps'][number], 'status'> & {
+	status?: ExecutionPlan['steps'][number]['status'];
+};
+type StoredPlan = Omit<ExecutionPlan, 'steps'> & { steps: StoredStep[] };
+
 export class FileTaskStore implements TaskStore {
 	constructor(private readonly stateRoot: string) {}
 
@@ -127,11 +133,28 @@ export class FileTaskStore implements TaskStore {
 	}
 
 	async loadPlan(jiraKey: string): Promise<ExecutionPlan | null> {
-		return this.readJson<ExecutionPlan>(jiraKey, 'plan.json');
+		const plan = await this.readJson<StoredPlan>(jiraKey, 'plan.json');
+		if (!plan) return null;
+		const progress = await this.readJson<ProgressState>(jiraKey, 'progress.json');
+		const committed = new Set(progress?.commits.map((commit) => commit.step));
+		return {
+			...plan,
+			steps: plan.steps.map((step) => ({
+				...step,
+				status: committed.has(step.id)
+					? 'committed'
+					: step.status === 'committed'
+						? 'pending'
+						: (step.status ?? 'pending'),
+			})),
+		};
 	}
 
 	async savePlan(jiraKey: string, plan: ExecutionPlan): Promise<void> {
-		await this.writeJson(jiraKey, 'plan.json', plan);
+		const steps = plan.steps.map(({ status, ...step }) =>
+			status === 'committed' || status === 'pending' ? step : { ...step, status }
+		);
+		await this.writeJson(jiraKey, 'plan.json', { ...plan, steps });
 	}
 
 	async loadProgress(jiraKey: string): Promise<ProgressState | null> {

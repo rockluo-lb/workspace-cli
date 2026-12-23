@@ -150,8 +150,10 @@ async function recordStepCommit(
 		assertStepTransition(step.status, 'committed');
 		step.status = 'committed';
 		// Legacy plans collect actual paths. Vibe plans retain the approved scope.
-		if (!progress.portable) step.expectedFiles = [...new Set([...step.expectedFiles, ...changedFiles])].sort();
-		await services.deps.taskStore.savePlan(jiraKey, plan);
+		if (!progress.portable) {
+			step.expectedFiles = [...new Set([...step.expectedFiles, ...changedFiles])].sort();
+			await services.deps.taskStore.savePlan(jiraKey, plan);
+		}
 	}
 	delete progress.checkedStep;
 	const recorded = progress.commits.find((item) => item.step === stepId);

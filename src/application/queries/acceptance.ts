@@ -17,9 +17,10 @@ function feedbackState(
 	return passed ? 'passed' : 'verify';
 }
 
-function feedbackAllowed({ p, pending, dispatched, steps, complete }: Activity, feedbackEnabled: boolean) {
+function feedbackAllowed({ p, pending, dispatched, steps, complete, receipts }: Activity, feedbackEnabled: boolean) {
 	return !!(
 		feedbackEnabled &&
+		!receipts.recordedOnly &&
 		p.portable &&
 		!pending &&
 		!dispatched &&
