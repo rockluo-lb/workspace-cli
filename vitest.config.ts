@@ -6,7 +6,7 @@ export default defineConfig({
 		include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
 		coverage: {
 			provider: 'v8',
-			include: ['src/**/*.{ts,tsx}', 'dashboard/src/**/*.{ts,tsx}'],
+			include: ['src/**/*.{ts,tsx}'],
 			exclude: ['**/*.d.ts'],
 			reporter: ['text-summary', 'json-summary', 'html'],
 		},

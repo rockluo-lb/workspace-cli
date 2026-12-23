@@ -402,4 +402,4 @@ VIBE_STATE_ROOT=$(mktemp -d) pnpm test:coverage tests/unit --coverage.reportsDir
 VIBE_STATE_ROOT=$(mktemp -d) pnpm test:coverage --coverage.reportsDirectory=coverage/all
 ```
 
-Open `coverage/unit/index.html` for unit tests or `coverage/all/index.html` for the full suite. Both measure all TypeScript and TSX sources in `src` and `dashboard/src`, including files never imported by a test. Declaration files are excluded. Review uncovered branches alongside line coverage, especially for approval and recovery paths.
+Open `coverage/unit/index.html` for unit tests or `coverage/all/index.html` for the full suite. Both measure all TypeScript and TSX sources in `src`, including files never imported by a test. Coverage includes Dashboard server and query logic. The React frontend in `dashboard/src` and declaration files are excluded. Review uncovered branches alongside line coverage, especially for approval and recovery paths.
