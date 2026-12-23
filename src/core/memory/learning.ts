@@ -46,13 +46,24 @@ function project(root: string, lesson: LessonRecord, history: LearningEvent[], a
 	for (const event of history) {
 		switch (event.action) {
 			case 'track-file':
-				if (!localFile(root, event.source)) blocked.push('file: ' + event.source);
+				// Automatically observed files identify evidence, not prerequisites on every checkout.
+				if (!event.task && !localFile(root, event.source)) blocked.push('file: ' + event.source);
 				break;
 			case 'track-dependency':
 				if (dependency(root, event.source) !== event.detail)
 					blocked.push('dependency: ' + event.source + ' ' + event.detail);
 				break;
 			case 'pause':
+				if (
+					event.source
+						.split(', ')
+						.every((reason) =>
+							history.some((e) => e.action === 'track-file' && e.task && reason === 'file: ' + e.source)
+						)
+				)
+					break;
+				paused = true;
+				break;
 			case 'counterexample':
 				paused = true;
 				break;
@@ -124,7 +135,11 @@ export function learningItem(
 	const item = project(root, lesson, history, actor);
 	if (check && item.blocked.length) {
 		const last = history.filter((e) => ['pause', 'restore', 'counterexample'].includes(e.action)).at(-1);
-		if (!last || last.action === 'restore') {
+		if (
+			!last ||
+			last.action === 'restore' ||
+			(last.action === 'pause' && last.source !== item.blocked.join(', '))
+		) {
 			appendEvent(db, actor, history, lesson.id, 'pause', item.blocked.join(', '));
 			return project(root, lesson, history, actor);
 		}
