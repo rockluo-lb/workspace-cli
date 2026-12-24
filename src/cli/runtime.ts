@@ -86,6 +86,10 @@ const guidance = {
 		'CONTINUE',
 		'Continue the authorized next action in this turn. Do not pause after a progress update or wait for a continue message.',
 	],
+	pending: [
+		'ASK_USER',
+		'The decision remains pending. Keep the original question open. Do not infer consent, repeat the question or loop on timeouts.',
+	],
 	wait: [
 		'WAIT_WORKER',
 		'Wait for the assigned worker and accept its result. Avoid duplicate dispatches or asking the user to intervene.',

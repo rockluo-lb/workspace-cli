@@ -107,6 +107,7 @@ async function main(): Promise<void> {
 		'reviewer-replace',
 	]);
 	program.hook('postAction', async (_, command) => {
+		if (command.name() === 'decision' && command.opts().wait !== undefined) return;
 		if (
 			command.parent === program &&
 			(['plan', 'result', 'finish', 'decision', 'todo'].includes(command.name()) ||
@@ -159,7 +160,13 @@ async function main(): Promise<void> {
 		if (command.parent !== program) return;
 		const workspaceReport = command.name() === 'report' && command.opts().all;
 		if (!workspaceReport && !command.args[0]) return;
-		if (command.name() === 'decision' && Object.keys(command.opts()).length === 0) return;
+		if (
+			command.name() === 'decision' &&
+			(Object.keys(command.opts()).length === 0 ||
+				command.opts().wait !== undefined ||
+				command.opts().timeout !== undefined)
+		)
+			return;
 		const stateBase = await ensureStateBaseDir();
 		release = await acquireWriteLock(
 			resolveWorkspaceStateDir(process.cwd(), stateBase.baseDir),
