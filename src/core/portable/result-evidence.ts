@@ -13,10 +13,16 @@ interface Checks {
 export async function readChecks(dir: string): Promise<Checks | undefined> {
 	const latest = path.join(dir, 'latest-check.json');
 	if (!(await fs.pathExists(latest))) return;
-	const { file } = await fs.readJson(latest);
+	const read = async (name: string) => {
+		const target = path.join(dir, name);
+		const stat = await fs.lstat(target);
+		if (!stat.isFile() || stat.nlink !== 1) throw new AppError('CHECKS_OUTDATED', 'Invalid check record');
+		return fs.readJson(target);
+	};
+	const { file } = await read('latest-check.json');
 	if (typeof file !== 'string' || !/^checks-[a-f0-9-]{36}\.json$/.test(file))
 		throw new AppError('CHECKS_OUTDATED', 'Invalid check record');
-	return fs.readJson(path.join(dir, file));
+	return read(file);
 }
 
 // Output stays in the local record. The worker must match the exact sequence and exit codes.

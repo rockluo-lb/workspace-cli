@@ -248,8 +248,11 @@ export class PortableWorkflow {
 		if (hash(raw) !== envelope.briefHash) throw new Error('Brief content changed after assembly');
 		const brief = briefSchema.parse(JSON.parse(raw));
 		if (brief.attemptId !== id || brief.jiraKey !== key) throw new Error('Brief identity mismatch');
+		const taskRoot = await fs.realpath(this.taskDir(key));
 		for (const source of brief.contextSources) {
-			if (hash(await fs.readFile(source.snapshotPath)) !== source.contentHash)
+			const file = await fs.realpath(source.snapshotPath);
+			if (!file.startsWith(taskRoot + path.sep)) throw new Error('Source outside current task');
+			if (hash(await fs.readFile(file)) !== source.contentHash)
 				throw new Error(`Source changed: ${source.reference}`);
 		}
 		return { ...envelope, brief };
