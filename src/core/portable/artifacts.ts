@@ -9,9 +9,9 @@ export function hash(content: string | Buffer): string {
 	return createHash('sha256').update(content).digest('hex');
 }
 
-export async function writeOnce(file: string, value: unknown): Promise<void> {
+export async function writeOnce(file: string, value: unknown, spaces = 2): Promise<void> {
 	await fs.ensureDir(path.dirname(file));
-	await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`, { flag: 'wx' });
+	await fs.writeFile(file, `${JSON.stringify(value, null, spaces)}\n`, { flag: 'wx' });
 }
 
 export function planVersion(plan: ExecutionPlan) {

@@ -262,11 +262,17 @@ export function resultTemplate(brief: RoleBrief) {
 	};
 }
 
+export function requiredSources({ rules, contextSources }: RoleBrief) {
+	const required = new Set(rules.filter((r) => r.required).map((r) => r.sourceId));
+	return contextSources.filter((s) => required.has(s.id) || (!rules.length && s.kind === 'rule'));
+}
+
 // Keep the full, hashed brief authoritative. Only the delivery view is reduced.
 export function focusedBrief(brief: RoleBrief, fullPath: string) {
 	const {
-		contextSources,
-		rules,
+		contextSources: _sources,
+		rules: _rules,
+		memory: _memory,
 		handoff,
 		lessons,
 		acceptanceCriteria,
@@ -275,7 +281,6 @@ export function focusedBrief(brief: RoleBrief, fullPath: string) {
 		decisions,
 		...assignment
 	} = brief;
-	const required = new Set(rules.filter((r) => r.required).map((r) => r.sourceId));
 	return {
 		...assignment,
 		acceptance: acceptanceTrace ?? acceptanceCriteria,
@@ -287,7 +292,7 @@ export function focusedBrief(brief: RoleBrief, fullPath: string) {
 			constraints: spec.constraints,
 			questions: spec.openQuestions,
 		},
-		requiredSources: contextSources.filter((s) => required.has(s.id) || (!rules.length && s.kind === 'rule')),
+		requiredSources: requiredSources(brief),
 		lessons: lessons.map((l) => l.text),
 		latestHandoff: handoff.at(-1)?.summary,
 		fullPath,

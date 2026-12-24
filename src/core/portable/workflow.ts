@@ -429,10 +429,11 @@ export class PortableWorkflow {
 			reviewBaseSha,
 		});
 		await writeOnce(path.join(dir, 'brief.json'), brief);
-		await writeOnce(path.join(dir, 'focus.json'), focusedBrief(brief, path.join(dir, 'brief.json')));
+		await writeOnce(path.join(dir, 'focus.json'), focusedBrief(brief, path.join(dir, 'brief.json')), 0);
 		await writeOnce(
 			path.join(dir, 'recovery.json'),
-			recoveryContext(plan, await this.runResults(key, progress.portable!.runId, readReceipts), brief)
+			recoveryContext(plan, await this.runResults(key, progress.portable!.runId, readReceipts), brief),
+			0
 		);
 		await writeOnce(path.join(dir, 'result-template.json'), workerForm(brief));
 		const briefHash = hash(await fs.readFile(path.join(dir, 'brief.json')));
@@ -494,10 +495,12 @@ export class PortableWorkflow {
 				!previous.cancelled &&
 				(await fs.pathExists(path.join(this.attemptDir(key, previous.brief.attemptId), 'receipt.json')))
 			) {
-				dispatch.deltaPath = path.join(this.attemptDir(key, attemptId), 'delta.json');
+				const dir = this.attemptDir(key, attemptId);
+				dispatch.deltaPath = path.join(dir, 'delta.json');
 				await writeJsonAtomic(
 					dispatch.deltaPath,
-					codingDelta(previous.brief, envelope.brief, envelope.briefHash)
+					codingDelta(previous.brief, envelope.brief, envelope.briefHash, path.join(dir, 'brief.json')),
+					0
 				);
 			}
 		}

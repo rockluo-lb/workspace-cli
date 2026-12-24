@@ -4,6 +4,7 @@ import { devOwner } from '../../contracts/dev.js';
 import { briefSchema, type RoleBrief } from '../contracts/brief-schema.js';
 import type { DevSession, ResumeResult } from '../shared/types.js';
 import { hash } from './artifacts.js';
+import { requiredSources } from './brief.js';
 
 export interface Assignment {
 	sessionId: string;
@@ -74,26 +75,34 @@ export function reviewWorker(role: ResumeResult['actionKind'], sessionId?: strin
 export const isReview = (role: RoleBrief['role']) => role === 'plan-review' || role === 'branch-review';
 
 // Only the delivery payload is reduced. Receipts always bind to the full brief.
-export function codingDelta(previous: RoleBrief, current: RoleBrief, briefHash: string) {
+export function codingDelta(previous: RoleBrief, current: RoleBrief, briefHash: string, fullPath?: string) {
 	const old = new Map(Object.entries(previous));
 	const changed = Object.fromEntries(
 		Object.entries(current).filter(
 			([key, value]) =>
-				!['handoff', 'contextSources'].includes(key) && JSON.stringify(value) !== JSON.stringify(old.get(key))
+				!['handoff', 'contextSources', 'memory'].includes(key) &&
+				JSON.stringify(value) !== JSON.stringify(old.get(key))
 		)
+	);
+	const previouslyRequired = new Set(requiredSources(previous).map((s) => s.id));
+	const promoted = new Set(
+		requiredSources(current)
+			.filter((s) => !previouslyRequired.has(s.id))
+			.map((s) => s.id)
 	);
 	const sources = new Set(previous.contextSources.map((s) => JSON.stringify(s)));
 	const handoff = new Set(previous.handoff.map((h) => JSON.stringify(h)));
 	return {
 		previousAttemptId: previous.attemptId,
+		fullPath,
 		briefHash,
 		attemptId: current.attemptId,
 		role: current.role,
 		step: current.step,
-		removed: Object.keys(previous).filter((k) => !Object.hasOwn(current, k)),
+		removed: Object.keys(previous).filter((k) => k !== 'memory' && !Object.hasOwn(current, k)),
 		...changed,
 		requirementRevisions: current.requirementRevisions ?? [],
-		changedSources: current.contextSources.filter((s) => !sources.has(JSON.stringify(s))),
+		changedSources: current.contextSources.filter((s) => promoted.has(s.id) || !sources.has(JSON.stringify(s))),
 		removedSourceIds: previous.contextSources
 			.filter((s) => !current.contextSources.some((c) => c.id === s.id))
 			.map((s) => s.id),
