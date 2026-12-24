@@ -15,6 +15,9 @@ async function post(route: string, body: unknown, binding = '') {
 	}
 	return res;
 }
+export async function enableHost() {
+	await post('enable', true);
+}
 export async function connect(
 	key: string,
 	takeover?: { runId: string; workspace: string; stopped: true }

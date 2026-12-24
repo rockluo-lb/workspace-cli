@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import type { Summary } from '../../../src/contracts/dashboard';
 import type { HostCommand, HostView } from '../../../src/contracts/host';
 import { client, request } from '../api/client';
-import { connect, send, stream } from '../api/host';
+import { connect, enableHost, send, stream } from '../api/host';
 import s from './LeadPanel.module.css';
 import LeadRequest from './LeadRequest';
 
@@ -21,6 +21,7 @@ export default function LeadPanel({
 	workspace: string;
 	local: boolean;
 }) {
+	const [canEnable, setCanEnable] = useState(false);
 	const [enabled, setEnabled] = useState<boolean>();
 	const [binding, setBinding] = useState(() => sessionStorage.getItem(storage) ?? '');
 	const [view, setView] = useState<HostView>();
@@ -36,7 +37,10 @@ export default function LeadPanel({
 	useEffect(() => {
 		void request('/host')
 			.then((r) => r.json())
-			.then((r) => setEnabled(r.enabled))
+			.then((r) => {
+				setCanEnable(r.canEnable === true);
+				setEnabled(r.enabled);
+			})
 			.catch(() => setFailure({ text: '无法读取托管配置，请刷新重试。' }));
 	}, []);
 	useEffect(() => {
@@ -72,6 +76,39 @@ export default function LeadPanel({
 	useEffect(() => {
 		if (open && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
 	}, [open, view]);
+	if (local && canEnable && enabled === false)
+		return (
+			<section className={s.panel}>
+				<div className={s.head}>
+					<strong>宿主会话</strong>
+					<span>托管未开启</span>
+					<Popconfirm
+						title="允许本次工作台托管 Codex？"
+						description="仅限当前项目。连接并发送消息后，Codex 可执行命令、修改文件并使用模型额度。关闭服务后失效。"
+						okText="确认开启"
+						cancelText="取消"
+						onConfirm={async () => {
+							setBusy(true);
+							try {
+								await enableHost();
+								setEnabled(true);
+								setFailure(undefined);
+								setOpen(true);
+							} catch (err) {
+								setFailure({ text: (err as Error).message });
+							} finally {
+								setBusy(false);
+							}
+						}}
+					>
+						<Button size="small" type="primary" loading={busy}>
+							开启托管
+						</Button>
+					</Popconfirm>
+				</div>
+				{error && <Alert type="warning" title={error} />}
+			</section>
+		);
 	if (detailKey && (!enabled || !local || detailKey !== view?.key)) {
 		const unavailable = !task?.runId
 			? '未找到本项目的有效运行'
@@ -104,8 +141,8 @@ export default function LeadPanel({
 						{error && <Alert type="warning" title={error} />}
 						{!local || !enabled ? (
 							<span>
-								请在任务所属项目根目录运行 <code>vibe dashboard --allow-host</code>
-								，从新打开的工作台进入本任务。普通工作台连接仅同步任务数据。
+								请在任务所属项目根目录运行 <code>vibe dashboard</code>
+								，在新工作台开启托管。跨项目仅可查看任务数据。
 							</span>
 						) : binding ? (
 							<span>

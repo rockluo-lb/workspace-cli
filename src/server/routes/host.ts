@@ -6,7 +6,7 @@ import { openController } from '../host/controller.js';
 import { HostConnectionError } from '../host/session.js';
 import { api, type RouteContext } from './context.js';
 
-export function registerHost({ app, root, csrf, host }: RouteContext, expires: () => number) {
+export function registerHost({ app, root, csrf, host }: RouteContext, expires: () => number, enabled: boolean) {
 	let session: ReturnType<typeof openController> | undefined;
 	let binding: string | undefined;
 	let timer: NodeJS.Timeout | undefined;
@@ -23,10 +23,18 @@ export function registerHost({ app, root, csrf, host }: RouteContext, expires: (
 		}
 	}
 	const url = api + '/host';
-	app.get(url, async () => ({ enabled: true, busy: !!session }));
+	app.get(url, async () => ({ enabled, canEnable: true, busy: !!session }));
+	app.post(url + '/enable', async (req, reply) => {
+		if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
+			return reply.code(403).send();
+		if (req.body !== true || Object.keys(req.query as object).length) return reply.code(400).send();
+		enabled = true;
+		return reply.code(204).send();
+	});
 	app.post(url + '/connect', async (req, reply) => {
 		if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
 			return reply.code(403).send();
+		if (!enabled) return reply.code(403).send({ error: '请先在工作台开启托管。' });
 		const input = hostConnect.safeParse(req.body);
 		if (!input.success || Object.keys(req.query as object).length) return reply.code(400).send();
 		const takeover = input.data.takeover;

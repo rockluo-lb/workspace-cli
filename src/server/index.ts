@@ -80,8 +80,8 @@ export async function createDashboardServer(
 	});
 
 	const context = { app, host, root, csrf: session.csrf, queries };
-	const closeHost = allowHost ? registerHost(context, session.expires) : undefined;
-	if (!allowHost) app.get(api + '/host', async () => ({ enabled: false }));
+	const closeHost = root === cwd ? registerHost(context, session.expires, allowHost) : undefined;
+	if (!closeHost) app.get(api + '/host', async () => ({ enabled: false, canEnable: false }));
 	registerTasksRoutes(context);
 	registerChangesRoutes(context, permissions, shutdown.signal, session.expires, confirm);
 	registerSkillsRoutes(context);

@@ -10,7 +10,7 @@ export function registerDashboardCommand(program: Command) {
 		.option('--port <port>', 'Loopback port', '8787')
 		.option('--allow-approvals', 'Allow ordinary decisions with interactive terminal confirmation')
 		.option('--allow-feedback', 'Enable terminal-confirmed AC feedback and in-scope fixes')
-		.option('--allow-host', 'Enable one local Codex Lead for a new or idle existing task in the current project')
+		.option('--allow-host', 'Enable local Codex hosting at startup instead of enabling it from the dashboard')
 		.option('--no-open', 'Print the link without opening a browser')
 		.action(
 			async (
