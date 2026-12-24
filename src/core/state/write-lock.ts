@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import lockfile from 'proper-lockfile';
+import type { DecisionRequest } from '../approval/decision.js';
 import { hash } from '../portable/artifacts.js';
-import { writeJsonAtomic } from '../shared/fs-utils.js';
 import { AppError } from '../shared/errors.js';
+import { writeJsonAtomic } from '../shared/fs-utils.js';
 
 export class WorkspaceBusy extends AppError {
 	constructor() {
@@ -24,12 +25,12 @@ async function acquire(file: string) {
 	}
 }
 
-function lockDir(root: string) {
+export function lockDir(root: string) {
 	return path.join(path.dirname(path.dirname(root)), '.locks', path.basename(root));
 }
 
 function controlFile(root: string, key: string) {
-	return path.join(lockDir(root), hash(key) + '.host');
+	return lockDir(root) + '.' + hash(key) + '.host';
 }
 
 async function ownerOf(file: string) {
@@ -54,13 +55,24 @@ export async function claimHostControl(root: string, key: string) {
 	const release = await acquireWriteLock(root, key);
 	const token = randomUUID();
 	const file = controlFile(root, key);
+	const identity = { pid: process.pid, owner: hash(token) };
 	try {
-		await writeJsonAtomic(file, { pid: process.pid, owner: hash(token) });
+		await writeJsonAtomic(file, identity);
 	} finally {
 		await release();
 	}
 	return {
 		token,
+		// The controller issues a short-lived grant only after explicit user input.
+		async authorize(read: () => Promise<DecisionRequest>) {
+			const unlock = await acquireWriteLock(root, key, token);
+			try {
+				const request = await read();
+				await writeJsonAtomic(file, { ...identity, request, expires: Date.now() + 90000 });
+			} finally {
+				await unlock();
+			}
+		},
 		async release() {
 			const unlock = await acquireWriteLock(root, key, token);
 			try {
@@ -92,8 +104,16 @@ export async function acquireWriteLock(stateRoot: string, key?: string, token?: 
 			}
 		}
 		if (token) throw new WorkspaceBusy();
+		// Keep control records outside the directory writable by the hosted CLI.
+		for (const entry of await readdir(path.dirname(dir))) {
+			if (
+				entry.startsWith(path.basename(dir) + '.') &&
+				entry.endsWith('.host') &&
+				(await ownerOf(path.join(path.dirname(dir), entry)))
+			)
+				throw new WorkspaceBusy();
+		}
 		for (const entry of await readdir(dir)) {
-			if (entry.endsWith('.host') && (await ownerOf(path.join(dir, entry)))) throw new WorkspaceBusy();
 			if (!/^[a-f0-9]{64}\.lock$/.test(entry)) continue;
 			if (await lockfile.check(path.join(dir, entry.slice(0, -5)), { realpath: false }))
 				throw new WorkspaceBusy();
@@ -103,4 +123,27 @@ export async function acquireWriteLock(stateRoot: string, key?: string, token?: 
 	} finally {
 		if (!exclusive) await release();
 	}
+}
+
+// The CLI holds the task lock until the receipt atomically records the request ID.
+export async function requireHostApproval(
+	root: string,
+	key: string,
+	token: string,
+	fingerprint: string
+): Promise<DecisionRequest> {
+	const file = controlFile(root, key);
+	const { owner, request, expires } = JSON.parse(await readFile(file, 'utf8'));
+	if (
+		owner !== hash(token) ||
+		!Number.isFinite(expires) ||
+		expires <= Date.now() ||
+		request?.fingerprint !== fingerprint ||
+		!request.requestId
+	)
+		throw new AppError(
+			'PLAN_NOT_APPROVED',
+			'A current explicit human confirmation is required for this hosted decision.'
+		);
+	return request;
 }

@@ -1,9 +1,10 @@
 import type { Command } from 'commander';
 import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline/promises';
-import { pendingDecision, recordDecision } from '../../core/approval/decision.js';
+import { hostedQuestion, pendingDecision, recordDecision } from '../../core/approval/decision.js';
 
 import { AppError } from '../../core/shared/errors.js';
+import { requireHostApproval } from '../../core/state/write-lock.js';
 import { output, plain } from '../output.js';
 import { guideDecision, guideLead, guideResume, printTaskFiles, printValue, type QueryContext } from '../runtime.js';
 import { requireTaskEntry } from '../task-entry.js';
@@ -65,6 +66,9 @@ export function registerDecisionCommand(
 				);
 				return;
 			}
+			const control = process.env.VIBE_HOST_CONTROL;
+			if (control && !chat)
+				throw new AppError('PLAN_NOT_APPROVED', 'Hosted decisions require the current human reply.');
 			await orchestrator.portable.ensureIdle(key);
 			if (chat) {
 				if (opts.approve !== approvalId && (combined || opts.approve !== pending.digest))
@@ -91,15 +95,25 @@ export function registerDecisionCommand(
 						'PLAN_NOT_APPROVED',
 						'No explicit approval for this decision. Apply the requested changes, pause or clarify with the user.'
 					);
+				let confirmed;
+				if (control) {
+					const current = hostedQuestion(progress, plan, process.env.CODEX_THREAD_ID);
+					if (opts.approve !== current.approvalId || opts.reply !== current.reply)
+						throw new AppError(
+							'PLAN_NOT_APPROVED',
+							'Use the displayed hosted decision and exact human reply.'
+						);
+					confirmed = await requireHostApproval(app.stateRoot, key, control, current.fingerprint);
+				}
 				await recordDecision(
 					taskStore,
 					key,
 					{
 						...request,
-						approvedBy: 'host-chat:' + userInfo().username,
+						approvedBy: (confirmed ? 'host-confirmed:' : 'host-chat:') + userInfo().username,
 						reason: opts.reply,
 					},
-					undefined,
+					confirmed,
 					combined?.digest
 				);
 			} else {
