@@ -6,7 +6,8 @@ import { submitDecision } from '../api/tasks';
 import { Disclosure } from '../shared/Disclosure';
 import { decisionTitle, label } from '../shared/taskLabels';
 import { Lines, PlanSummary } from './TaskText';
-function DecisionForm({ task, notify }: { task: Task; notify: (text: string, success: boolean) => void }) {
+type DecisionProps = { task: Task; syncing: boolean; notify: (text: string, success: boolean) => void };
+function DecisionForm({ task, notify, syncing }: DecisionProps) {
 	const [reason, setReason] = useState('');
 	const [busy, setBusy] = useState<DecisionAction>();
 	async function handle(action: DecisionAction) {
@@ -44,7 +45,7 @@ function DecisionForm({ task, notify }: { task: Task; notify: (text: string, suc
 						style={{ marginRight: 10 }}
 						type={action === 'approve' ? 'primary' : 'default'}
 						loading={busy === action}
-						disabled={!reason.trim() || !!busy}
+						disabled={syncing || !reason.trim() || !!busy}
 						onClick={() => void handle(action)}
 					>
 						{action === 'approve' ? '同意本次' + task.pendingDecision?.subject : '要求调整'}
@@ -55,13 +56,37 @@ function DecisionForm({ task, notify }: { task: Task; notify: (text: string, suc
 		</div>
 	);
 }
-export function Decision({ task, notify }: { task: Task; notify: (text: string, ok: boolean) => void }) {
-	const { plan, pendingDecision: d } = task;
-	const reasons = d?.reasons ?? [];
+export function Decision({ task, notify, syncing }: DecisionProps) {
+	const { plan, pendingDecision: d, latestDecision: last } = task;
+	const receipt = last && (
+		<Alert
+			type={d?.action === 'revise' ? 'warning' : 'success'}
+			showIcon
+			title={last.label + ' · ' + last.source + ' · ' + new Date(last.at).toLocaleString()}
+			description={last.reason}
+		/>
+	);
+	if (!d)
+		return (
+			<>
+				{receipt}
+				<p>暂无待决策事项</p>
+			</>
+		);
+	if (d.action === 'revise')
+		return (
+			<>
+				{receipt}
+				<p>{d.instruction}</p>
+			</>
+		);
+	const reasons = d.reasons;
 	const highlights = [...new Set(reasons.filter((reason) => label(reason) !== reason).map(label))];
-	return d ? (
+	return (
 		<>
-			<h2>{decisionTitle(d)}</h2>
+			<h2>
+				{decisionTitle(d)} {d.approvalId && <Tag color="gold">{d.approvalId}</Tag>}
+			</h2>
 			{d.digest && plan && <PlanSummary text={plan.summary} />}
 			{highlights.map((reason) => (
 				<Tag key={reason} color="gold">
@@ -90,9 +115,10 @@ export function Decision({ task, notify }: { task: Task; notify: (text: string, 
 				</>
 			)}
 			<Alert type="info" title={d.instruction} />
-			{task.availableActions.length > 0 && <DecisionForm key={task.revision} task={task} notify={notify} />}
+			{task.availableActions.length > 0 && (
+				<DecisionForm syncing={syncing} key={d.digest} task={task} notify={notify} />
+			)}
+			{last && <Disclosure title="上次决策">{receipt}</Disclosure>}
 		</>
-	) : (
-		<p>暂无待决策事项</p>
 	);
 }

@@ -5,7 +5,7 @@ import { humanReviewItems } from '../../../core/templates/human-review.js';
 import type { acceptanceDetails } from '../../queries/acceptance.js';
 import type { Activity } from '../../queries/activity.js';
 import { redact } from '../../queries/files.js';
-import { decisionDetails, planDetails, taskScores, taskTimeline } from './presentation.js';
+import { decisionDetails, latestDecision, planDetails, taskScores, taskTimeline } from './presentation.js';
 import { reviewStages } from './reviews.js';
 type SummaryView = Pick<ReturnType<typeof acceptanceDetails>, 'acceptance'> & {
 	approvalsEnabled: boolean;
@@ -63,6 +63,7 @@ export function toDashboardTask(
 		plan: plan && planDetails(plan, p.commits),
 		reviews: reviewStages(taskData),
 		timeline,
+		latestDecision: latestDecision(p),
 		attempts,
 
 		matrix,

@@ -84,7 +84,7 @@ export function App() {
 					) : (
 						<div className={s.live}>
 							<i style={{ background: connected ? '#16ab81' : '#e59328' }} />
-							{connected ? '已连接' : '连接中断 · 正在重连'}
+							{connected ? '数据已连接' : '连接中断 · 正在重连'}
 						</div>
 					)}
 				</div>

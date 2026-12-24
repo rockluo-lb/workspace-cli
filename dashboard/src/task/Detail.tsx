@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from 'react-router';
 import type { Overview } from '../../../src/contracts/dashboard';
 import { detail } from '../api/tasks';
 import { Disclosure } from '../shared/Disclosure';
-import { decisionTitle, label, statusLabels } from '../shared/taskLabels';
+import { decisionTitle, eventLabel, label, statusLabels } from '../shared/taskLabels';
 import { Acceptance } from './acceptance/Acceptance';
 import { DispatchLog, HostTools, TaskTimeline } from './Activity';
 import { Decision } from './Decision';
@@ -158,10 +158,25 @@ export default function Detail({ data }: { data: Overview }) {
 							状态 {label(task.status)}
 							{task.profile && ' · ' + label(task.profile)} · 分支 {task.branch}
 						</p>
-						<p>
-							运行 ID {task.runId ?? '不可用'} · 工作区 {workspace || data.workspace}
+						<p aria-live="polite">
+							{task.latest && (
+								<>
+									最近动态 · {eventLabel(task.latest.label)} ·{' '}
+									{new Date(task.latest.at).toLocaleString()}
+								</>
+							)}
 						</p>
-						下一步 <code>{task.nextAction}</code>
+						{d && (
+							<p>
+								{decisionTitle(d)} · {d.instruction}
+							</p>
+						)}
+						<Disclosure title="查看运行标识与宿主指引">
+							<p>
+								运行 ID {task.runId ?? '不可用'} · 工作区 {workspace || data.workspace}
+							</p>
+							<code>{task.nextAction}</code>
+						</Disclosure>
 						<DispatchLog task={task} />
 						<TaskTimeline task={task} />
 					</div>
@@ -217,7 +232,7 @@ export default function Detail({ data }: { data: Overview }) {
 							key: 'decision',
 							label: '人工决策',
 							icon: <DetailIcon name="review" />,
-							children: <Decision task={task} notify={notify} />,
+							children: <Decision task={task} syncing={q.isPlaceholderData} notify={notify} />,
 						},
 						{
 							key: 'acceptance',

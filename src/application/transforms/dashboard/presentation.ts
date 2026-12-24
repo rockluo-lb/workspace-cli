@@ -6,7 +6,10 @@ export function decisionDetails(task: Activity, enabled: boolean) {
 	const { p, pending, dispatched } = task;
 	const availableActions = decisionActions(task, enabled);
 	const change = p.human?.changes?.at(-1);
-	let instruction = '请在宿主对话中回复本次决策，由宿主记录并继续。';
+	let instruction =
+		'当前项目未开启面板审批。可在原宿主对话中答复，或使用 vibe dashboard ' +
+		task.key +
+		' --allow-approvals 打开该项目。';
 	if (availableActions.includes('approve')) instruction = '确认后将写入本次任务，等待中的宿主可读取决定并继续。';
 	else if (change && !change.revisedAt) instruction = '已要求调整，等待负责人修订计划后重新评审。';
 	else if (!pending?.digest) instruction = '请先澄清问题，再更新规格和计划。';
@@ -47,6 +50,25 @@ export function planDetails(plan: ExecutionPlan, commits: ProgressState['commits
 	};
 }
 
+export function latestDecision(p: ProgressState) {
+	const approvals = p.human?.approvals;
+	const last = approvals?.at(-1);
+	const change = p.human?.changes?.at(-1);
+	if (change && (!last || change.at > last.at))
+		return { at: change.at, label: '要求调整', reason: change.reason, source: '工作台' };
+	if (!last) return;
+	const previous = approvals?.at(-2);
+	const combined =
+		last.value.stage === 'architecture' && previous?.value.stage === 'requirement' && previous.at === last.at;
+	const scope = combined ? '需求范围及架构方案' : last.value.stage === 'architecture' ? '架构方案' : '需求范围';
+	const actor = last.value.approvedBy;
+	return {
+		at: last.at,
+		label: '已确认' + scope,
+		reason: last.value.reason,
+		source: actor.startsWith('dashboard:') ? '工作台' : actor.startsWith('host-chat:') ? '宿主对话' : '本地记录',
+	};
+}
 export function taskScores(p: ProgressState) {
 	const scores = [];
 	if (p.lastUncertaintyScore !== undefined) scores.push('计划评审 · 不确定性评分 ' + p.lastUncertaintyScore);

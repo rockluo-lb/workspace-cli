@@ -47,6 +47,7 @@ const decision = z.object({
 	stage: z.enum(['requirement', 'architecture']),
 	digest: str.optional(),
 	approvalId: str.optional(),
+	action: z.enum(['clarify', 'revise']).optional(),
 	subject: str.optional(),
 	reasons: list,
 	instruction: str,
@@ -129,6 +130,7 @@ export const detailSchema = summarySchema.extend({
 		})
 		.nullable(),
 	timeline: z.array(event),
+	latestDecision: z.object({ at: str, label: str, reason: str, source: str }).optional(),
 	scores: list,
 	attempts: z.array(attemptSchema),
 	reviews: reviewHistory.default([]),
