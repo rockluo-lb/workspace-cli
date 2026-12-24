@@ -18,7 +18,7 @@ export default function LeadPanel({
 	workspace: string;
 	local: boolean;
 }) {
-	const [enabled, setEnabled] = useState(false);
+	const [enabled, setEnabled] = useState<boolean>();
 	const [binding, setBinding] = useState(() => sessionStorage.getItem(storage) ?? '');
 	const [view, setView] = useState<HostView>();
 	const [online, setOnline] = useState(false);
@@ -32,7 +32,7 @@ export default function LeadPanel({
 		void request('/host')
 			.then((r) => r.json())
 			.then((r) => setEnabled(r.enabled))
-			.catch(() => {});
+			.catch(() => setError('无法读取托管配置，请刷新重试。'));
 	}, []);
 	useEffect(() => {
 		if (!enabled || !binding) return;
@@ -65,7 +65,45 @@ export default function LeadPanel({
 	useEffect(() => {
 		if (open && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
 	}, [open, view]);
-	if (!enabled || !local || (detailKey && detailKey !== view?.key)) return null;
+	if (detailKey && (!enabled || !local || detailKey !== view?.key)) {
+		const reason = !local
+			? '跨工作区 · 仅查看'
+			: enabled === undefined
+				? '正在读取连接状态'
+				: !enabled
+					? '托管未开启'
+					: binding
+						? '已有连接'
+						: '未连接';
+		return (
+			<section className={s.panel}>
+				<div className={s.head}>
+					<Button type="text" aria-expanded={open} onClick={() => setOpen(!open)}>
+						<strong>{open ? '▾' : '▸'} 宿主会话</strong>
+					</Button>
+					<Tag>{reason}</Tag>
+				</div>
+				{open && (
+					<div className={s.content}>
+						{error && <Alert type="warning" title={error} />}
+						{!local || !enabled ? (
+							<span>
+								请在任务所属项目根目录运行 <code>vibe dashboard --allow-host</code>
+								，从新打开的工作台进入本任务。普通工作台连接仅同步任务数据。
+							</span>
+						) : binding ? (
+							<span>
+								请返回<Link to="/">工作台</Link>核对当前托管会话。
+							</span>
+						) : (
+							<span>临时会话已结束或未由本服务托管。可在原宿主中继续处理本任务。</span>
+						)}
+					</div>
+				)}
+			</section>
+		);
+	}
+	if (!enabled || !local) return null;
 	async function act(action?: HostCommand['action']) {
 		setBusy(true);
 		setError('');
