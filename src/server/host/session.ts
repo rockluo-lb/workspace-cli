@@ -53,6 +53,7 @@ export async function connectLead(
 		return {
 			key,
 			threadId: client.threadId,
+			redactToken: (text: string) => text.replaceAll(control.token, '[redacted]'),
 			check,
 			interrupt: client.interrupt,
 			async close() {

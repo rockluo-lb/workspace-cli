@@ -29,7 +29,11 @@ export async function openController(root: string, key: string) {
 		try {
 			view.runId = await lead.check();
 			approval = view.runId ? await lead.approval().catch(() => undefined) : undefined;
-			view.approval = approval?.question;
+			view.approval = approval && {
+				...approval.question,
+				summary: redact(approval.question.summary),
+				reasons: approval.question.reasons.map(redact),
+			};
 			if (view.phase !== 'closed') update('idle');
 		} catch {
 			add('notice', '无法核实当前任务绑定，已断开。');
@@ -74,7 +78,11 @@ export async function openController(root: string, key: string) {
 		attach(send: (snapshot: HostView) => void) {
 			if (publish) return;
 			view.writer = randomUUID();
-			publish = () => send({ ...view, messages: view.messages.map((m) => ({ ...m, text: redact(m.text) })) });
+			publish = () =>
+				send({
+					...view,
+					messages: view.messages.map((m) => ({ ...m, text: lead.redactToken(redact(m.text)) })),
+				});
 			publish();
 			return () => {
 				view.writer = '';

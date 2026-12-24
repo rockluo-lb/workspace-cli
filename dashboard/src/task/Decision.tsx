@@ -91,7 +91,7 @@ export function Decision({ task, notify }: { task: Task; notify: (text: string, 
 					</Disclosure>
 				</>
 			)}
-			<Alert type="info" title={d.instruction} />
+			<Alert type="info" title={task.hosted ? '当前任务由 Lead 托管，请在原会话中答复或确认。' : d.instruction} />
 			{task.availableActions.length > 0 && <DecisionForm key={task.revision} task={task} notify={notify} />}
 		</>
 	) : (

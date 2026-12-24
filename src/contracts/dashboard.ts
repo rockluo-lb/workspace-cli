@@ -64,6 +64,7 @@ export const summarySchema = z.object({
 	pendingDecision: decision.optional(),
 	availableActions: z.array(decisionAction),
 	canDelete: z.boolean(),
+	hosted: z.boolean().optional(),
 	pendingTodos: count.default(0),
 	role: str.optional(),
 	blocker: str.optional(),

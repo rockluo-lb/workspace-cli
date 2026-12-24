@@ -53,7 +53,8 @@ export function registerHost({ app, root, csrf, host }: RouteContext, expires: (
 			latest = view;
 			flush ??= setTimeout(() => {
 				flush = undefined;
-				if (!res.write('data: ' + JSON.stringify(latest) + '\n\n')) res.end();
+				if (res.writableLength > 512 * 1024) res.end();
+				else res.write('data: ' + JSON.stringify(latest) + '\n\n');
 			}, 80);
 		});
 		const ping = setInterval(() => res.write(': ping\n\n'), 15000);

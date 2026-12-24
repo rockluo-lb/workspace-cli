@@ -33,7 +33,11 @@ function controlFile(root: string, key: string) {
 	return lockDir(root) + '.' + hash(key) + '.host';
 }
 
-async function ownerOf(file: string) {
+export async function hasHostControl(root: string, key: string) {
+	return !!(await ownerOf(controlFile(root, key), false));
+}
+
+async function ownerOf(file: string, cleanup = true) {
 	const text = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
 		if (error.code !== 'ENOENT') throw error;
 	});
@@ -47,7 +51,7 @@ async function ownerOf(file: string) {
 		if ((error as NodeJS.ErrnoException).code === 'EPERM') return owner as string;
 		if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw new WorkspaceBusy();
 		// Admission holds the workspace lock. A former child cannot write with a retired token.
-		await unlink(file);
+		if (cleanup) await unlink(file);
 		return;
 	}
 	return owner as string;

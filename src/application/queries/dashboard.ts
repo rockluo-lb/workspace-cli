@@ -3,6 +3,7 @@ import { keySchema, overviewTaskSchema, type Summary } from '../../contracts/das
 import { createQueryApp } from '../../core/create-app.js';
 import { workspaceId } from '../../core/shared/state-paths.js';
 import { readUsage } from '../../core/state/host-usage.js';
+import { hasHostControl } from '../../core/state/write-lock.js';
 import { redactTask, toDashboardOverview, toDashboardSummary, toDashboardTask } from '../transforms/dashboard/task.js';
 
 import { inventory, readArtifact, redact } from './files.js';
@@ -39,10 +40,21 @@ export async function dashboardQueries(root: string, approvalsEnabled = false, f
 	const { readActivity, canonicalTasks, tasksDir, run } = activityReader(root, app);
 	async function readView(key: string, detail: boolean) {
 		const taskData = await readActivity(key, 'read');
-		const { matrix, acceptance } = acceptanceDetails(taskData, detail && feedbackEnabled);
+		const hosted = await hasHostControl(app.stateRoot, key);
+		const { matrix, acceptance } = acceptanceDetails(taskData, detail && feedbackEnabled && !hosted);
 		const guidance = await taskGuidance(orchestrator, taskData, acceptance);
 		const records = await localRecords(taskData, detail);
-		return { taskData, view: { matrix, acceptance, ...guidance, approvalsEnabled, ...records } };
+		return {
+			taskData,
+			view: {
+				matrix,
+				acceptance,
+				...guidance,
+				hosted,
+				approvalsEnabled: approvalsEnabled && !hosted,
+				...records,
+			},
+		};
 	}
 	async function checkRevision(task: Activity) {
 		if ((await inventory(task.dir)).revision !== task.inventoryRevision) throw new SnapshotChanged();

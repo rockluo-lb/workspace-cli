@@ -9,6 +9,7 @@ import { decisionDetails, planDetails, taskScores, taskTimeline } from './presen
 import { reviewStages } from './reviews.js';
 type SummaryView = Pick<ReturnType<typeof acceptanceDetails>, 'acceptance'> & {
 	approvalsEnabled: boolean;
+	hosted: boolean;
 	displayStatus: Summary['displayStatus'];
 	blocker?: string;
 	nextAction: string;
@@ -30,7 +31,8 @@ export function toDashboardSummary(taskData: Activity, view: SummaryView, latest
 		steps: { total: taskData.steps.length, committed },
 		acceptance,
 		role,
-		canDelete: !dispatched,
+		canDelete: !dispatched && !view.hosted,
+		hosted: view.hosted,
 		blocker,
 		nextAction,
 		latest,

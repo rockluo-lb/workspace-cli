@@ -71,7 +71,7 @@ export function TodoList({
 			<article key={item.token} className={s.todo}>
 				<Checkbox
 					checked={!!done}
-					disabled={busy || syncing || item.historical}
+					disabled={task.hosted || busy || syncing || item.historical}
 					onChange={() => void toggle(item)}
 					aria-label={(done ? '恢复待确认' : '确认并完成') + ' ' + item.observed}
 				/>
