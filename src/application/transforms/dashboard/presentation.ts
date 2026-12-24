@@ -7,7 +7,7 @@ export function decisionDetails(task: Activity, enabled: boolean) {
 	const availableActions = decisionActions(task, enabled);
 	const change = p.human?.changes?.at(-1);
 	let instruction = '请在宿主对话中回复本次决策，由宿主记录并继续。';
-	if (availableActions.includes('approve')) instruction = '在此提交理由，然后在启动工作台的终端确认。';
+	if (availableActions.includes('approve')) instruction = '确认后将写入本次任务，等待中的宿主可读取决定并继续。';
 	else if (change && !change.revisedAt) instruction = '已要求调整，等待负责人修订计划后重新评审。';
 	else if (!pending?.digest) instruction = '请先澄清问题，再更新规格和计划。';
 	else if (dispatched) instruction = '请等待当前派发结束后再确认。';
@@ -16,6 +16,10 @@ export function decisionDetails(task: Activity, enabled: boolean) {
 		availableActions,
 		pendingDecision: pending && {
 			...pending,
+			...(pending.digest && {
+				digest: pending.decisionDigest,
+				reasons: [...new Set([...pending.reasons, ...(pending.second?.reasons ?? [])])],
+			}),
 			instruction,
 		},
 	};

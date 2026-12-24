@@ -47,13 +47,11 @@ function DecisionForm({ task, notify }: { task: Task; notify: (text: string, suc
 						disabled={!reason.trim() || !!busy}
 						onClick={() => void handle(action)}
 					>
-						{action === 'approve' ? '提交确认' : '要求调整'}
+						{action === 'approve' ? '同意本次' + task.pendingDecision?.subject : '要求调整'}
 					</Button>
 				))}
 			</p>
-			{busy && (
-				<Alert type="info" title="请在启动工作台的终端核对请求并输入确认短语，按回车可取消。90 秒内有效。" />
-			)}
+			{busy && <Alert type="info" title="正在保存决策…" />}
 		</div>
 	);
 }

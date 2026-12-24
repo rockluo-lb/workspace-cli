@@ -155,12 +155,13 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 	const [first, second] = requests;
 	if (!first) return;
 	const subject = second ? '需求范围及架构方案' : first.stage === 'requirement' ? '需求范围' : '架构方案';
-	const approvalId = 'D-' + (second ? hash(first.digest + second.digest) : first.digest).slice(0, 12);
+	const decisionDigest = second ? hash(first.digest + second.digest) : first.digest;
+	const approvalId = 'D-' + decisionDigest.slice(0, 12);
 	const question = {
 		title: `${key} · 是否同意本次${subject}？`,
 		options: [`同意本次${subject}`, '需要调整', '暂停本次任务'],
 	};
-	return { ...first, second, subject, approvalId, question };
+	return { ...first, decisionDigest, second, subject, approvalId, question };
 }
 
 export function requireDecisions(progress: ProgressState, plan: ExecutionPlan | null) {

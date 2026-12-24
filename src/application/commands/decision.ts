@@ -130,7 +130,7 @@ export function dashboardCommands(
 
 				if (
 					!pending?.digest ||
-					pending.digest !== input.digest ||
+					pending.decisionDigest !== input.digest ||
 					!decisionActions(state, permissions.approvals).includes(action)
 				)
 					throw stale();
@@ -145,9 +145,10 @@ export function dashboardCommands(
 							jiraKey: key,
 							digest: pending.digest,
 							reason: input.reason,
-							approvedBy: actor,
+							approvedBy: 'dashboard:' + actor,
 						},
-						request
+						request,
+						pending.second?.digest
 					);
 				} else {
 					const change = {

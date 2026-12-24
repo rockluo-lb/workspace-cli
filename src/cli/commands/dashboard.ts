@@ -8,7 +8,7 @@ export function registerDashboardCommand(program: Command) {
 		.description('Open the local dashboard to inspect tasks, delete local records and manage user Skills')
 		.option('--workspace <id>', 'Choose a workspace ID when a Jira key occurs in multiple projects')
 		.option('--port <port>', 'Loopback port', '8787')
-		.option('--allow-approvals', 'Allow ordinary decisions with interactive terminal confirmation')
+		.option('--allow-approvals', 'Authorize direct decisions in the local dashboard')
 		.option('--allow-feedback', 'Enable terminal-confirmed AC feedback and in-scope fixes')
 		.option('--no-open', 'Print the link without opening a browser')
 		.action(
@@ -27,10 +27,10 @@ export function registerDashboardCommand(program: Command) {
 					throw Error('Choose a --port between 1 and 65535.');
 				const { startDashboard } = await import('../../server/index.js');
 				const writes = options.allowApprovals || options.allowFeedback;
-				if (writes && (!process.stdin.isTTY || !process.stdout.isTTY))
+				if (options.allowFeedback && (!process.stdin.isTTY || !process.stdout.isTTY))
 					throw new AppError(
 						'CAPABILITY_UNAVAILABLE',
-						'Decision and feedback permissions require an interactive terminal.'
+						'Feedback permissions require an interactive terminal.'
 					);
 				const confirm = writes
 					? (await import('../dashboard-confirmation.js')).confirmDashboardDecision

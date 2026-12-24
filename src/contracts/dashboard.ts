@@ -46,6 +46,8 @@ export type DecisionInput = z.infer<typeof decisionInput>;
 const decision = z.object({
 	stage: z.enum(['requirement', 'architecture']),
 	digest: str.optional(),
+	approvalId: str.optional(),
+	subject: str.optional(),
 	reasons: list,
 	instruction: str,
 });

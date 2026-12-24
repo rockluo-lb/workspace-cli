@@ -58,7 +58,7 @@ This panel is for human engineers only. The host and workers use workflow CLI co
 
 From any directory, use `vibe dashboard PROJ-123` to open the task in its recorded project. With or without a key, the overview, decisions, acceptance and activity lists include all local projects. Search by partial key, title or project. Each row links to its own workspace, even for duplicate keys.
 
-Discovery uses current task records under the same local state root. The project must still exist and match the recorded workspace ID. When multiple projects have the same key, the current project takes priority. Otherwise select one of the printed IDs with `vibe dashboard PROJ-123 --workspace <id>`. To enable approvals, launch the selected project with `--allow-approvals` in an interactive terminal. Cross-project detail links keep approval and feedback permissions unchanged. The Memory Palace link carries the selected task workspace into the project view.
+Discovery uses current task records under the same local state root. The project must still exist and match the recorded workspace ID. When multiple projects have the same key, the current project takes priority. Otherwise select one of the printed IDs with `vibe dashboard PROJ-123 --workspace <id>`. To enable approvals, launch the selected project with `--allow-approvals`. Cross-project detail links keep approval and feedback permissions unchanged. The Memory Palace link carries the selected task workspace into the project view.
 
 ```bash
 vibe dashboard
@@ -186,7 +186,7 @@ Use `reject` to decline a suggestion. Accepting a suggestion does not approve it
 
 ### Optional decision requests
 
-Run `vibe dashboard --allow-approvals` in an interactive terminal. In **人工决策**, open a task and enter a reason. Use **提交确认** to approve or **要求调整** to ask for a revised plan. Check the ticket, stage, digest and reason in the terminal, then type the displayed phrase within 90 seconds. Press Enter to cancel. Tasks with unresolved questions or active dispatches have no web action.
+Run `vibe dashboard --allow-approvals` to authorize decisions for the selected project. In **人工决策**, review the scope, enter a reason and explicitly approve or request changes. Combined approval covers both requirements and architecture in one write. No terminal prompt is required for these decisions. Tasks with unresolved questions or active dispatches have no web action.
 
 The server rechecks the session, run, plan revision, decision digest and worker state under a lock shared with the CLI. A stale request returns HTTP 409 and refreshes the task. A repeated request ID with the same payload cannot create another decision. The server records the local OS user and reason. Human confirmation leaves the existing review gates in place.
 

@@ -77,5 +77,5 @@ export function eventLabel(value: string) {
 	return value === '检查失败 · failed' ? '检查失败' : value.split(' · ').map(label).join(' · ');
 }
 export function decisionTitle(d: NonNullable<Summary['pendingDecision']>) {
-	return (d.stage === 'architecture' ? '架构方案' : '需求范围') + (d.digest ? '待确认' : '待澄清');
+	return (d.subject ?? (d.stage === 'architecture' ? '架构方案' : '需求范围')) + (d.digest ? '待确认' : '待澄清');
 }
