@@ -88,7 +88,7 @@ export async function taskGuidance(
 	const guidance =
 		displayStatus === 'Ready'
 			? { actionKind: 'pr', nextAction: 'vibe pr ' + key }
-			: await orchestrator.resumeTask(key).catch(() => undefined);
+			: await orchestrator.resumeFromState(p, task.plan).catch(() => undefined);
 	let nextAction = guidance?.nextAction;
 	if (!nextAction || (p.status === 'failed' && !p.portable)) nextAction = 'vibe resume ' + key;
 	if (displayStatus === 'Developing') displayStatus = developmentPhase(task, guidance?.actionKind);

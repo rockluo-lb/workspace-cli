@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { pendingDecision } from '../approval/decision.js';
 import { AppError } from '../shared/errors.js';
-import type { AbortTaskResult, AdoptTaskResult, ProgressState, ResumeResult } from '../shared/types.js';
+import type { AbortTaskResult, AdoptTaskResult, ExecutionPlan, ProgressState, ResumeResult } from '../shared/types.js';
 import { assertValidJiraKey, commitPatternFor, renderBranchName, renderCommitMessage } from '../shared/validation.js';
 import type { WorkflowServices } from './workflow-services.js';
 import { hasCurrentCheck, requireProgress, updateTaskStatus } from './workflow-state.js';
@@ -12,7 +12,18 @@ export async function resumeTask(
 	readReceipts?: ReturnType<WorkflowServices['portable']['receiptReader']>
 ): Promise<ResumeResult> {
 	const progress = await requireProgress(services, jiraKey);
+	if (progress.jiraKey !== jiraKey) throw new AppError('STATE_CORRUPTED', 'Progress key mismatch');
 	const plan = await services.deps.taskStore.loadPlan(jiraKey);
+	return resumeFromState(services, progress, plan, readReceipts);
+}
+
+export async function resumeFromState(
+	services: WorkflowServices,
+	progress: ProgressState,
+	plan: ExecutionPlan | null,
+	readReceipts?: ReturnType<WorkflowServices['portable']['receiptReader']>
+): Promise<ResumeResult> {
+	const { jiraKey } = progress;
 	const pendingSteps = plan?.steps.filter((step) => step.status !== 'committed').map((step) => step.id) ?? [];
 	if (progress.awaitingBase && progress.status === 'initialized')
 		return {

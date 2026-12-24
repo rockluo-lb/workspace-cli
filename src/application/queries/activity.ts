@@ -23,11 +23,8 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 		keySchema.parse(key);
 		const dir = path.join(await canonicalTasks(), key);
 		const { files, revision: inventoryRevision } = await inventory(dir);
-		const p = await taskStore.loadProgress(key);
-		const plan = await taskStore.loadPlan(key);
-		const issue = await taskStore.loadIssue(key);
+		const { progress: p, plan, issue } = await taskStore.loadTask(key);
 		if (
-			!p ||
 			p.jiraKey !== key ||
 			p.targetRoot !== root ||
 			!taskStatuses.includes(p.status) ||

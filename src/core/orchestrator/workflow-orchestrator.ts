@@ -13,6 +13,7 @@ import type {
 	ContextOptions,
 	ContextResult,
 	ExecuteStepResult,
+	ExecutionPlan,
 	ExecutionPlanDraft,
 	FixStepResult,
 	GroupResult,
@@ -21,6 +22,7 @@ import type {
 	LessonRecord,
 	PlanAmendment,
 	PlanResult,
+	ProgressState,
 	PRResult,
 	ResumeResult,
 	ReviewResult,
@@ -44,7 +46,7 @@ import { commitStep } from './step-commit.js';
 import { executeStep, requireLegacyCodeReview, reviewCode } from './step-execution.js';
 import { buildContext } from './task-context.js';
 import { buildBrief, learnTask, recordHandoff, retroTask } from './task-memory.js';
-import { abortTask, adoptTask, resumeTask } from './task-recovery.js';
+import { abortTask, adoptTask, resumeFromState, resumeTask } from './task-recovery.js';
 import { selectBase, startTask } from './task-start.js';
 import type { WorkflowServices } from './workflow-services.js';
 
@@ -117,6 +119,10 @@ export class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
 
 	resumeTask(jiraKey: string, readReceipts?: ReturnType<PortableWorkflow['receiptReader']>): Promise<ResumeResult> {
 		return resumeTask(this.services, jiraKey, readReceipts);
+	}
+
+	resumeFromState(progress: ProgressState, plan: ExecutionPlan | null) {
+		return resumeFromState(this.services, progress, plan);
 	}
 
 	abortTask(jiraKey: string): Promise<AbortTaskResult> {

@@ -36,6 +36,9 @@ function orderedFields(_key: string, value: unknown) {
 }
 export async function requirementVersion(dir: string) {
 	const document: unknown = await fs.readJson(path.join(dir, requirementFile));
+	return documentVersion(document);
+}
+function documentVersion(document: unknown) {
 	return hash(JSON.stringify(document, orderedFields, 2));
 }
 
@@ -44,6 +47,21 @@ type StoredStep = Omit<ExecutionPlan['steps'][number], 'status'> & {
 	status?: ExecutionPlan['steps'][number]['status'];
 };
 type StoredPlan = Omit<ExecutionPlan, 'steps'> & { steps: StoredStep[] };
+
+function hydratePlan(plan: StoredPlan, progress: ProgressState | null): ExecutionPlan {
+	const committed = new Set(progress?.commits.map((commit) => commit.step));
+	return {
+		...plan,
+		steps: plan.steps.map((step) => ({
+			...step,
+			status: committed.has(step.id)
+				? 'committed'
+				: step.status === 'committed'
+					? 'pending'
+					: (step.status ?? 'pending'),
+		})),
+	};
+}
 
 export class FileTaskStore implements TaskStore {
 	constructor(private readonly stateRoot: string) {}
@@ -120,17 +138,19 @@ export class FileTaskStore implements TaskStore {
 		const plan = await this.readJson<StoredPlan>(jiraKey, 'plan.json');
 		if (!plan) return null;
 		const progress = await this.readJson<ProgressState>(jiraKey, 'progress.json');
-		const committed = new Set(progress?.commits.map((commit) => commit.step));
+		return hydratePlan(plan, progress);
+	}
+	async loadTask(jiraKey: string) {
+		const [progress, plan, requirement] = await Promise.all([
+			this.readJson<ProgressState>(jiraKey, 'progress.json'),
+			this.readJson<StoredPlan>(jiraKey, 'plan.json'),
+			this.loadRequirement(jiraKey),
+		]);
+		if (!requirement || !progress) throw Error('Missing task record');
 		return {
-			...plan,
-			steps: plan.steps.map((step) => ({
-				...step,
-				status: committed.has(step.id)
-					? 'committed'
-					: step.status === 'committed'
-						? 'pending'
-						: (step.status ?? 'pending'),
-			})),
+			progress: { ...progress, requirementsHash: documentVersion(requirement) },
+			plan: plan && hydratePlan(plan, progress),
+			issue: requirement.issue,
 		};
 	}
 
