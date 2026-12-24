@@ -76,3 +76,34 @@
 .approval button {
 	margin-top: 8px;
 }
+.run {
+ margin-bottom: 12px;
+ background:#f6f8fc;
+ border-radius:10px;
+ font-size:13px;
+}
+.toggle {
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ width:100%;
+ gap:6px 18px;
+ padding:10px 14px;
+ color:#435474;
+ font:inherit;
+ border:0;
+ background:none;
+ cursor:pointer;
+}
+.toggle strong{color:#3451d1;}
+.events{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));
+ gap:16px;
+ max-height:210px;
+ overflow:auto;
+ border-top:1px solid #dbe3f5;
+ padding:12px 14px;
+}
+.events p{margin:6px 0;}
+.events time{color:#677693;margin-right:10px;font-variant-numeric:tabular-nums;}

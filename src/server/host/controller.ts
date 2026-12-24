@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { redact } from '../../application/queries/files.js';
 import type { HostCommand, HostView } from '../../contracts/host.js';
+import { activityLog } from './activity.js';
 import { hostRequest, response } from './request.js';
 import { connectLead } from './session.js';
 
 export async function openController(root: string, key: string, runId?: string) {
-	const view: HostView = { key, writer: '', version: 0, phase: 'idle', messages: [] };
+	const view: HostView = { key, writer: '', version: 0, phase: 'idle', activity: [], messages: [] };
 	let publish: (() => void) | undefined;
 	let approval: Awaited<ReturnType<Awaited<ReturnType<typeof connectLead>>['approval']>> | undefined;
 	let confirmReceipt: (() => Promise<boolean | undefined>) | undefined;
@@ -23,13 +24,21 @@ export async function openController(root: string, key: string, runId?: string) 
 		pending = undefined;
 		view.request = undefined;
 	}
+	const activity = activityLog();
+	function stopActivity() {
+		view.activity = view.activity.map((item) =>
+			item.status === '运行中' ? { ...item, status: '已停止', at: Date.now() } : item
+		);
+	}
 	function closed() {
+		stopActivity();
 		clearRequest();
 		view.approval = undefined;
 		view.turnId = undefined;
 		update('closed');
 	}
 	async function finish(status: string) {
+		stopActivity();
 		clearRequest();
 		view.turnId = undefined;
 		update('stopping');
@@ -91,6 +100,19 @@ export async function openController(root: string, key: string, runId?: string) 
 			if (method === 'serverRequest/resolved' && pending && params.requestId === pending.id) {
 				clearRequest();
 				update(view.phase);
+			}
+			if (
+				(method === 'item/started' || method === 'item/completed') &&
+				view.turnId &&
+				params.turnId === view.turnId &&
+				view.phase === 'running'
+			) {
+				const records = activity.record(params.item, method === 'item/completed');
+				if (records) {
+					view.activity = records;
+					publish?.();
+				}
+				return;
 			}
 			if (method === 'turn/started' && view.phase === 'starting') {
 				view.turnId = (params.turn as { id: string }).id;
@@ -212,6 +234,8 @@ export async function openController(root: string, key: string, runId?: string) 
 					add('user', text);
 				} else throw Error();
 				approval = undefined;
+				activity.reset();
+				view.activity = [];
 				const turn = await lead.start(text);
 				if (!view.turnId && (view.phase as string) === 'starting') {
 					view.turnId = turn;

@@ -123,7 +123,7 @@ export function App() {
 									detailKey={detailKey}
 									workspace={workspace}
 									local={!project || workspace === project}
-									task={data?.tasks.find((t) => t.workspace === workspace && t.jiraKey === detailKey)}
+									tasks={data?.tasks}
 								/>
 							</Suspense>
 						)}

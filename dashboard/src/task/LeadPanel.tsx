@@ -7,6 +7,7 @@ import { client, request } from '../api/client';
 import { connect, enableHost, send, stream } from '../api/host';
 import s from './LeadPanel.module.css';
 import LeadRequest from './LeadRequest';
+import { LeadRun } from './LeadRun';
 
 const phases = { idle: '等待输入', starting: '发送中', running: '执行中', stopping: '正在同步', closed: '连接已关闭' };
 const storage = 'vibe-lead';
@@ -14,9 +15,9 @@ export default function LeadPanel({
 	detailKey,
 	workspace,
 	local,
-	task,
+	tasks,
 }: {
-	task?: Summary;
+	tasks?: Summary[];
 	detailKey?: string;
 	workspace: string;
 	local: boolean;
@@ -25,6 +26,8 @@ export default function LeadPanel({
 	const [enabled, setEnabled] = useState<boolean>();
 	const [binding, setBinding] = useState(() => sessionStorage.getItem(storage) ?? '');
 	const [view, setView] = useState<HostView>();
+	const task = tasks?.find((t) => t.workspace === workspace && t.jiraKey === (detailKey ?? view?.key));
+	const lastText = view?.messages.at(-1)?.text;
 	const [online, setOnline] = useState(false);
 	const [failure, setFailure] = useState<{ text: string; run?: string | null }>();
 	const error = failure && (!failure.run || failure.run === task?.runId) ? failure.text : undefined;
@@ -75,7 +78,7 @@ export default function LeadPanel({
 	}, [binding, enabled]);
 	useEffect(() => {
 		if (open && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-	}, [open, view]);
+	}, [open, view?.messages.length, lastText]);
 	if (local && canEnable && enabled === false)
 		return (
 			<section className={s.panel}>
@@ -260,6 +263,7 @@ export default function LeadPanel({
 					) : (
 						view && (
 							<>
+								<LeadRun view={view} task={task} online={online} />
 								<div className={s.log} ref={logRef} aria-label="最近的对话">
 									{view.messages.length
 										? view.messages.map((m, i) => (

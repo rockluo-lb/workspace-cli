@@ -75,6 +75,8 @@ vibe dashboard --port 8788 --no-open
 - 接管会创建新的临时线程。发送第一条消息后，Lead 从本地任务记录继续，不读取原对话。Vibe 的控制锁只约束经 Vibe 执行的写入，无法阻止其他编辑器直接修改文件。
 - 「数据已连接」表示面板正在同步任务。普通消息和原生问答不批准业务决策。业务确认以 CLI 回执为准。单次命令授权可能允许沙箱外执行，请查看完整命令与目录。文件授权、额外权限、网络及范围不明的请求默认拒绝。
 
+Lead 会话中的「运行详情」实时显示当前阶段、已提交步骤和最近动作。展开可查看本轮最近 20 项活动及任务最近 5 个节点。本轮活动只保留在服务内存，不保存命令或工具输出。
+
 收起或刷新页面不会停止执行。「停止本轮」只中断当前轮次，空闲后可「结束托管」。会话过期或服务退出后无法恢复原对话，已创建的任务可通过 `vibe resume KEY --json` 核对状态。不要重复发送结果未知的指令。
 
 The dashboard listens on `127.0.0.1:8787` by default. It prints a private, single-use link and opens the browser unless you pass `--no-open`. The browser exchanges the link fragment for a one-hour session. To renew it, restart the dashboard. Ctrl+C stops the server and its file watcher. Task commands work independently.
@@ -335,7 +337,7 @@ Vibe tasks require agent-authored plans, emit JSON and Markdown briefs for lead/
 
 Material retrieved after start, such as a design delivered mid-task, is added with `vibe context KEY --add-material -`.
 
-Keep per-step checks lightweight, such as lint on changed files or targeted type checking. When browser or visual acceptance applies, run it in final verification after branch review. Retain screenshots when needed and record checks that were blocked.
+Keep per-step checks lightweight, such as lint on changed files or targeted type checking. When browser or visual acceptance applies, run it in final verification after branch review. Prefer a connected [Tencent BrowserSkill](https://github.com/Tencent/BrowserSkill) profile via `bsk browsers --json`. Keep the task in the selected browser session and stop only that session. Use authorized external Google Chrome if BrowserSkill is unavailable. Retain screenshots when needed and record checks that were blocked.
 
 `vibe resume` reports the next missing gate. Stop a lost native worker before `vibe dispatch-cancel KEY --stopped`. No automatic cleanup removes unfinished code.
 

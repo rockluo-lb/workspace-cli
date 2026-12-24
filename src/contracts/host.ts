@@ -35,6 +35,7 @@ export type HostView = {
 	version: number;
 	phase: 'idle' | 'starting' | 'running' | 'stopping' | 'closed';
 	turnId?: string;
+	activity: { label: string; at: number; status: '运行中' | '已结束' | '失败' | '已拒绝' | '已停止' }[];
 	messages: { role: 'user' | 'lead' | 'notice'; text: string }[];
 	request?:
 		| {
