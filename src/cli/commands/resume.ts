@@ -1,7 +1,6 @@
 import type { Command } from 'commander';
 import { simpleGit } from 'simple-git';
 import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
-import { taskHead } from '../../core/portable/artifacts.js';
 import { readCommitIntent } from '../../core/portable/checked-commit.js';
 import { recoveryContext } from '../../core/portable/continuity.js';
 import { readUsage } from '../../core/state/host-usage.js';
@@ -23,7 +22,7 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 				const git = simpleGit(process.cwd());
 				const status = await git.status();
 				const head = await git.revparse(['HEAD']);
-				const expected = taskHead(p);
+
 				const fix = p.fixes?.find((f) => !f.sha);
 				const pending = await readCommitIntent(
 					fix ? portable.fixIntentPath(key, p, fix.id) : portable.commitIntentPath(key, p)
@@ -37,7 +36,6 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 					expectedBranch: p.branch,
 					base: p.baseRef,
 					head,
-					expected,
 					dirty: !status.isClean(),
 					active,
 				};
@@ -61,7 +59,7 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 					});
 					return guideLead('recover', nextAction);
 				}
-				if (branchChanged || head !== expected) {
+				if (branchChanged) {
 					const nextAction =
 						'Preserve uncommitted changes. Check the task branch and base. Ask before switching branches, overwriting files or resetting.';
 					printValue('Branch Recovery', { ...info, code: 'BASE_BRANCH_CHANGED', nextAction });

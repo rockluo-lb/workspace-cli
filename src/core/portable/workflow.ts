@@ -39,7 +39,6 @@ import {
 	sameInputs,
 	sameSnapshot,
 	snapshot,
-	taskHead,
 	writeOnce,
 	type Snapshot,
 } from './artifacts.js';
@@ -1101,12 +1100,10 @@ export class PortableWorkflow {
 			return;
 		const git = simpleGit(this.deps.rootDir);
 		if ((await git.branchLocal()).current === progress.branch) return;
-		const head = taskHead(progress);
-		if (
-			!head ||
-			(await git.raw(['show-ref', '--verify', '--hash', '--', 'refs/heads/' + progress.branch])).trim() !== head
-		)
-			return;
+		const head = (
+			await git.raw(['show-ref', '--verify', '--hash', '--', 'refs/heads/' + progress.branch]).catch(() => '')
+		).trim();
+		if (!head) return;
 		const receipts = await this.receipts(key);
 		const planHash = planVersion(plan);
 		const inspect = async (role: 'branch-review' | 'verify') => {

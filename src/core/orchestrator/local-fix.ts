@@ -3,7 +3,7 @@ import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { prepareCommands, suggestedChecks } from '../execution/test-scope.js';
 import { observeStage } from '../memory/workflow-learning.js';
-import { planVersion, sameSnapshot, snapshot, taskHead } from '../portable/artifacts.js';
+import { planVersion, sameSnapshot, snapshot } from '../portable/artifacts.js';
 import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/checked-commit.js';
 import { AppError } from '../shared/errors.js';
 import type { ExecutionPlan, LocalFix, PlanStep, ProgressState } from '../shared/types.js';
@@ -83,8 +83,7 @@ export async function finishLocalFix(services: WorkflowServices, key: string, id
 	if (planVersion(plan) !== fix.planHash)
 		throw Error('Plan changed during repair. Preserve the diff and inspect the plan.');
 	const file = services.portable.fixIntentPath(key, progress, id);
-	const parent = taskHead(progress)!;
-	const check = async (files: string[]) => {
+	const check = async (files: string[], parent: string) => {
 		const scoped = await prepareCommands(rootDir, fix.verifyCommands, files);
 		const commands = scoped.length ? scoped : ['git diff --check ' + parent];
 		const results = await verifyService.run(commands);
@@ -112,7 +111,7 @@ export async function finishLocalFix(services: WorkflowServices, key: string, id
 			(await paths('ls-files', '--others', '--exclude-standard', '-z')).length
 		)
 			throw new AppError('DIFF_OUT_OF_SCOPE', 'Expected only tracked changes in ' + fix.expectedFiles.join(', '));
-		await check(files);
+		await check(files, before.headSha);
 		if (!sameSnapshot(before, await snapshot(rootDir, progress, plan)))
 			throw Error('Files changed during checks. Inspect and retry.');
 		await git.raw(['--literal-pathspecs', 'add', '--', ...files]);
@@ -124,19 +123,19 @@ export async function finishLocalFix(services: WorkflowServices, key: string, id
 			rootDir,
 			Number(id.slice(4)),
 			fix.commitMessage,
-			parent,
+			before.headSha,
 			fix.planHash,
 			files
 		);
 	}
-	if (intent.parent !== parent || intent.planHash !== fix.planHash || intent.message !== fix.commitMessage)
+	if (intent.step !== Number(id.slice(4)) || intent.planHash !== fix.planHash || intent.message !== fix.commitMessage)
 		throw Error('Stale repair commit intent');
 	fix.sha = await completeCheckedCommit(
 		rootDir,
 		progress.branch,
 		intent,
 		() => gitService.commit(fix.commitMessage),
-		(_, files) => check(files)
+		(_, files) => check(files, intent.parent)
 	);
 	fix.note = note.trim();
 	fix.completedAt = new Date().toISOString();

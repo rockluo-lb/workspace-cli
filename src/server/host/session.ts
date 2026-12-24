@@ -2,7 +2,6 @@ import { lstat, mkdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { createQueryApp } from '../../core/create-app.js';
-import { taskHead } from '../../core/portable/artifacts.js';
 import { assertValidJiraKey } from '../../core/shared/validation.js';
 import { claimHostControl, lockDir } from '../../core/state/write-lock.js';
 import { askHostedApproval } from './approval.js';
@@ -49,8 +48,7 @@ export async function connectLead(
 			await orchestrator.portable.ensureIdle(key);
 			const git = simpleGit(root);
 			const status = await git.status();
-			if (!status.isClean() || status.current !== p.branch || (await git.revparse(['HEAD'])) !== taskHead(p))
-				throw Error('请先核对分支和提交。');
+			if (!status.isClean() || status.current !== p.branch) throw Error('请先核对分支和工作区。');
 			await orchestrator.resumeTask(key);
 			return p.portable.leadSessionId;
 		}

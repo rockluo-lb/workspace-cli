@@ -3,7 +3,7 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { requireDecisions } from '../approval/decision.js';
 import { shellQuote } from '../execution/files-placeholder.js';
-import { planVersion, taskHead } from '../portable/artifacts.js';
+import { planVersion } from '../portable/artifacts.js';
 import { completeCheckedCommit, readCommitIntent, recordCommitIntent } from '../portable/checked-commit.js';
 import { AppError } from '../shared/errors.js';
 import type { CommitStepResult, ExecutionPlan, PlanStep, ProgressState } from '../shared/types.js';
@@ -79,6 +79,8 @@ export async function commitStep(
 		);
 	}
 
+	const git = progress.portable ? simpleGit(services.deps.rootDir) : undefined;
+	const parent = await git?.revparse(['HEAD']);
 	if (progress.portable) {
 		await services.portable.ensureIdle(jiraKey);
 		await services.portable.requirePass(jiraKey, 'coding', stepId);
@@ -104,7 +106,6 @@ export async function commitStep(
 		throw new AppError('DIFF_OUT_OF_SCOPE', `${guard.errors.join('; ')}${hint}`);
 	}
 
-	const git = progress.portable ? simpleGit(services.deps.rootDir) : undefined;
 	if (git) {
 		const staged = (await git.raw(['diff', '--cached', '--name-only', '--no-renames', '-z']))
 			.split('\0')
@@ -123,7 +124,7 @@ export async function commitStep(
 					services.deps.rootDir,
 					stepId,
 					step.commitMessage,
-					taskHead(progress)!,
+					parent!,
 					planVersion(plan),
 					changedFiles
 				),

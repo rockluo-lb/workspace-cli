@@ -39,13 +39,11 @@ export function registerHost({ app, root, csrf, host }: RouteContext, expires: (
 			return { binding };
 		} catch {
 			if (current === session) await close().catch(() => {});
-			return reply
-				.code(409)
-				.send({
-					error: takeover
-						? '无法接管。请确认原派发已结束、工作区干净、分支和提交匹配，且无其他控制者。'
-						: '无法创建托管任务，请核对任务是否已存在、项目目录与 Codex 权限。',
-				});
+			return reply.code(409).send({
+				error: takeover
+					? '无法接管。请确认原派发已结束、工作区干净、分支匹配，且无其他控制者。'
+					: '无法创建托管任务，请核对任务是否已存在、项目目录与 Codex 权限。',
+			});
 		}
 	});
 	app.get(url + '/events', async (req, reply) => {
