@@ -190,6 +190,8 @@ Run `vibe dashboard --allow-approvals` to authorize decisions for the selected p
 
 The server rechecks the session, run, plan revision, decision digest and worker state under a lock shared with the CLI. A stale request returns HTTP 409 and refreshes the task. A repeated request ID with the same payload cannot create another decision. The server records the local OS user and reason. Human confirmation leaves the existing review gates in place.
 
+The original agent can run `vibe decision KEY --wait APPROVAL_ID --json` alongside its question. With no ID the command observes the currently pending decision. It holds no write lock. The default timeout is 120 seconds (`--timeout 1` through `--timeout 3600`). Interrupting the command leaves the task untouched. Recheck `vibe resume KEY --json` after approval, requested changes, interruption or a version change. A timeout leaves the question open. A finished host turn receives the update on its next resume.
+
 Change requests are available before any step is committed, when the workflow can regenerate a plan. The request remains unresolved until the lead submits a changed plan with `vibe plan KEY --from -`. Review the new decision digest. If a pending decision deferred diagnostics, run `vibe review KEY` after confirmation.
 
 Preview retained Markdown, text, PNG, JPEG and WebP files up to 8 MiB under the task's `reports/`, `screenshots/` and `evidence/` directories. Accepted attempts can also provide reports and images. External evidence references are displayed as text. The local PR draft and optional human review suggestions appear at delivery.
