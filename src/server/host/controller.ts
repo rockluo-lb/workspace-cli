@@ -1,0 +1,147 @@
+import { randomUUID } from 'node:crypto';
+import { redact } from '../../application/queries/files.js';
+import type { HostCommand, HostView } from '../../contracts/host.js';
+import { connectLead } from './session.js';
+
+export async function openController(root: string, key: string) {
+	const view: HostView = { key, writer: '', version: 0, phase: 'idle', messages: [] };
+	let publish: (() => void) | undefined;
+	let approval: Awaited<ReturnType<Awaited<ReturnType<typeof connectLead>>['approval']>> | undefined;
+	function update(phase: HostView['phase']) {
+		view.phase = phase;
+		view.version++;
+		publish?.();
+	}
+	function add(role: HostView['messages'][number]['role'], text: string) {
+		view.messages.push({ role, text: redact(text).slice(-6000) });
+		if (view.messages.length > 16) view.messages.shift();
+	}
+	function closed() {
+		view.approval = undefined;
+		view.turnId = undefined;
+		update('closed');
+	}
+	async function finish(status: string) {
+		view.turnId = undefined;
+		update('stopping');
+		if (status !== 'completed')
+			add('notice', status === 'interrupted' ? '已停止本轮。' : '执行异常，请核对任务状态。');
+		try {
+			view.runId = await lead.check();
+			approval = view.runId ? await lead.approval().catch(() => undefined) : undefined;
+			view.approval = approval?.question;
+			if (view.phase !== 'closed') update('idle');
+		} catch {
+			add('notice', '无法核实当前任务绑定，已断开。');
+			await lead.close();
+		}
+	}
+	let threadId = '';
+	const lead = await connectLead(
+		root,
+		key,
+		({ method, params }) => {
+			if (method === 'permissionDenied') {
+				add('notice', '已拒绝未支持的工具或权限请求。');
+				publish?.();
+				return;
+			}
+			if (!threadId || params.threadId !== threadId) return;
+			if (method === 'turn/started' && view.phase === 'starting') {
+				view.turnId = (params.turn as { id: string }).id;
+				update('running');
+			}
+			if (
+				method === 'item/agentMessage/delta' &&
+				params.turnId === view.turnId &&
+				typeof params.delta === 'string'
+			) {
+				const last = view.messages.at(-1);
+				if (last?.role === 'lead') last.text = (last.text + params.delta).slice(-6000);
+				else add('lead', params.delta);
+				publish?.();
+			}
+			if (method === 'turn/completed') {
+				const turn = params.turn as { id: string; status: string };
+				if (turn.id === view.turnId) void finish(turn.status);
+			}
+		},
+		closed
+	);
+	threadId = lead.threadId;
+	return {
+		close: lead.close,
+		attach(send: (snapshot: HostView) => void) {
+			if (publish) return;
+			view.writer = randomUUID();
+			publish = () => send({ ...view, messages: view.messages.map((m) => ({ ...m, text: redact(m.text) })) });
+			publish();
+			return () => {
+				view.writer = '';
+				publish = undefined;
+			};
+		},
+		async act({ writer, version, action }: HostCommand) {
+			if (!publish || writer !== view.writer || version !== view.version) return false;
+			if (action.type === 'interrupt') {
+				if (view.phase !== 'running' || action.turnId !== view.turnId) return false;
+				update('stopping');
+				try {
+					await lead.interrupt(action.turnId);
+				} catch {
+					await lead.close();
+				}
+				return true;
+			}
+			if (view.phase !== 'idle' && !(view.phase === 'closed' && action.type === 'disconnect')) return false;
+			if (action.type === 'disconnect') {
+				closed();
+				await lead.close();
+				return true;
+			}
+			if (
+				action.type === 'approve' &&
+				(!approval ||
+					action.requestId !== approval.question.requestId ||
+					action.reply !== approval.question.reply)
+			)
+				return false;
+			update('starting');
+			view.approval = undefined;
+			try {
+				let text: string;
+				if (action.type === 'approve' && approval) {
+					try {
+						await approval.confirm(action.requestId, action.reply);
+					} catch {
+						await finish('completed');
+						return false;
+					}
+					text =
+						'The human explicitly approved this decision. Run vibe decision ' +
+						key +
+						' --approve ' +
+						approval.question.approvalId +
+						' --reply "' +
+						action.reply +
+						'" then continue the workflow.';
+					add('user', action.reply);
+				} else if (action.type === 'message') {
+					text = action.text;
+					add('user', text);
+				} else throw Error();
+				approval = undefined;
+				const turn = await lead.start(text);
+				if (!view.turnId && (view.phase as string) === 'starting') {
+					view.turnId = turn;
+					update('running');
+				}
+				return true;
+			} catch {
+				add('notice', '请求未确认，请核对任务后再操作。');
+				await lead.close();
+				return false;
+			}
+		},
+	};
+}
