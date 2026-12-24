@@ -163,7 +163,8 @@ async function main(): Promise<void> {
 		const stateBase = await ensureStateBaseDir();
 		release = await acquireWriteLock(
 			resolveWorkspaceStateDir(process.cwd(), stateBase.baseDir),
-			workspaceReport ? undefined : command.args[0]
+			workspaceReport ? undefined : command.args[0],
+			process.env.VIBE_HOST_CONTROL
 		);
 		const app = await getApp(stateBase);
 		if (taskCommands.has(command.name())) await requireTaskEntry(app, command.args[0]!);
