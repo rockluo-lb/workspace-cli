@@ -20,7 +20,7 @@ export function registerHost({ app, root, csrf, host }: RouteContext, expires: (
 		}
 	}
 	const url = api + '/host';
-	app.get(url, async () => ({ busy: !!session }));
+	app.get(url, async () => ({ enabled: true, busy: !!session }));
 	app.post(url + '/connect', async (req, reply) => {
 		if (req.headers.origin !== 'http://' + host || req.headers['x-vibe-csrf'] !== csrf)
 			return reply.code(403).send();

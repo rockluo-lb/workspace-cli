@@ -1,0 +1,78 @@
+.panel {
+	background: white;
+	border: 1px solid #dbe3f5;
+	border-radius: 14px;
+	margin: 0 0 18px;
+	color: #23304d;
+}
+.head,
+.row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.head {
+	padding: 9px 12px;
+	flex-wrap: wrap;
+	color: #61708c;
+	font-size: 13px;
+}
+.head a {
+	margin-left: auto;
+}
+.content {
+	border-top: 1px solid #e9edf6;
+	padding: 16px;
+}
+.row {
+	margin-top: 10px;
+}
+.hint {
+	margin-right: auto;
+	color: #66748f;
+	font-size: 12px;
+}
+.log {
+	display: grid;
+	gap: 12px;
+	max-height: 320px;
+	overflow: auto;
+	padding: 4px 0 14px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.log b {
+	display: block;
+	color: #536381;
+	font-size: 12px;
+	margin-bottom: 3px;
+}
+.user,
+.lead,
+.notice,
+.approval {
+	border-radius: 12px;
+	padding: 10px 14px;
+	max-width: 90%;
+}
+.user {
+	justify-self: end;
+	background: #edf2ff;
+}
+.lead {
+	justify-self: start;
+	background: #f6f8fc;
+}
+.notice,
+.approval {
+	color: #835009;
+	background: #fffaea;
+}
+.approval {
+	max-width: 100%;
+	margin-bottom: 12px;
+	overflow-wrap: anywhere;
+}
+.approval button {
+	margin-top: 8px;
+}

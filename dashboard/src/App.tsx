@@ -6,6 +6,7 @@ import { client } from './api/client';
 import { overview } from './api/tasks';
 import s from './shared/style.module.css';
 
+const LeadPanel = lazy(() => import('./task/LeadPanel'));
 const Home = lazy(() => import('./overview/Home'));
 const Palace = lazy(() => import('./memory/Palace'));
 const Detail = lazy(() => import('./task/Detail'));
@@ -115,6 +116,15 @@ export function App() {
 								</span>
 								{sync}
 							</div>
+						)}
+						{workspace && (
+							<Suspense fallback={null}>
+								<LeadPanel
+									detailKey={detailKey}
+									workspace={workspace}
+									local={!project || workspace === project}
+								/>
+							</Suspense>
 						)}
 						{q.isError && <Alert type="error" title={q.error.message} />}
 						{q.isPending && <Spin />}
