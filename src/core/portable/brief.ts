@@ -19,7 +19,7 @@ import { acceptanceMapping } from './acceptance.js';
 import { sharedSource, type Snapshot } from './artifacts.js';
 
 export const visualBrowserPolicy =
-	"Use external desktop Google Chrome for browser-based visual checks. Never use the agent's built-in browser. If Chrome is unavailable or login is required, report the blocker to Lead and continue independent checks.";
+	"For browser-based visual checks, prefer Tencent BrowserSkill. Run bsk browsers --json (also check ~/.local/bin/bsk). Select an authorized, responsive connected profile, preferring external desktop Google Chrome. Respect an explicitly requested profile. Ask Lead if the choice is ambiguous. Start bsk session start --browser <instance_id> --no-focus --json, use its session ID for navigation and screenshots, and stop only that session. If unavailable, use authorized external desktop Google Chrome. Never use the agent's built-in browser. Report login or permission blockers to Lead and continue independent checks.";
 
 export async function assembleBrief(input: {
 	projectRules?: ProjectRules;
