@@ -1,8 +1,9 @@
 import { Alert, Button, Input, Popconfirm, Spin, Tag } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import type { Summary } from '../../../src/contracts/dashboard';
 import type { HostCommand, HostView } from '../../../src/contracts/host';
-import { request } from '../api/client';
+import { client, request } from '../api/client';
 import { connect, send, stream } from '../api/host';
 import s from './LeadPanel.module.css';
 import LeadRequest from './LeadRequest';
@@ -13,7 +14,9 @@ export default function LeadPanel({
 	detailKey,
 	workspace,
 	local,
+	task,
 }: {
+	task?: Summary;
 	detailKey?: string;
 	workspace: string;
 	local: boolean;
@@ -42,6 +45,7 @@ export default function LeadPanel({
 		async function listen() {
 			const result = await stream(binding, signal, (next) => {
 				if (signal.aborted) return;
+				if (next.phase === 'closed') void client.invalidateQueries();
 				setView(next);
 				setOnline(true);
 			}).catch(() => undefined);
@@ -50,6 +54,7 @@ export default function LeadPanel({
 			if (result === 'expired') {
 				sessionStorage.removeItem(storage);
 				setBinding('');
+				void client.invalidateQueries();
 				setView(undefined);
 				setError('连接已失效，请核对任务状态。');
 				return;
@@ -66,6 +71,15 @@ export default function LeadPanel({
 		if (open && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
 	}, [open, view]);
 	if (detailKey && (!enabled || !local || detailKey !== view?.key)) {
+		const unavailable = !task?.runId
+			? '未找到本项目的有效运行'
+			: task.hosted
+				? '其他会话正在托管'
+				: task.role
+					? '仍有运行中的派发，请先在原宿主完成交接'
+					: task.status === 'aborted'
+						? '任务已终止'
+						: undefined;
 		const reason = !local
 			? '跨工作区 · 仅查看'
 			: enabled === undefined
@@ -74,7 +88,7 @@ export default function LeadPanel({
 					? '托管未开启'
 					: binding
 						? '已有连接'
-						: '未连接';
+						: (unavailable ?? '可接管');
 		return (
 			<section className={s.panel}>
 				<div className={s.head}>
@@ -95,8 +109,29 @@ export default function LeadPanel({
 							<span>
 								请返回<Link to="/">工作台</Link>核对当前托管会话。
 							</span>
+						) : unavailable ? (
+							<span>{unavailable}</span>
 						) : (
-							<span>临时会话已结束或未由本服务托管。可在原宿主中继续处理本任务。</span>
+							<>
+								<span>
+									新 Codex Lead
+									将读取本地任务记录，不会同步原对话。发送消息会使用模型额度，可执行命令和修改项目文件。
+								</span>
+								<div className={s.row}>
+									<Popconfirm
+										key={task?.runId}
+										title={'确认接管 ' + detailKey + '？'}
+										description="请先停止原宿主和子任务，避免同时修改工作区。连接后由你发送第一条消息。"
+										okText="已停止，确认接管"
+										cancelText="取消"
+										onConfirm={() => act()}
+									>
+										<Button type="primary" loading={busy}>
+											连接新的 Codex Lead
+										</Button>
+									</Popconfirm>
+								</div>
+							</>
 						)}
 					</div>
 				)}
@@ -109,9 +144,14 @@ export default function LeadPanel({
 		setError('');
 		try {
 			if (!action) {
-				const id = await connect(key.trim().toUpperCase());
+				if (detailKey && (!local || !task?.runId || task.jiraKey !== detailKey)) return;
+				const id =
+					detailKey && task?.runId
+						? await connect(detailKey, { workspace, runId: task.runId, stopped: true })
+						: await connect(key.trim().toUpperCase());
 				sessionStorage.setItem(storage, id);
 				setBinding(id);
+				void client.invalidateQueries();
 				setOpen(true);
 			} else if (view && online) {
 				await send(binding, view, action);
@@ -119,6 +159,7 @@ export default function LeadPanel({
 				if (action.type === 'disconnect') {
 					sessionStorage.removeItem(storage);
 					setBinding('');
+					void client.invalidateQueries();
 					setView(undefined);
 					setKey('');
 					setText('');

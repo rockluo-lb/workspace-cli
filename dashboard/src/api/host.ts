@@ -15,8 +15,11 @@ async function post(route: string, body: unknown, binding = '') {
 	}
 	return res;
 }
-export async function connect(key: string): Promise<string> {
-	return (await (await post('connect', { key })).json()).binding;
+export async function connect(
+	key: string,
+	takeover?: { runId: string; workspace: string; stopped: true }
+): Promise<string> {
+	return (await (await post('connect', { key, takeover })).json()).binding;
 }
 export function send(binding: string, { writer, version }: HostView, action: HostCommand['action']) {
 	return post('input', { writer, version, action }, binding);
