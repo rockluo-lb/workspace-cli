@@ -30,6 +30,16 @@ export async function askHostedApproval(
 				if ((await read()).fingerprint !== fingerprint || Date.now() >= expires) throw stale();
 				return { requestId, fingerprint };
 			});
+			return async () => {
+				await control.revoke();
+				const progress = await store.loadProgress(key);
+				return (
+					progress?.runId === question.runId &&
+					progress.human?.approvals?.some(
+						(a) => a.request?.requestId === requestId && a.request.fingerprint === fingerprint
+					)
+				);
+			};
 		},
 	};
 }

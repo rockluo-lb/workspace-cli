@@ -79,6 +79,14 @@ export async function claimHostControl(root: string, key: string) {
 				await unlock();
 			}
 		},
+		async revoke() {
+			const unlock = await acquireWriteLock(root, key, token);
+			try {
+				await writeJsonAtomic(file, identity);
+			} finally {
+				await unlock();
+			}
+		},
 		async release() {
 			const unlock = await acquireWriteLock(root, key, token);
 			try {

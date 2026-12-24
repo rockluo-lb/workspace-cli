@@ -8,6 +8,7 @@ export async function openController(root: string, key: string) {
 	const view: HostView = { key, writer: '', version: 0, phase: 'idle', messages: [] };
 	let publish: (() => void) | undefined;
 	let approval: Awaited<ReturnType<Awaited<ReturnType<typeof connectLead>>['approval']>> | undefined;
+	let confirmReceipt: (() => Promise<boolean | undefined>) | undefined;
 	function update(phase: HostView['phase']) {
 		view.phase = phase;
 		view.version++;
@@ -35,6 +36,11 @@ export async function openController(root: string, key: string) {
 		if (status !== 'completed')
 			add('notice', status === 'interrupted' ? '已停止本轮。' : '执行异常，请核对任务状态。');
 		try {
+			if (confirmReceipt) {
+				const recorded = await confirmReceipt();
+				confirmReceipt = undefined;
+				add('notice', recorded ? '已核实本次审批回执。' : '未找到本次审批回执，授权已撤销。请核对任务状态。');
+			}
 			view.runId = await lead.check();
 			approval = view.runId ? await lead.approval().catch(() => undefined) : undefined;
 			view.approval = approval && {
@@ -179,7 +185,7 @@ export async function openController(root: string, key: string) {
 				let text: string;
 				if (action.type === 'approve' && approval) {
 					try {
-						await approval.confirm(action.requestId, action.reply);
+						confirmReceipt = await approval.confirm(action.requestId, action.reply);
 					} catch {
 						await finish('completed');
 						return false;
@@ -193,6 +199,7 @@ export async function openController(root: string, key: string) {
 						action.reply +
 						'" then continue the workflow.';
 					add('user', action.reply);
+					add('notice', '等待 Lead 通过 CLI 记录审批。');
 				} else if (action.type === 'message') {
 					text = action.text;
 					add('user', text);
