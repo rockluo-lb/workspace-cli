@@ -29,7 +29,7 @@ function latestFailure(attempts: TaskAttempt[], p: ProgressState) {
 }
 function developmentPhase({ p, role, complete }: Activity, action?: string): TaskPhase {
 	if (p.portable && !role && complete) {
-		if (action === 'branch-review') return 'Reviewing';
+		if (action === 'branch-review' || action === 'plan-review') return 'Reviewing';
 		if (action === 'verify') return 'Verifying';
 	}
 	return 'Developing';
@@ -91,6 +91,16 @@ export async function taskGuidance(
 			: await orchestrator.resumeFromState(p, task.plan).catch(() => undefined);
 	let nextAction = guidance?.nextAction;
 	if (!nextAction || (p.status === 'failed' && !p.portable)) nextAction = 'vibe resume ' + key;
+	if (p.status === 'pr_ready' && p.portable && task.complete && !task.pending) {
+		const action = task.role ?? guidance?.actionKind;
+		if (action === 'branch-review' || action === 'plan-review' || action === 'verify')
+			return {
+				displayStatus: action === 'verify' ? ('Verifying' as const) : ('Reviewing' as const),
+				blocker: undefined,
+				nextAction,
+				actionKind: guidance?.actionKind,
+			};
+	}
 	if (displayStatus === 'Developing') displayStatus = developmentPhase(task, guidance?.actionKind);
 	if (displayStatus === 'Blocked' && guidance?.actionKind === 'pr') nextAction = 'vibe resume ' + key;
 

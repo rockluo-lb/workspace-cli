@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { hostCommand, hostConnect, type HostView } from '../../contracts/host.js';
 import { workspaceId } from '../../core/shared/state-paths.js';
+import { WorkspaceBusy } from '../../core/state/write-lock.js';
 import { openController } from '../host/controller.js';
+import { HostConnectionError } from '../host/session.js';
 import { api, type RouteContext } from './context.js';
 
 export function registerHost({ app, root, csrf, host }: RouteContext, expires: () => number) {
@@ -29,7 +31,7 @@ export function registerHost({ app, root, csrf, host }: RouteContext, expires: (
 		if (!input.success || Object.keys(req.query as object).length) return reply.code(400).send();
 		const takeover = input.data.takeover;
 		if (takeover && takeover.workspace !== workspaceId(root)) return reply.code(403).send();
-		if (session) return reply.code(409).send();
+		if (session) return reply.code(409).send({ error: '当前服务已托管其他会话，请先结束托管。' });
 		const current = (session = openController(root, input.data.key, takeover?.runId));
 		try {
 			await current;
@@ -37,12 +39,15 @@ export function registerHost({ app, root, csrf, host }: RouteContext, expires: (
 			binding = randomUUID();
 			timer = setTimeout(() => void close().catch(() => {}), expires() - Date.now());
 			return { binding };
-		} catch {
+		} catch (error) {
 			if (current === session) await close().catch(() => {});
 			return reply.code(409).send({
-				error: takeover
-					? '无法接管。请确认原派发已结束、工作区干净、分支匹配，且无其他控制者。'
-					: '无法创建托管任务，请核对任务是否已存在、项目目录与 Codex 权限。',
+				error:
+					error instanceof HostConnectionError
+						? error.message
+						: error instanceof WorkspaceBusy
+							? '任务正由其他会话控制或写入，请稍后重试。'
+							: '无法建立宿主连接，请刷新并核对本地任务目录。',
 			});
 		}
 	});

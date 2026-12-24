@@ -25,17 +25,19 @@ export default function LeadPanel({
 	const [binding, setBinding] = useState(() => sessionStorage.getItem(storage) ?? '');
 	const [view, setView] = useState<HostView>();
 	const [online, setOnline] = useState(false);
-	const [error, setError] = useState('');
+	const [failure, setFailure] = useState<{ text: string; run?: string | null }>();
+	const error = failure && (!failure.run || failure.run === task?.runId) ? failure.text : undefined;
 	const [busy, setBusy] = useState(false);
 	const [key, setKey] = useState('');
 	const [text, setText] = useState('');
 	const [open, setOpen] = useState(!!binding);
 	const logRef = useRef<HTMLDivElement>(null);
+
 	useEffect(() => {
 		void request('/host')
 			.then((r) => r.json())
 			.then((r) => setEnabled(r.enabled))
-			.catch(() => setError('无法读取托管配置，请刷新重试。'));
+			.catch(() => setFailure({ text: '无法读取托管配置，请刷新重试。' }));
 	}, []);
 	useEffect(() => {
 		if (!enabled || !binding) return;
@@ -56,7 +58,7 @@ export default function LeadPanel({
 				setBinding('');
 				void client.invalidateQueries();
 				setView(undefined);
-				setError('连接已失效，请核对任务状态。');
+				setFailure({ text: '连接已失效，请核对任务状态。' });
 				return;
 			}
 			timer = window.setTimeout(listen, result === 'busy' ? 3000 : 1200);
@@ -88,7 +90,7 @@ export default function LeadPanel({
 					? '托管未开启'
 					: binding
 						? '已有连接'
-						: (unavailable ?? '可接管');
+						: (unavailable ?? (busy ? '正在连接' : error ? '连接失败' : '未连接'));
 		return (
 			<section className={s.panel}>
 				<div className={s.head}>
@@ -141,7 +143,7 @@ export default function LeadPanel({
 	if (!enabled || !local) return null;
 	async function act(action?: HostCommand['action']) {
 		setBusy(true);
-		setError('');
+		setFailure(undefined);
 		try {
 			if (!action) {
 				if (detailKey && (!local || !task?.runId || task.jiraKey !== detailKey)) return;
@@ -167,7 +169,7 @@ export default function LeadPanel({
 				}
 			}
 		} catch (err) {
-			setError((err as Error).message);
+			setFailure({ text: (err as Error).message, run: task?.runId });
 		} finally {
 			setBusy(false);
 		}

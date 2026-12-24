@@ -35,13 +35,14 @@ export async function startCodex(
 ) {
 	const roots = [stateRoot, lockDir(stateRoot)];
 	const { HOME, USER, PATH, TMPDIR, LANG, CODEX_HOME } = process.env;
+	const bundled = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS';
 	const child = spawn('codex', ['app-server', '--listen', 'stdio://'], {
 		cwd: root,
 		stdio: ['pipe', 'pipe', 'ignore'],
 		env: {
 			HOME,
 			USER,
-			PATH,
+			PATH: process.platform === 'darwin' && PATH ? PATH + path.delimiter + bundled : PATH,
 			TMPDIR,
 			LANG,
 			CODEX_HOME,

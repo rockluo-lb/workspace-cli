@@ -7,6 +7,8 @@ import { claimHostControl, lockDir } from '../../core/state/write-lock.js';
 import { askHostedApproval } from './approval.js';
 import { startCodex } from './codex.js';
 
+export class HostConnectionError extends Error {}
+
 export async function connectLead(
 	root: string,
 	key: string,
@@ -18,7 +20,7 @@ export async function connectLead(
 	assertValidJiraKey(key, config.jira.allowedPrefixes);
 	const base = path.dirname(path.dirname(stateRoot));
 	if (base === root || base.startsWith(root + path.sep) || (await realpath(root)) !== root)
-		throw Error('请从项目目录启动，状态库须独立于工作区。');
+		throw new HostConnectionError('请从项目目录启动，状态库须独立于工作区。');
 	const control = await claimHostControl(stateRoot, key);
 	let releasing: Promise<void> | undefined;
 	const release = async () => {
@@ -27,11 +29,11 @@ export async function connectLead(
 	try {
 		await mkdir(stateRoot, { recursive: true });
 		if ((await realpath(stateRoot)) !== stateRoot || (await realpath(lockDir(stateRoot))) !== lockDir(stateRoot))
-			throw Error('状态目录路径不匹配。');
+			throw new HostConnectionError('状态目录路径不匹配。');
 		const existing = await lstat(taskStore.taskDir(key)).catch((err: NodeJS.ErrnoException) => {
 			if (err.code !== 'ENOENT') throw err;
 		});
-		if (!existingRun && existing) throw Error('仅能托管新任务。');
+		if (!existingRun && existing) throw new HostConnectionError('仅能托管新任务。');
 		async function validateHandoff() {
 			const { progress: p, issue } = await taskStore.loadTask(key);
 			if (
@@ -44,19 +46,24 @@ export async function connectLead(
 				p.awaitingBase ||
 				p.status === 'aborted'
 			)
-				throw Error('任务与当前项目或运行不匹配。');
-			await orchestrator.portable.ensureIdle(key);
+				throw new HostConnectionError('任务与当前项目或运行不匹配。');
+			await orchestrator.portable.ensureIdle(key).catch(() => {
+				throw new HostConnectionError('任务尚未空闲，请在原宿主核对派发、轻量修复或未完成的提交。');
+			});
 			const git = simpleGit(root);
 			const status = await git.status();
-			if (!status.isClean() || status.current !== p.branch) throw Error('请先核对分支和工作区。');
-			await orchestrator.resumeTask(key);
+			if (status.current !== p.branch) throw new HostConnectionError('当前分支与任务分支不符，请切回任务分支。');
+			if (!status.isClean()) throw new HostConnectionError('工作区存在未提交的改动，请先处理后重试。');
+			await orchestrator.resumeTask(key).catch(() => {
+				throw new HostConnectionError('任务恢复失败，请在原宿主核对本地任务记录。');
+			});
 			return p.portable.leadSessionId;
 		}
 		if (
 			existingRun &&
 			(!existing?.isDirectory() || (await realpath(taskStore.taskDir(key))) !== taskStore.taskDir(key))
 		)
-			throw Error('任务目录不可用。');
+			throw new HostConnectionError('任务目录不可用。');
 		const original = existingRun ? await validateHandoff() : undefined;
 		const client = await startCodex(
 			root,
@@ -69,7 +76,9 @@ export async function connectLead(
 				void release().catch(() => {});
 			},
 			!!existingRun
-		);
+		).catch(() => {
+			throw new HostConnectionError('Codex 启动或沙箱校验失败，请检查 Dashboard 启动环境中的 Codex CLI。');
+		});
 		let runId = existingRun;
 		let first = !!existingRun;
 		async function check() {
@@ -83,7 +92,7 @@ export async function connectLead(
 				progress.portable.runId !== progress.runId ||
 				(runId && runId !== progress.runId)
 			)
-				throw Error('任务与当前 Lead 不一致。');
+				throw new HostConnectionError('任务与当前 Lead 不一致。');
 			runId = progress.runId;
 			return runId;
 		}
@@ -100,7 +109,7 @@ export async function connectLead(
 			async start(text: string) {
 				await check();
 				if (first) {
-					if ((await validateHandoff()) !== original) throw Error('接管前任务已变化。');
+					if ((await validateHandoff()) !== original) throw new HostConnectionError('接管前任务已变化。');
 					first = false;
 				}
 				return client.start(text);
