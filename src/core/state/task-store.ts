@@ -14,12 +14,6 @@ import type {
 } from '../shared/types.js';
 
 export const requirementFile = 'requirement.json';
-export async function requirementPath(dir: string) {
-	const current = path.join(dir, requirementFile);
-	if (await fs.pathExists(current)) return current;
-	const imported = path.join(dir, 'issue-import.json');
-	return (await fs.pathExists(imported)) ? imported : path.join(dir, 'issue.json');
-}
 // Preserve Vibe's original document order for existing approvals and receipt snapshots.
 const fields = issueImportSchema.shape;
 const fieldOrder = [
@@ -40,14 +34,9 @@ function orderedFields(_key: string, value: unknown) {
 		Object.entries(value).sort(([a], [b]) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
 	);
 }
-async function requirementHashes(dir: string) {
-	const document: unknown = await fs.readJson(await requirementPath(dir));
-	const json = JSON.stringify(document, orderedFields, 2);
-	return { requirementsHash: hash(json), legacyRequirementsHash: hash(json + '\n') };
-}
-export async function requirementVersion(dir: string, prior?: string) {
-	const { requirementsHash, legacyRequirementsHash } = await requirementHashes(dir);
-	return prior === legacyRequirementsHash ? prior : requirementsHash;
+export async function requirementVersion(dir: string) {
+	const document: unknown = await fs.readJson(path.join(dir, requirementFile));
+	return hash(JSON.stringify(document, orderedFields, 2));
 }
 
 // A plan describes work. Only a recorded commit can complete a step.
@@ -109,12 +98,7 @@ export class FileTaskStore implements TaskStore {
 		return (await this.loadRequirement(jiraKey))?.issue ?? null;
 	}
 	async loadRequirement(jiraKey: string): Promise<TaskRequirement | null> {
-		const file = path.basename(await requirementPath(this.taskDir(jiraKey)));
-		if (file === 'issue.json') {
-			const issue = await this.readJson<JiraIssueContext>(jiraKey, file);
-			return issue ? { version: '1.0.0', issue, materials: [] } : null;
-		}
-		return this.readJson<TaskRequirement>(jiraKey, file);
+		return this.readJson<TaskRequirement>(jiraKey, requirementFile);
 	}
 	async saveRequirement(jiraKey: string, requirement: TaskRequirement) {
 		if (requirement.issue.key !== jiraKey) throw Error('Requirement key mismatch');
@@ -160,19 +144,15 @@ export class FileTaskStore implements TaskStore {
 	async loadProgress(jiraKey: string): Promise<ProgressState | null> {
 		const progress = await this.readJson<ProgressState>(jiraKey, 'progress.json');
 		if (!progress) return null;
-		const versions = await requirementHashes(this.taskDir(jiraKey)).catch((error) => {
+		const requirementsHash = await requirementVersion(this.taskDir(jiraKey)).catch((error) => {
 			if (error.code === 'ENOENT' && !progress.portable && !progress.requirementsHash) return undefined;
 			throw error;
 		});
-		return {
-			...progress,
-			requirementsHash: versions?.requirementsHash,
-			legacyRequirementsHash: versions?.legacyRequirementsHash,
-		};
+		return { ...progress, requirementsHash };
 	}
 
 	async saveProgress(jiraKey: string, progress: ProgressState): Promise<void> {
-		const { requirementsHash: _derived, legacyRequirementsHash: _legacy, ...state } = progress;
+		const { requirementsHash: _derived, ...state } = progress;
 		await this.writeJson(jiraKey, 'progress.json', state);
 	}
 

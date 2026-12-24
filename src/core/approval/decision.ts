@@ -123,11 +123,11 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 		...(state?.escalation ?? []),
 	];
 	if (progress.classification?.profile === 'complex' && !architecture.length) architecture.push('Complex delivery');
-	const inputs = (version?: string) => [
+	const inputs = [
 		key,
 		progress.portable?.runId ?? progress.statusHistory?.[0]?.at,
 		progress.targetRoot,
-		version,
+		progress.requirementsHash,
 		state?.revision,
 		plan.spec,
 		plan.decisions,
@@ -141,19 +141,12 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 		const reasons = [...new Set(rawReasons)];
 		if (!reasons.length) continue;
 		const architectureHash = stage === 'architecture' ? architectureVersion(plan) : undefined;
-		const digestFor = (version?: string) =>
-			hash(JSON.stringify([stage, inputs(version), reasons, architectureHash]));
-		const digest = digestFor(progress.requirementsHash);
+		const digest = hash(JSON.stringify([stage, inputs, reasons, architectureHash]));
 		const existing = state?.approvals
 			?.slice()
 			.reverse()
 			.find((a) => a.value.stage === stage);
-		if (
-			existing?.value.jiraKey === key &&
-			(existing.value.digest === digest ||
-				(progress.legacyRequirementsHash &&
-					existing.value.digest === digestFor(progress.legacyRequirementsHash)))
-		) {
+		if (existing?.value.jiraKey === key && existing.value.digest === digest) {
 			receipt.parse(existing.value);
 			continue;
 		}

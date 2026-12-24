@@ -448,7 +448,6 @@ export interface ProgressState {
 	human?: DecisionState;
 	sensitiveRequirements?: string[];
 	requirementsHash?: string;
-	legacyRequirementsHash?: string;
 	classification?: Classification;
 	portable?: {
 		runId: string;
