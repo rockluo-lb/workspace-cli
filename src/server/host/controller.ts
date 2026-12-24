@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { redact } from '../../application/queries/files.js';
 import type { HostCommand, HostView } from '../../contracts/host.js';
+import { hostRequest, response } from './request.js';
 import { connectLead } from './session.js';
 
 export async function openController(root: string, key: string) {
@@ -16,12 +17,19 @@ export async function openController(root: string, key: string) {
 		view.messages.push({ role, text: redact(text).slice(-6000) });
 		if (view.messages.length > 16) view.messages.shift();
 	}
+	let pending: { id: string | number; reply: (result: object) => void; ids: string[] } | undefined;
+	function clearRequest() {
+		pending = undefined;
+		view.request = undefined;
+	}
 	function closed() {
+		clearRequest();
 		view.approval = undefined;
 		view.turnId = undefined;
 		update('closed');
 	}
 	async function finish(status: string) {
+		clearRequest();
 		view.turnId = undefined;
 		update('stopping');
 		if (status !== 'completed')
@@ -44,13 +52,40 @@ export async function openController(root: string, key: string) {
 	const lead = await connectLead(
 		root,
 		key,
-		({ method, params }) => {
+		({ method, params, rpc }) => {
+			if (rpc) {
+				if (
+					pending ||
+					!threadId ||
+					params.threadId !== threadId ||
+					view.phase !== 'running' ||
+					params.turnId !== view.turnId
+				)
+					return false;
+				const request = hostRequest(method, params, root, lead.redactToken);
+				if (!request) return false;
+				if (request.type === 'question') {
+					const { ids, ...publicRequest } = request;
+					view.request = publicRequest;
+					pending = { ...rpc, ids };
+				} else {
+					view.request = request;
+					pending = { ...rpc, ids: [] };
+				}
+				update('running');
+				return true;
+			}
+
 			if (method === 'permissionDenied') {
 				add('notice', '已拒绝未支持的工具或权限请求。');
 				publish?.();
 				return;
 			}
 			if (!threadId || params.threadId !== threadId) return;
+			if (method === 'serverRequest/resolved' && pending && params.requestId === pending.id) {
+				clearRequest();
+				update(view.phase);
+			}
 			if (method === 'turn/started' && view.phase === 'starting') {
 				view.turnId = (params.turn as { id: string }).id;
 				update('running');
@@ -91,8 +126,32 @@ export async function openController(root: string, key: string) {
 		},
 		async act({ writer, version, action }: HostCommand) {
 			if (!publish || writer !== view.writer || version !== view.version) return false;
+			if (action.type === 'answer' || action.type === 'permission') {
+				if (
+					view.phase !== 'running' ||
+					!pending ||
+					!view.request ||
+					view.request.requestId !== action.requestId
+				)
+					return false;
+				const result = response(view.request, action, pending.ids);
+				if (!result) return false;
+				pending.reply(result);
+				clearRequest();
+				add(
+					'notice',
+					action.type === 'answer'
+						? '已回复宿主提问。'
+						: action.allow
+							? '已允许本次命令。'
+							: '已拒绝本次命令。'
+				);
+				update('running');
+				return true;
+			}
 			if (action.type === 'interrupt') {
 				if (view.phase !== 'running' || action.turnId !== view.turnId) return false;
+				clearRequest();
 				update('stopping');
 				try {
 					await lead.interrupt(action.turnId);

@@ -5,6 +5,7 @@ import type { HostCommand, HostView } from '../../../src/contracts/host';
 import { request } from '../api/client';
 import { connect, send, stream } from '../api/host';
 import s from './LeadPanel.module.css';
+import LeadRequest from './LeadRequest';
 
 const phases = { idle: '等待输入', starting: '发送中', running: '执行中', stopping: '正在同步', closed: '连接已关闭' };
 const storage = 'vibe-lead';
@@ -151,6 +152,14 @@ export default function LeadPanel({
 											))
 										: '已连接临时会话。请发送工单需求与基线分支，Lead 将使用 Vibe 初始化任务。'}
 								</div>
+								{view.request && (
+									<LeadRequest
+										key={view.request.requestId}
+										request={view.request}
+										act={act}
+										disabled={!online || busy}
+									/>
+								)}
 								{approval && (
 									<div className={s.approval}>
 										<strong>{approval.question}</strong>

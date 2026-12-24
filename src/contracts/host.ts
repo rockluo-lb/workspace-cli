@@ -6,6 +6,12 @@ export const hostCommand = z.strictObject({
 	writer: z.uuid(),
 	version: z.number().int().nonnegative(),
 	action: z.discriminatedUnion('type', [
+		z.strictObject({
+			type: z.literal('answer'),
+			requestId: z.uuid(),
+			answers: z.array(z.string().trim().min(1).max(600)).min(1).max(5),
+		}),
+		z.strictObject({ type: z.literal('permission'), requestId: z.uuid(), allow: z.boolean() }),
 		z.strictObject({ type: z.literal('message'), text: z.string().trim().min(1).max(3000) }),
 		z.strictObject({ type: z.literal('approve'), requestId: z.uuid(), reply: z.string().max(120) }),
 		z.strictObject({ type: z.literal('interrupt'), turnId: z.string().min(1) }),
@@ -21,6 +27,13 @@ export type HostView = {
 	phase: 'idle' | 'starting' | 'running' | 'stopping' | 'closed';
 	turnId?: string;
 	messages: { role: 'user' | 'lead' | 'notice'; text: string }[];
+	request?:
+		| {
+				type: 'question';
+				requestId: string;
+				questions: { question: string; options?: { label: string; description: string }[] | null }[];
+		  }
+		| { type: 'permission'; requestId: string; command: string; cwd: string };
 	approval?: {
 		requestId: string;
 		question: string;

@@ -5,7 +5,11 @@ import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { lockDir } from '../../core/state/write-lock.js';
 
-type Notice = { method: string; params: Record<string, unknown> };
+type Notice = {
+	rpc?: { id: string | number; reply: (result: object) => void };
+	method: string;
+	params: Record<string, unknown>;
+};
 const started = z.object({
 	thread: z.object({ id: z.string().min(1), ephemeral: z.literal(true) }),
 	cwd: z.string(),
@@ -25,7 +29,7 @@ export async function startCodex(
 	stateRoot: string,
 	key: string,
 	token: string,
-	notice: (event: Notice) => void,
+	notice: (event: Notice) => boolean | void,
 	onExit: () => void
 ) {
 	const roots = [stateRoot, lockDir(stateRoot)];
@@ -91,6 +95,14 @@ export async function startCodex(
 				if (msg.error) request?.reject(failed());
 				else request?.resolve(msg.result);
 			} else if (msg.id !== undefined) {
+				if (
+					notice({
+						method: msg.method,
+						params: msg.params,
+						rpc: { id: msg.id, reply: (result) => send({ id: msg.id, result }) },
+					})
+				)
+					return;
 				if (['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'].includes(msg.method))
 					send({ id: msg.id, result: { decision: 'decline' } });
 				else send({ id: msg.id, error: { code: -32601, message: 'Unsupported request' } });
@@ -101,7 +113,10 @@ export async function startCodex(
 		}
 	});
 	try {
-		await call('initialize', { clientInfo: { name: 'vibe_host', version: '0.1.0' } });
+		await call('initialize', {
+			capabilities: { experimentalApi: true },
+			clientInfo: { name: 'vibe_host', version: '0.1.0' },
+		});
 		send({ method: 'initialized' });
 		const config = {
 			'sandbox_workspace_write.writable_roots': roots,
