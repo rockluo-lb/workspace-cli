@@ -43,6 +43,8 @@ async function ownerOf(file: string) {
 	try {
 		process.kill(pid, 0);
 	} catch (error) {
+		// Sandboxed CLI processes may not signal their owner. Keep the lease and require its token.
+		if ((error as NodeJS.ErrnoException).code === 'EPERM') return owner as string;
 		if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw new WorkspaceBusy();
 		// Admission holds the workspace lock. A former child cannot write with a retired token.
 		await unlink(file);

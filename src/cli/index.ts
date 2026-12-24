@@ -160,6 +160,8 @@ async function main(): Promise<void> {
 		const workspaceReport = command.name() === 'report' && command.opts().all;
 		if (!workspaceReport && !command.args[0]) return;
 		if (command.name() === 'decision' && Object.keys(command.opts()).length === 0) return;
+		if (process.env.VIBE_HOST_CONTROL && command.name() === 'start' && command.opts().restart)
+			throw new AppError('CAPABILITY_UNAVAILABLE', 'Hosted sessions cannot replace a run.');
 		const stateBase = await ensureStateBaseDir();
 		release = await acquireWriteLock(
 			resolveWorkspaceStateDir(process.cwd(), stateBase.baseDir),
