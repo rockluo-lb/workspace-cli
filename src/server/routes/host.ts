@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { hostCommand, hostConnect, type HostView } from '../../contracts/host.js';
+import { workspaceId } from '../../core/shared/state-paths.js';
 import { openController } from '../host/controller.js';
 import { api, type RouteContext } from './context.js';
 
@@ -26,8 +27,10 @@ export function registerHost({ app, root, csrf, host }: RouteContext, expires: (
 			return reply.code(403).send();
 		const input = hostConnect.safeParse(req.body);
 		if (!input.success || Object.keys(req.query as object).length) return reply.code(400).send();
+		const takeover = input.data.takeover;
+		if (takeover && takeover.workspace !== workspaceId(root)) return reply.code(403).send();
 		if (session) return reply.code(409).send();
-		const current = (session = openController(root, input.data.key));
+		const current = (session = openController(root, input.data.key, takeover?.runId));
 		try {
 			await current;
 			if (current !== session || req.raw.aborted || reply.raw.destroyed || Date.now() >= expires()) throw Error();
@@ -36,7 +39,13 @@ export function registerHost({ app, root, csrf, host }: RouteContext, expires: (
 			return { binding };
 		} catch {
 			if (current === session) await close().catch(() => {});
-			return reply.code(409).send({ error: '无法创建托管任务，请核对任务是否已存在、项目目录与 Codex 权限。' });
+			return reply
+				.code(409)
+				.send({
+					error: takeover
+						? '无法接管。请确认原派发已结束、工作区干净、分支和提交匹配，且无其他控制者。'
+						: '无法创建托管任务，请核对任务是否已存在、项目目录与 Codex 权限。',
+				});
 		}
 	});
 	app.get(url + '/events', async (req, reply) => {

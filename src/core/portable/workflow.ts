@@ -32,6 +32,7 @@ import {
 } from './acceptance.js';
 import {
 	hash,
+	hostedLead,
 	planVersion,
 	retainBytes,
 	retainFile,
@@ -467,7 +468,8 @@ export class PortableWorkflow {
 		if (envelope.brief.role === 'coding' && !canStartCoding(progress, plan, envelope.brief.step.id))
 			throw new AppError('PLAN_NOT_APPROVED', 'Review the current plan before dispatch');
 		if (role === 'lead') throw new Error('Lead is the main session, not a dispatched worker');
-		if (sessionId === progress.portable!.leadSessionId) throw new Error('Worker cannot use the lead session');
+		if (sessionId === hostedLead() || sessionId === progress.portable!.leadSessionId)
+			throw new Error('Worker cannot use the lead session');
 		if (envelope.brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan)))
 			throw new Error('Brief evidence changed; build a fresh brief');
 		if (role !== 'plan-review') await this.requirePlanPass(key, progress, plan, current);
@@ -475,7 +477,7 @@ export class PortableWorkflow {
 		const dispatch: Dispatch = {
 			attemptId,
 			sessionId,
-			leadSessionId: progress.portable!.leadSessionId,
+			leadSessionId: hostedLead() ?? progress.portable!.leadSessionId,
 			dispatchedAt: new Date().toISOString(),
 		};
 		const activePath = path.join(this.taskDir(key), 'active-dispatch.json');
@@ -557,7 +559,8 @@ export class PortableWorkflow {
 		if (!stopped || !sessionId.trim() || !reason.trim())
 			throw new Error('Stop the old reviewer and provide a replacement session and reason');
 		const { progress } = await this.context(key);
-		if (sessionId === progress.portable!.leadSessionId) throw new Error('Reviewer cannot use the lead session');
+		if (sessionId === hostedLead() || sessionId === progress.portable!.leadSessionId)
+			throw new Error('Reviewer cannot use the lead session');
 		const activePath = path.join(this.taskDir(key), 'active-dispatch.json');
 		if (await this.active(key))
 			throw new Error('Finish or cancel the active attempt before replacing the reviewer');

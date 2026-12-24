@@ -97,7 +97,12 @@ export function registerDecisionCommand(
 					);
 				let confirmed;
 				if (control) {
-					const current = hostedQuestion(progress, plan, process.env.CODEX_THREAD_ID);
+					const current = hostedQuestion(
+						progress,
+						plan,
+						process.env.CODEX_THREAD_ID,
+						progress.portable?.leadSessionId
+					);
 					if (opts.approve !== current.approvalId || opts.reply !== current.reply)
 						throw new AppError(
 							'PLAN_NOT_APPROVED',

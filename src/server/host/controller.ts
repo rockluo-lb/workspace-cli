@@ -4,7 +4,7 @@ import type { HostCommand, HostView } from '../../contracts/host.js';
 import { hostRequest, response } from './request.js';
 import { connectLead } from './session.js';
 
-export async function openController(root: string, key: string) {
+export async function openController(root: string, key: string, runId?: string) {
 	const view: HostView = { key, writer: '', version: 0, phase: 'idle', messages: [] };
 	let publish: (() => void) | undefined;
 	let approval: Awaited<ReturnType<Awaited<ReturnType<typeof connectLead>>['approval']>> | undefined;
@@ -111,9 +111,16 @@ export async function openController(root: string, key: string) {
 				if (turn.id === view.turnId) void finish(turn.status);
 			}
 		},
-		closed
+		closed,
+		runId
 	);
 	threadId = lead.threadId;
+	if (runId) {
+		view.runId = runId;
+		add('notice', '已连接新的 Codex Lead。原任务记录已保留，未载入原会话。发送消息后开始执行。');
+		await finish('completed');
+		if (view.phase === 'closed') throw Error('无法核实接管状态。');
+	}
 	return {
 		close: lead.close,
 		attach(send: (snapshot: HostView) => void) {

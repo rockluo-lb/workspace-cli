@@ -9,12 +9,13 @@ export async function askHostedApproval(
 	control: Awaited<ReturnType<typeof claimHostControl>>,
 	store: FileTaskStore,
 	key: string,
-	threadId: string
+	threadId: string,
+	original = threadId
 ) {
 	const read = async () => {
 		const { progress, plan } = await store.loadTask(key);
 		if (progress.jiraKey !== key) throw stale();
-		return hostedQuestion(progress, plan, threadId);
+		return hostedQuestion(progress, plan, threadId, original);
 	};
 	const stale = () => new AppError('DECISION_EXPIRED', 'Refresh the current decision before confirming.');
 	const { fingerprint, ...question } = await read();

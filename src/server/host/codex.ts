@@ -30,7 +30,8 @@ export async function startCodex(
 	key: string,
 	token: string,
 	notice: (event: Notice) => boolean | void,
-	onExit: () => void
+	onExit: () => void,
+	resume = false
 ) {
 	const roots = [stateRoot, lockDir(stateRoot)];
 	const { HOME, USER, PATH, TMPDIR, LANG, CODEX_HOME } = process.env;
@@ -131,7 +132,7 @@ export async function startCodex(
 				sandbox: 'workspace-write',
 				approvalPolicy: 'on-request',
 				config,
-				developerInstructions: `Act as Vibe Lead only for ${key}. Use vibe skill and local Vibe CLI. Initialize only this new issue from verified input. Never restart a run or change control files. Never inspect the dashboard, expose environment variables or request elevated permissions. Ask the human in Simplified Chinese when blocked. Never infer business consent from chat. Only submit a hosted approval when the controller supplies a confirmed decision. Reply in Simplified Chinese.`,
+				developerInstructions: `Act as Vibe Lead only for ${key}. Use vibe skill and local Vibe CLI. ${resume ? 'This is an existing task. First run vibe resume ' + key + ' --json. Follow the current action without replaying accepted work or prior messages. Never initialize this task or assume previous workers are available.' : 'Initialize only this new issue from verified input.'} Never restart a run or change control files. Never inspect the dashboard, expose environment variables or request elevated permissions. Ask the human in Simplified Chinese when blocked. Never infer business consent from chat. Only submit a hosted approval when the controller supplies a confirmed decision. Reply in Simplified Chinese.`,
 			})
 		);
 		if (

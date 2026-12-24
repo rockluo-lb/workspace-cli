@@ -19,6 +19,9 @@ export function planVersion(plan: ExecutionPlan) {
 	return hash(JSON.stringify({ ...plan, steps: plan.steps.map(({ status: _status, ...step }) => step) }));
 }
 
+export function hostedLead() {
+	return process.env.VIBE_HOST_CONTROL ? process.env.CODEX_THREAD_ID : undefined;
+}
 export function taskHead(progress: ProgressState) {
 	const fix = progress.fixes
 		?.slice()

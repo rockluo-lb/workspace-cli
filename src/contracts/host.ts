@@ -1,7 +1,16 @@
 import { z } from 'zod';
 import { keySchema } from './task-activity.js';
 
-export const hostConnect = z.strictObject({ key: keySchema });
+export const hostConnect = z.strictObject({
+	key: keySchema,
+	takeover: z
+		.strictObject({
+			runId: z.string().min(1).max(128),
+			workspace: z.string().regex(/^[a-f0-9]{12}$/),
+			stopped: z.literal(true),
+		})
+		.optional(),
+});
 export const hostCommand = z.strictObject({
 	writer: z.uuid(),
 	version: z.number().int().nonnegative(),

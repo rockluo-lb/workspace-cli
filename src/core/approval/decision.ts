@@ -163,14 +163,20 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 	return { ...first, second, subject, approvalId, question };
 }
 
-export function hostedQuestion(progress: ProgressState, plan: ExecutionPlan | null, threadId: string | undefined) {
+export function hostedQuestion(
+	progress: ProgressState,
+	plan: ExecutionPlan | null,
+	threadId: string | undefined,
+	original = threadId
+) {
 	const pending = pendingDecision(progress, plan);
 	const run = progress.portable;
 	if (
 		!plan ||
 		!pending?.digest ||
 		!threadId ||
-		run?.leadSessionId !== threadId ||
+		!original ||
+		run?.leadSessionId !== original ||
 		!run.runId ||
 		run.runId !== progress.runId ||
 		plan.jiraKey !== progress.jiraKey
@@ -180,6 +186,7 @@ export function hostedQuestion(progress: ProgressState, plan: ExecutionPlan | nu
 	const fingerprint = hash(
 		JSON.stringify([
 			run.runId,
+			original,
 			threadId,
 			progress.jiraKey,
 			planVersion(plan),
