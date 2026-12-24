@@ -9,7 +9,6 @@ import { AppError } from '../core/shared/errors.js';
 import { taskEvents } from './events.js';
 import { registerChangesRoutes } from './routes/changes.js';
 import { api } from './routes/context.js';
-import { registerHost } from './routes/host.js';
 import { registerMemoryRoutes } from './routes/memory.js';
 import { registerSkillsRoutes } from './routes/skills.js';
 import { registerTasksRoutes } from './routes/tasks.js';
@@ -20,22 +19,12 @@ export async function startDashboard(
 	key?: string,
 	confirm?: Confirmation,
 	permissions?: { approvals: boolean; feedback: boolean },
-	workspace?: string,
-	allowHost = false
+	workspace?: string
 ) {
 	const dist = fileURLToPath(
 		new URL(import.meta.url.endsWith('.ts') ? '../../dist/dashboard/' : '../../dashboard/', import.meta.url)
 	);
-	const { app, url, close } = await createDashboardServer(
-		cwd,
-		port,
-		dist,
-		key,
-		confirm,
-		permissions,
-		workspace,
-		allowHost
-	);
+	const { app, url, close } = await createDashboardServer(cwd, port, dist, key, confirm, permissions, workspace);
 	try {
 		await app.listen({ host: '127.0.0.1', port });
 	} catch (error) {
@@ -57,11 +46,9 @@ export async function createDashboardServer(
 	key?: string,
 	confirm?: Confirmation,
 	permissions = { approvals: !!confirm, feedback: false },
-	workspace?: string,
-	allowHost = false
+	workspace?: string
 ) {
 	const root = await dashboardRoot(cwd, key, workspace);
-	if (allowHost && root !== cwd) throw Error('托管仅限当前工作区。');
 	const host = '127.0.0.1:' + port;
 	const queries = await dashboardQueries(root, !!confirm && permissions.approvals, !!confirm && permissions.feedback);
 	const html = await readFile(path.join(dist, 'index.html')).catch(() => {
@@ -80,8 +67,6 @@ export async function createDashboardServer(
 	});
 
 	const context = { app, host, root, csrf: session.csrf, queries };
-	const closeHost = root === cwd ? registerHost(context, session.expires, allowHost) : undefined;
-	if (!closeHost) app.get(api + '/host', async () => ({ enabled: false, canEnable: false }));
 	registerTasksRoutes(context);
 	registerChangesRoutes(context, permissions, shutdown.signal, session.expires, confirm);
 	registerSkillsRoutes(context);
@@ -98,7 +83,6 @@ export async function createDashboardServer(
 	async function close() {
 		shutdown.abort();
 		session.expire();
-		await closeHost?.();
 		await events.close();
 		await app.close();
 	}

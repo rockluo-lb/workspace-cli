@@ -6,7 +6,6 @@ import { client } from './api/client';
 import { overview } from './api/tasks';
 import s from './shared/style.module.css';
 
-const LeadPanel = lazy(() => import('./task/LeadPanel'));
 const Home = lazy(() => import('./overview/Home'));
 const Palace = lazy(() => import('./memory/Palace'));
 const Detail = lazy(() => import('./task/Detail'));
@@ -85,7 +84,7 @@ export function App() {
 					) : (
 						<div className={s.live}>
 							<i style={{ background: connected ? '#16ab81' : '#e59328' }} />
-							{connected ? '数据已连接' : '连接中断 · 正在重连'}
+							{connected ? '已连接' : '连接中断 · 正在重连'}
 						</div>
 					)}
 				</div>
@@ -116,16 +115,6 @@ export function App() {
 								</span>
 								{sync}
 							</div>
-						)}
-						{workspace && (
-							<Suspense fallback={null}>
-								<LeadPanel
-									detailKey={detailKey}
-									workspace={workspace}
-									local={!project || workspace === project}
-									tasks={data?.tasks}
-								/>
-							</Suspense>
 						)}
 						{q.isError && <Alert type="error" title={q.error.message} />}
 						{q.isPending && <Spin />}

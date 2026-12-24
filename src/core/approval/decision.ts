@@ -163,49 +163,6 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 	return { ...first, second, subject, approvalId, question };
 }
 
-export function hostedQuestion(
-	progress: ProgressState,
-	plan: ExecutionPlan | null,
-	threadId: string | undefined,
-	original = threadId
-) {
-	const pending = pendingDecision(progress, plan);
-	const run = progress.portable;
-	if (
-		!plan ||
-		!pending?.digest ||
-		!threadId ||
-		!original ||
-		run?.leadSessionId !== original ||
-		!run.runId ||
-		run.runId !== progress.runId ||
-		plan.jiraKey !== progress.jiraKey
-	)
-		throw new AppError('DECISION_EXPIRED', 'Hosted decision no longer matches the current run and Lead.');
-	const reply = '同意本次' + pending.subject;
-	const fingerprint = hash(
-		JSON.stringify([
-			run.runId,
-			original,
-			threadId,
-			progress.jiraKey,
-			planVersion(plan),
-			pending.digest,
-			pending.second?.digest,
-			reply,
-		])
-	);
-	return {
-		approvalId: pending.approvalId,
-		runId: run.runId,
-		question: pending.question.title,
-		summary: plan.summary,
-		reasons: [...pending.reasons, ...(pending.second?.reasons ?? [])],
-		reply,
-		fingerprint,
-	};
-}
-
 export function requireDecisions(progress: ProgressState, plan: ExecutionPlan | null) {
 	const pending = pendingDecision(progress, plan);
 	if (pending)
@@ -225,8 +182,6 @@ export async function recordDecision(
 	const value = receipt.parse(input);
 	const progress = await store.loadProgress(key);
 	if (!progress) throw new Error('Task not found');
-	if (request && progress.human?.approvals?.some((a) => a.request?.requestId === request.requestId))
-		throw new AppError('DECISION_EXPIRED', 'Decision request already used.');
 	const pending = pendingDecision(progress, await store.loadPlan(key));
 	if (!pending?.digest || value.jiraKey !== key || value.stage !== pending.stage || value.digest !== pending.digest)
 		throw new Error('Missing or stale human decision request');

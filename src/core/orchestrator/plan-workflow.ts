@@ -3,7 +3,7 @@ import { resolveSpec, taskSpecSchema } from '../contracts/task-spec.js';
 import { mergePlanTrace } from '../planning/plan-trace.js';
 import { parsePlanAmendment } from '../planning/planner.js';
 import { identifyCriteria, validateAcceptanceIds, validateAcceptancePlan } from '../portable/acceptance.js';
-import { hash, hostedLead, planVersion, snapshot } from '../portable/artifacts.js';
+import { hash, planVersion, snapshot } from '../portable/artifacts.js';
 import { dispatchAction } from '../portable/next-action.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
@@ -44,7 +44,6 @@ export async function generatePlan(
 	if (
 		infraSession &&
 		(!progress.portable ||
-			infraSession === hostedLead() ||
 			infraSession === progress.portable.leadSessionId ||
 			!options?.draft?.spec?.reuse?.length ||
 			(previousPlan && progress.portable.infraSession !== infraSession))
