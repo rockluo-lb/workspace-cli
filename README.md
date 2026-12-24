@@ -66,6 +66,14 @@ vibe dashboard PROJ-123
 vibe dashboard --port 8788 --no-open
 ```
 
+### 实验功能 · 托管 Lead
+
+在目标项目根目录运行 `vibe dashboard --allow-host`，打开工作台的「新建托管任务」，输入尚未初始化的工单号并连接。需要已登录的本机 Codex CLI。发送消息会使用模型额度，Lead 可以在当前项目执行命令、修改文件。仅在信任的项目启用。
+
+同一服务只托管一个新会话。任务建立后可从「查看任务」进入详情。普通消息用于沟通，业务批准使用会话内的确认按钮，最终结果以 CLI 回执为准。当前不支持的工具权限请求会被拒绝。
+
+收起或刷新页面不会停止执行。「停止本轮」只中断当前轮次，空闲后可「结束托管」。会话过期或服务退出后无法恢复原对话，已创建的任务可通过 `vibe resume KEY --json` 核对状态。不要重复发送结果未知的指令。
+
 The dashboard listens on `127.0.0.1:8787` by default. It prints a private, single-use link and opens the browser unless you pass `--no-open`. The browser exchanges the link fragment for a one-hour session. To renew it, restart the dashboard. Ctrl+C stops the server and its file watcher. Task commands work independently.
 
 The dashboard reads workspaces under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes in the selected workspace trigger immediate refreshes. Other projects update on manual or periodic refresh. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. Approvals and feedback are disabled by default. The authenticated local session can manage Vibe user skills.
