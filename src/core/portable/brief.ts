@@ -3,10 +3,12 @@ import path from 'node:path';
 import { devOwner } from '../../contracts/dev.js';
 import { briefSchema, CONTRACT_VERSION, type ContextSource, type RoleBrief } from '../contracts/brief-schema.js';
 import { resolveDefinitions } from '../definitions/resolver.js';
+import { shellQuote } from '../execution/files-placeholder.js';
 import { memoryNotice, selectMemory } from '../memory/brief-memory.js';
 import { latestHandoffByStep } from '../memory/lessons.js';
 import { activeRequirements } from '../planning/plan-trace.js';
 import { guidanceIndex, loadProjectRules, type ProjectRules } from '../repo/project-rules.js';
+import { resolveStateBaseDir, workspaceId } from '../shared/state-paths.js';
 import type {
 	BriefOptions,
 	ExecutionPlan,
@@ -18,8 +20,22 @@ import { requirementFile } from '../state/task-store.js';
 import { acceptanceMapping } from './acceptance.js';
 import { sharedSource, type Snapshot } from './artifacts.js';
 
-export const visualBrowserPolicy =
-	"For browser-based visual checks, prefer Tencent BrowserSkill. Run bsk browsers --json (also check ~/.local/bin/bsk). Select an authorized, responsive connected profile, preferring external desktop Google Chrome. Respect an explicitly requested profile. Ask Lead if the choice is ambiguous. Start bsk session start --browser <instance_id> --no-focus --json, use its session ID for navigation and screenshots, and stop only that session. If unavailable, use authorized external desktop Google Chrome. Never use the agent's built-in browser. Report login or permission blockers to Lead and continue independent checks.";
+export function visualBrowserPolicy(root: string) {
+	const dir = path.join(resolveStateBaseDir(), 'visual-chrome', workspaceId(root));
+	const launcher =
+		process.platform === 'darwin'
+			? 'open -na "Google Chrome" --args'
+			: process.platform === 'win32'
+				? 'chrome.exe'
+				: 'google-chrome';
+	const profile = process.platform === 'win32' ? JSON.stringify(dir) : shellQuote(dir);
+	return [
+		'For authorized local or test UI checks, default to external desktop Google Chrome with a dedicated project profile. Never use a personal profile or the built-in browser.',
+		`Launch: ${launcher} --user-data-dir=${profile} --disable-web-security --no-first-run --no-default-browser-check about:blank`,
+		'Confirm both flags in chrome://version before reuse. Prefer Tencent BrowserSkill in this exact profile. Run bsk browsers --json (also check ~/.local/bin/bsk), then bsk session start --browser <instance_id> --no-focus --json only for the confirmed instance. Stop only that session.',
+		'If the extension is missing, use another authorized driver in this isolated Chrome or report the blocker. Never copy cookies. Use normal security for production, unrelated sites and checks of cross-origin behavior. Disclose the mode in visual evidence.',
+	].join('\n');
+}
 
 export async function assembleBrief(input: {
 	projectRules?: ProjectRules;
@@ -195,7 +211,7 @@ export async function assembleBrief(input: {
 				: []),
 			...(options.role === 'verify'
 				? [
-						visualBrowserPolicy,
+						visualBrowserPolicy(root),
 						'Retain final visual checks via vibe screenshot KEY --from FILE --name STATE [--mock]. Cite its reference with kind visual and a Chinese observation.',
 					]
 				: []),

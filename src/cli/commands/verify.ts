@@ -34,7 +34,7 @@ export function registerVerifyCommand(program: Command, getApp: () => Promise<Ap
 						'. Use reuseAcceptanceIds only for unchanged passed criteria. Recheck all other outcomes.\n'
 				);
 			printValue('Verify Task', result);
-			printValue('Visual browser policy', { instruction: visualBrowserPolicy });
+			printValue('Visual browser policy', { instruction: visualBrowserPolicy(process.cwd()) });
 			plain(
 				`Verification commands finished. Assigned verifiers return evidence and results to Lead for acceptance. For standalone checks run vibe resume ${jiraKey}.\n`
 			);

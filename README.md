@@ -337,7 +337,7 @@ Vibe tasks require agent-authored plans, emit JSON and Markdown briefs for lead/
 
 Material retrieved after start, such as a design delivered mid-task, is added with `vibe context KEY --add-material -`.
 
-Keep per-step checks lightweight, such as lint on changed files or targeted type checking. When browser or visual acceptance applies, run it in final verification after branch review. Prefer a connected [Tencent BrowserSkill](https://github.com/Tencent/BrowserSkill) profile via `bsk browsers --json`. Keep the task in the selected browser session and stop only that session. Use authorized external Google Chrome if BrowserSkill is unavailable. Retain screenshots when needed and record checks that were blocked.
+Keep per-step checks lightweight, such as lint on changed files or targeted type checking. When browser or visual acceptance applies, run it in final verification after branch review. For authorized local and test UI checks, the verifier brief supplies a Chrome launch command with `--disable-web-security` and a dedicated `--user-data-dir` per project under the local Vibe state directory. This disables same-origin protection. Keep normal security for production and cross-origin tests. Prefer a connected [Tencent BrowserSkill](https://github.com/Tencent/BrowserSkill) profile in that isolated instance via `bsk browsers --json`. Keep the task in the selected browser session and stop only that session. Use another authorized driver in the same isolated Chrome if BrowserSkill is unavailable. Retain screenshots when needed and record checks that were blocked.
 
 `vibe resume` reports the next missing gate. Stop a lost native worker before `vibe dispatch-cancel KEY --stopped`. No automatic cleanup removes unfinished code.
 

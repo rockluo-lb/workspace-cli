@@ -267,7 +267,7 @@ export class PortableWorkflow {
 		});
 		return {
 			...active,
-			...(brief.role === 'verify' && { visualBrowserPolicy }),
+			...(brief.role === 'verify' && { visualBrowserPolicy: visualBrowserPolicy(this.deps.rootDir) }),
 			resultDraftAvailable: !!draft?.isFile() && draft.nlink === 1,
 			role: brief.role,
 			step: brief.role === 'coding' ? brief.step.id : undefined,
