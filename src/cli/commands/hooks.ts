@@ -10,6 +10,7 @@ import { FileTaskStore } from '../../core/state/task-store.js';
 import { acquireWriteLock } from '../../core/state/write-lock.js';
 import type { resumeGuide } from '../runtime.js';
 import { taskEntry } from '../task-entry.js';
+import { hookMarker, repeatedContext } from './hook-context.js';
 
 const phases: Record<TaskStatus, string> = {
 	initialized: '需求分析',
@@ -183,6 +184,12 @@ async function inspectHook(host: string) {
 		key +
 		' --json before acting. Respect the current user request. Do not repeat a recorded decision or dispatch.';
 	if (additionalContext.length > 600) return 'oversized';
+	if (host === 'codex') {
+		const repeated = await hookMarker(app.stateRoot, event.session_id, runId)
+			.then((marker) => repeatedContext(marker, event.source, additionalContext))
+			.catch(() => false);
+		if (repeated) return 'unchanged';
+	}
 	console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
 	return 'matched';
 }
