@@ -6,6 +6,8 @@ Read requirements, plan and progress directly from the listed local files as tex
 
 ### Plan review loop
 
+Apply the Reviewer card in the pinned team contract to the proposed design before approving the plan.
+
 Use the **plan → review → plan** loop until the independent plan review passes.
 
 Resolve blocking questions in an updated spec first. For pending decisions follow **Decisions in chat** above. If the local check was deferred, run `vibe review KEY` before independent review. Independent review still applies.

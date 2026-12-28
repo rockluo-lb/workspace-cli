@@ -1,5 +1,7 @@
 ### Coding and checked commit
 
+Use the applicable Reviewer checks in the pinned team contract to self-check this step. Leave the independent verdict to the reviewer.
+
 Each step may specify `dev`. Use `business` by default for pages, integration and interactions. Use `infra` for shared components, common capabilities and compatibility analysis. For large tasks, use stable module names such as `business:email` or `business:history`. Keep one resumable session per responsibility or module. Commit shared contracts before integrating them. Allow only one active writer per worktree.
 
 Keep small changes in one step. Optional step checks are advisory. When using `vibe scope KEY --step N --verify ...`, include every check to keep because the option replaces the list.
