@@ -1,6 +1,6 @@
 # L 系列 · 宿主生命周期 Hooks
 
-[返回里程碑总览](../vibe-milestones.md) · 技术方案待验证 · 首批 L1～L3 · 不改变七步流程
+[返回里程碑总览](../vibe-milestones.md) · L1 已验证启动与恢复 · 首批 L1～L3 · 不改变七步流程
 
 目标是让正在使用 Vibe 的 Lead 在压缩上下文后找回任务，在准备结束本轮时识别遗漏。没有安装 Hooks 的项目继续使用现有 CLI 和 Skill。首版无需 MCP、Dashboard、后台服务或新数据库。
 
@@ -17,7 +17,7 @@
 
 ## 现有能力与边界
 
-- [CLI 的 preAction 和 postAction](../../src/cli/index.ts) 只在命令运行时触发。宿主 Hook 从外部唤起短命令，不能经过任务写入、TODO 输出或工具同步逻辑。
+- [CLI 的 preAction 和 postAction](../../src/cli/main.ts) 只在命令运行时触发。宿主 Hook 从外部唤起短命令，不能经过任务写入、TODO 输出或工具同步逻辑。
 - [任务创建](../../src/cli/commands/start.ts) 从显式参数或宿主环境取得 Lead ID。[任务恢复](../../src/core/orchestrator/task-recovery.ts) 已判断待办步骤、阻塞和下一步。[CLI 指引](../../src/cli/runtime.ts) 将结果映射为 Lead 动作。复用这些判断，禁止从提示词、历史对话或分支名猜测当前授权。
 - [现有 Skill](../../definitions/skills/vibe/SKILL.md) 负责提问、等待和后续命令。Hooks 只提供上下文或请求宿主再判断一次。人工答复仍经[现有决策链路](R-host-decisions.md)落账，Hook 输出绝不代表批准。
 - 宿主已结束、应用退出、Dashboard 后提交决定等场景仍按 [W 系列](W-host-wakeup.md)验证。Hooks 不接管会话，不模拟用户输入，不替代等待工具。可选 MCP 可共享查询，无需在 Hooks 内调用 MCP。
@@ -113,3 +113,11 @@ VIBE_STATE_ROOT=$(mktemp -d) pnpm test tests/unit/{next-action,decision,workflow
 - [Codex Hooks](https://developers.openai.com/codex/hooks/) 覆盖压缩后 SessionStart、Stop 续轮语义及防循环信号。
 - [Claude Code Hooks](https://code.claude.com/docs/en/hooks) 覆盖事件输入、上下文注入、Stop 与 SubagentStop 行为。
 - [Beads IDE 集成](https://github.com/gastownhall/beads/blob/main/docs/getting-started/ide-setup.md) 可参考启动时注入和避免插件重复注册的处理。
+
+## 分阶段交付记录
+
+### L1 · 本地探针与关联
+
+基线 `944e91c`。隔离 Playground 内使用 Codex CLI 0.180.0-alpha.5.1 和 Claude Code 2.1.355 的真实客户端，模型响应由本机回环端点固定返回 OK，未调用付费模型。两个客户端启动及继续原会话均触发 SessionStart 与 Stop，source 分别为 startup、resume，session_id 与各自客户端返回值一致，首次 stop_hook_active 为 false。用显式 Lead ID 分别创建 PLAY-103 和 PLAY-104。
+
+每组新起 20 个 CLI 进程，空项目、单任务、双任务首轮分别为 133、181、180 ms，p95 为 164、218、219 ms。空项目未创建状态，重复 Lead、错目录、未知会话、worker 标识、未知事件及超限输入均未注入，任务文件内容未变。CLI 构建、定向 ESLint、普通版本命令和隔离回放退出码均为 0。未实测 fork、跨宿主接续、真实压缩及模型自主决策，不对这些场景承诺自动关联。
