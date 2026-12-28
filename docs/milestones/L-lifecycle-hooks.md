@@ -1,6 +1,6 @@
 # L 系列 · 宿主生命周期 Hooks
 
-[返回里程碑总览](../vibe-milestones.md) · L1、L2 已接入 · L3 仅观察 · 不改变七步流程
+[返回里程碑总览](../vibe-milestones.md) · L1～L6 已评估 · L3 仅观察 · L5 不注册 · 不改变七步流程
 
 目标是让正在使用 Vibe 的 Lead 在压缩上下文后找回任务，在准备结束本轮时识别遗漏。没有安装 Hooks 的项目继续使用现有 CLI 和 Skill。首版无需 MCP、Dashboard、后台服务或新数据库。
 
@@ -94,7 +94,7 @@ L1～L3 只读，不创建状态目录、任务、锁、记忆或日志。禁用
 
 - [x] **L4 · 工具记录。** 对比 [host-usage](../../src/core/state/host-usage.ts) 和 Claude 现有同步。只对能关联相同事件 ID 的来源去重，无法去重时为该宿主选单一来源。仅记录现有契约允许的工具种类与名称，禁止保存参数、返回正文和对话。跳过自身命令，短时争锁失败即放弃采集，不影响业务。验收一次调用只计一次、无关联零记录。
 - [x] **L5 · 子 Agent 交接。** 仅在宿主能向 Lead 返回事件且任务、run、派发和 worker 精确匹配时提示复查。SubagentStop 可能只影响子 Agent，未证实能通知 Lead 时跳过。不得阻塞 worker 退出、自动接受结果、取消派发或创建替代者。
-- [ ] **L6 · 演练与发布。** 复用同一个 Mock 仓库，分别验证无 Hooks、有 Hooks、禁用后恢复 CLI、不同宿主与 Dashboard 离线。只在证明等效后精简重复 Skill 内容。保留无 Hooks 的恢复步骤。按宿主给出可复制的局部配置和移除方式；首版不开发通用安装器，不覆盖用户已有配置，不往业务仓库提交文件。
+- [x] **L6 · 演练与发布。** 复用同一个 Mock 仓库，分别验证无 Hooks、有 Hooks、禁用后恢复 CLI、不同宿主与 Dashboard 离线。只在证明等效后精简重复 Skill 内容。保留无 Hooks 的恢复步骤。按宿主给出可复制的局部配置和移除方式；首版不开发通用安装器，不覆盖用户已有配置，不往业务仓库提交文件。
 
 ## 验证与撤回
 
@@ -136,9 +136,29 @@ Codex 和 Claude Code 的 Stop 事件可确认是否已经续轮，不能可靠�
 
 最终构建再次按每组 20 个新进程回放，空项目、单任务、双任务的 p95 分别为 123、502、667 ms，包含读取恢复指引的耗时，均在首轮目标内。
 
-#### 可选接入
+### L4 · Codex 工具记录 · `b7e9557`
 
-只在受信任的项目配置中注册。将下列示例中的 `codex` 按宿主改为 `claude` 即可用于 Claude Code。合并到已有 hooks，不重复注册。演练使用临时 CODEX_HOME 中的 hooks.json 和 Claude Code 临时 --settings 文件。使用可信的 Vibe 可执行文件绝对路径，工作目录为目标项目根，确保 CLI 和宿主使用同一个 VIBE_STATE_ROOT。未配置时行为不变。
+Codex 原先只有手动上报。现在可为原 Lead 单独开启 PostToolUse，复用现有 host-usage.json、任务写锁、名称校验和事件哈希去重。仅在唯一匹配且锁内复核当前运行通过时写入，不执行工作流命令。Claude Code 继续使用主会话增量同步，传入 claude 的 PostToolUse 不写入。
+
+在 L1 的隔离客户端用回环模拟模型请求真实执行 pwd，按同一个 tool_use_id 重放，PLAY-103 的 Bash 计数仍为 1。隔离副本回放 Skill、MCP、worker、错会话、无效名称、自身命令及争锁，未保存参数、结果或原始事件 ID。CLI 构建、定向 ESLint、local-records 的 5 项回归及原恢复、停止回放通过。Skill、MCP 使用模拟事件，未连外部服务。超出 64 KiB、缺失调用标识或锁忙的事件会跳过，计数不作为审计凭据。
+
+### L5 · 保留现有交接，跳过 SubagentStop 注册 · `bf08fba`
+
+[Claude Code SubagentStop](https://code.claude.com/docs/en/hooks#subagentstop) 将续轮上下文交给子 Agent。前台 Agent 工具的 PostToolUse 可以影响父会话，但并不保证对应 Vibe 的当前派发或后台结果。[Codex SubagentStop](https://developers.openai.com/codex/hooks/#subagentstop) 的 block 也是让子任务继续。两者均未证明能将准确绑定的完成事件送回 Lead，不引入额外监听或结果推断。
+
+隔离 PLAY-102 现有模拟评审派发中，两种宿主分别回放匹配、错误和缺失 worker ID 的 SubagentStop，共 6 次，均退出 0、无输出，任务文件不变。原 Lead 的 SessionStart 提示等待子任务，Stop 诊断为 waiting-worker，CLI 恢复仍为 WAIT_WORKER。此处验证的是不干扰交接，未运行真实子 Agent，也未实现主动推送。仍由原 Lead 接收和核对结果，只有未来能核实父会话、run、派发及 worker 身份时才重启此项。
+
+### L6 · 仅 Lead 处理与离线演练
+
+同一 Playground、Dashboard 离线、真实 Codex 和 Claude Code 客户端、本机模拟模型。未配置、启用、移除三轮中，每个客户端的诊断回调次数分别为 0、2、0，启用时各收到 SessionStart 和 Stop。每轮同一项目的两个任务都可通过 CLI 独立恢复。配置仅用于临时宿主目录。CLI 构建、类型检查、定向 ESLint 和隔离回归均退出 0，6 个文件共 45 项通过。
+
+两个宿主各回放三类事件与三种子任务标识，共 18 组。即使复用 Lead 的会话 ID，均无输出、未改变任务文件。子任务为事件回放，未启动真实 worker。宿主仍可能启动回调进程。若宿主将主会话标记为自定义 agent_type，Vibe 也保守跳过，仍可用 CLI。宿主若完全省略子任务标识且复用同一个会话 ID，则不能保证区分，应停用相应回调。
+
+## 项目接入与移除
+
+仅在受信任项目中选择所用宿主。将示例路径替换为本机可信的 Vibe 绝对路径，含空格时在命令内为路径加引号。宿主与 CLI 使用相同项目根和状态目录。按事件合并，保留已有配置，避免重复注册。配置只留本机，勿提交到业务仓库。遵循客户端的信任确认提示。
+
+**[Codex](https://developers.openai.com/codex/hooks/) · `.codex/hooks.json`**
 
 ```json
 {
@@ -146,27 +166,25 @@ Codex 和 Claude Code 的 Stop 事件可确认是否已经续轮，不能可靠�
 		"SessionStart": [
 			{ "hooks": [{ "type": "command", "command": "/absolute/path/to/vibe hooks run codex", "timeout": 2 }] }
 		],
-		"Stop": [
-			{
-				"hooks": [
-					{ "type": "command", "command": "/absolute/path/to/vibe hooks run codex --diagnose", "timeout": 2 }
-				]
-			}
+		"PostToolUse": [
+			{ "hooks": [{ "type": "command", "command": "/absolute/path/to/vibe hooks run codex", "timeout": 2 }] }
 		]
 	}
 }
 ```
 
-只需要恢复提示时省略 Stop。诊断选项仅向 stderr 输出原因码，宿主是否展示取决于客户端。pending-user 表示等待用户，waiting-worker 表示等待执行者，next-action 表示工作流仍有动作，并不代表已授权。移除对应两项即可停用，无须更改任务数据。
+**[Claude Code](https://code.claude.com/docs/en/hooks) · `.claude/settings.local.json`**
 
-### L4 · Codex 工具记录 · `b7e9557`
+```json
+{
+	"hooks": {
+		"SessionStart": [
+			{ "hooks": [{ "type": "command", "command": "/absolute/path/to/vibe hooks run claude", "timeout": 2 }] }
+		]
+	}
+}
+```
 
-Codex 原先只有手动上报。现在可为原 Lead 单独开启 PostToolUse，复用现有 host-usage.json、任务写锁、名称校验和事件哈希去重。仅在唯一匹配且锁内复核当前运行通过时写入，不执行工作流命令。Claude Code 继续使用主会话增量同步，传入 claude 的 PostToolUse 不写入。
+默认示例不注册 Stop 或子任务事件。只需上下文恢复时也可省略 Codex 的 PostToolUse。需要诊断时可另加 Stop 事件，沿用同一宿主命令并追加 `--diagnose`，只向 stderr 返回原因码。pending-user 表示待人工决定，waiting-worker 表示等待子任务，next-action 表示仍有动作，均不代表授权。
 
-在 L1 的隔离客户端用回环模拟模型请求真实执行 pwd，按同一个 tool_use_id 重放，PLAY-103 的 Bash 计数仍为 1。隔离副本回放 Skill、MCP、worker、错会话、无效名称、自身命令及争锁，未保存参数、结果或原始事件 ID。CLI 构建、定向 ESLint、local-records 的 5 项回归及原恢复、停止回放通过。Skill、MCP 使用模拟事件，未连外部服务。超出 64 KiB、缺失调用标识或锁忙的事件会跳过，计数不作为审计凭据。
-
-### L5 · 保留现有交接，跳过 SubagentStop 注册
-
-[Claude Code SubagentStop](https://code.claude.com/docs/en/hooks#subagentstop) 将续轮上下文交给子 Agent。前台 Agent 工具的 PostToolUse 可以影响父会话，但并不保证对应 Vibe 的当前派发或后台结果。[Codex SubagentStop](https://developers.openai.com/codex/hooks/#subagentstop) 的 block 也是让子任务继续。两者均未证明能将准确绑定的完成事件送回 Lead，不引入额外监听或结果推断。
-
-隔离 PLAY-102 现有模拟评审派发中，两种宿主分别回放匹配、错误和缺失 worker ID 的 SubagentStop，共 6 次，均退出 0、无输出，任务文件不变。原 Lead 的 SessionStart 提示等待子任务，Stop 诊断为 waiting-worker，CLI 恢复仍为 WAIT_WORKER。此处验证的是不干扰交接，未运行真实子 Agent，也未实现主动推送。仍由原 Lead 接收和核对结果，只有未来能核实父会话、run、派发及 worker 身份时才重启此项。
+移除时只删以上 Vibe 回调，保留其他配置。重启该项目会话后，原有 `vibe resume KEY --json` 仍可读取任务，无须迁移数据或重新初始化。

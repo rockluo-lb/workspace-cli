@@ -74,11 +74,17 @@ The dashboard listens on `127.0.0.1:8787` by default. It prints a private, singl
 
 The dashboard reads workspaces under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes in the selected workspace trigger immediate refreshes. Other projects update on manual or periodic refresh. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. Approvals and feedback are disabled by default. The authenticated local session can manage Vibe user skills.
 
+### Optional Lead hooks
+
+See [project setup and removal](docs/milestones/L-lifecycle-hooks.md#项目接入与移除) for Codex and Claude Code. Only Lead uses recovery hints. Workers follow their assigned briefs. CLI workflows work without hooks or a running dashboard.
+
 ### Host tool usage
 
 Open **任务详情 → 宿主工具调用** to inspect invocation counts grouped by Skill, MCP and other tools. Counts include failed calls. They are separate from configured or pinned skills. Vibe stores local identifiers, counts, source, hashed event IDs and a read cursor in the run’s `host-usage.json`. It does not retain tool arguments, results or conversation text in this file.
 
 When `CLAUDE_CODE_SESSION_ID` matches the run's Lead, successful workflow writes incrementally read the local Claude Code main session for that project since registration. Set `VIBE_CLAUDE_USAGE=0` to disable this. `vibe usage KEY --claude` syncs on demand. A session shared between tasks may contain unrelated calls. Use a dedicated session per task or disable collection and report scoped batches.
+
+With Codex PostToolUse enabled, Vibe records named Lead calls with a tool-use ID and skips duplicate IDs. Collection is best effort. Avoid manually reporting covered calls.
 
 For intake calls before registration or hosts without a matching log, use `vibe usage KEY --event intake-1 --skill staff-migration --mcp jira.getIssue --tool Read` using only actual invocations. Repeat each flag per call. Reuse the event ID only on retries. Avoid duplicating automatically collected calls.
 

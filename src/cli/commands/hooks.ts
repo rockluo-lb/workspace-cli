@@ -33,7 +33,6 @@ const eventSchema = z.object({
 	tool_name: hostToolSchema.shape.name.optional(),
 	tool_use_id: z.string().min(1).max(256).regex(/^\S+$/).optional(),
 	tool_input: z.unknown().optional(),
-	agent_id: z.null().optional(),
 	stop_hook_active: z.boolean().optional(),
 });
 
@@ -45,7 +44,17 @@ async function readEvent() {
 		if (size > 65536) return;
 		chunks.push(chunk);
 	}
-	return eventSchema.parse(JSON.parse(Buffer.concat(chunks).toString()));
+	const input = JSON.parse(Buffer.concat(chunks).toString());
+	// Some hosts reuse the parent session ID for worker events.
+	if (
+		input?.agent_id != null ||
+		input?.agent_type != null ||
+		input?.agent_transcript_path != null ||
+		input?.hook_event_name === 'SubagentStart' ||
+		input?.hook_event_name === 'SubagentStop'
+	)
+		return;
+	return eventSchema.parse(input);
 }
 
 function stopObservation(stage: ReturnType<typeof resumeGuide>[0]) {
@@ -78,8 +87,9 @@ function postTool(event: z.infer<typeof eventSchema>) {
 async function inspectHook(host: string) {
 	if (host !== 'codex' && host !== 'claude') return 'unsupported';
 	const event = await readEvent();
+	if (!event) return;
 	const root = process.cwd();
-	if (!event || (await realpath(event.cwd)) !== root) return 'unrelated';
+	if ((await realpath(event.cwd)) !== root) return 'unrelated';
 	if (event.hook_event_name === 'SessionStart' && !['startup', 'resume', 'compact'].includes(event.source ?? ''))
 		return 'unsupported';
 	if (event.hook_event_name === 'Stop' && event.stop_hook_active !== false)
@@ -189,6 +199,6 @@ export function registerHooksCommand(program: Command) {
 			const deadline = setTimeout(() => process.exit(0), 2000);
 			const code = await inspectHook(host).catch(() => 'unavailable');
 			clearTimeout(deadline);
-			if (options.diagnose) console.error(code);
+			if (options.diagnose && code) console.error(code);
 		});
 }
