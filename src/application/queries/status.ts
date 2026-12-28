@@ -78,7 +78,8 @@ export async function taskStatus(
 export async function taskGuidance(
 	orchestrator: QueryApp['orchestrator'],
 	task: Activity,
-	acceptance: ReturnType<typeof acceptanceDetails>['acceptance']
+	acceptance: ReturnType<typeof acceptanceDetails>['acceptance'],
+	detail = true
 ) {
 	const { key, p } = task;
 	const status = await taskStatus(orchestrator.portable, task, acceptance);
@@ -91,6 +92,11 @@ export async function taskGuidance(
 		};
 	if (displayStatus === 'Ready' && task.receipts.recordedOnly)
 		return { ...status, nextAction: '切回任务分支 ' + p.branch + ' 后再执行交付操作。', actionKind: undefined };
+	if (!detail && displayStatus === 'Ready' && task.files.has('reports/pr.md'))
+		return { ...status, nextAction: '查看本地 PR 草稿及验收结果。', actionKind: undefined };
+	const verified = task.receipts.verification;
+	if (detail && displayStatus === 'Ready' && task.plan && verified?.role === 'verify')
+		return { ...status, ...(await orchestrator.portable.draftAction(p, task.plan, verified)) };
 	const guidance =
 		displayStatus === 'Ready'
 			? { actionKind: 'pr', nextAction: 'vibe pr ' + key }

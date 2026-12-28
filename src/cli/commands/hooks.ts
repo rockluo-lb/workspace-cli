@@ -154,7 +154,7 @@ async function inspectHook(host: string, retryEmpty: boolean) {
 		current.status !== match.status
 	)
 		return 'changed';
-	if (result.actionKind === 'pr') return 'complete';
+	if (result.actionKind === 'pr' || result.actionKind === 'delivery') return 'complete';
 	const { resumeGuide } = await import('../runtime.js');
 	const [stage] = resumeGuide(result);
 	if (event.hook_event_name === 'Stop' || event.hook_event_name === 'UserPromptSubmit') {

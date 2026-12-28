@@ -3,6 +3,7 @@ import { prepareCommands } from '../execution/test-scope.js';
 import { AppError } from '../shared/errors.js';
 import type { PRResult, VerifyResult } from '../shared/types.js';
 import { humanReviewItems } from '../templates/human-review.js';
+import { buildDraft } from '../templates/pr-builder.js';
 import { renderVerifyReport } from '../templates/report-template.js';
 import type { WorkflowServices } from './workflow-services.js';
 import {
@@ -131,22 +132,14 @@ export async function requireDelivery(services: WorkflowServices, jiraKey: strin
 
 export async function preparePR(services: WorkflowServices, jiraKey: string): Promise<PRResult> {
 	const issue = await requireIssue(services, jiraKey);
-	const links = issue.links;
+
 	const { plan, progress, verified } = await requireDelivery(services, jiraKey, 'pr');
 	const acceptance = verified?.role === 'verify' ? verified.acceptance : undefined;
 	const prContext =
 		!progress.portable && services.deps.config.github.repository
 			? await services.deps.tools.github.preparePRContext(services.deps.config.github.repository, progress.branch)
 			: undefined;
-	const content = await services.deps.prBuilder.build({
-		issue,
-		links,
-		plan,
-		progress,
-		aiDisclosure: services.deps.config.pr.aiDisclosure,
-		acceptance,
-		prContext,
-	});
+	const content = await buildDraft(services.deps, { issue, plan, progress, prContext }, verified);
 	const reportPath = await services.deps.taskStore.writeReport(jiraKey, 'pr.md', content);
 	await services.deps.taskStore.appendLog(jiraKey, 'pr.log', `Generated PR draft for ${jiraKey}`);
 	return {

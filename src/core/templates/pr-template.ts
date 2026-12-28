@@ -20,14 +20,11 @@ export function renderPrMarkdown(input: PRBuildInput): string {
 					])
 					.join('\n')
 			: '- None';
-	const verify =
-		input.verifyResults && input.verifyResults.length > 0
-			? input.verifyResults
-					.map(
-						(result) => `- \`${result.command}\` => ${result.code === 0 ? 'pass' : `fail (${result.code})`}`
-					)
-					.join('\n')
-			: '- Not run';
+	const checks = input.verifyResults ?? [];
+	// PR drafts may leave the workspace. Keep command arguments and output local.
+	const verify = checks.length
+		? `- 任务检查通过 ${checks.filter(({ code }) => code === 0).length}/${checks.length} 项`
+		: '- Not run';
 
 	const criteria = acceptanceMapping(input.plan);
 	const acceptance =

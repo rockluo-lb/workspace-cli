@@ -838,7 +838,8 @@ export interface ResumeResult {
 		| 'coding'
 		| 'branch-review'
 		| 'verify'
-		| 'pr';
+		| 'pr'
+		| 'delivery';
 	decision?: { action?: 'clarify' | 'revise'; stage: string; reasons: string[]; nextAction: string };
 	jiraKey: string;
 	status: TaskStatus;
@@ -857,7 +858,7 @@ export interface PRBuildInput {
 	plan: ExecutionPlan;
 	progress: ProgressState;
 	aiDisclosure: string;
-	verifyResults?: CommandResult[];
+	verifyResults?: Pick<CommandResult, 'code'>[];
 	prContext?: PRContext;
 }
 

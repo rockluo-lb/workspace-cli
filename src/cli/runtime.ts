@@ -122,6 +122,7 @@ function decisionGuide(decision: NonNullable<ResumeResult['decision']>): Paramet
 }
 
 export function resumeGuide(result: ResumeResult): Parameters<typeof guideLead> {
+	if (result.actionKind === 'delivery') return ['delivery'];
 	if (result.actionKind === 'ask') return ['clarify', result.nextAction, result.worker];
 	if (result.actionKind === 'revise') return ['revise', result.nextAction];
 	if (result.actionKind === 'repair') return ['repair', result.nextAction];
