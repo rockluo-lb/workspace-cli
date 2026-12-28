@@ -3,6 +3,7 @@ import type { RoleBrief } from '../contracts/brief-schema.js';
 import { roleResultSchema } from '../contracts/role-result-schema.js';
 import { evidenceKind } from '../contracts/task-spec.js';
 import { AppError } from '../shared/errors.js';
+import { validateBranchReviewEvidence } from './acceptance.js';
 import { resultTemplate } from './brief.js';
 
 export function workerForm(brief: RoleBrief) {
@@ -38,7 +39,10 @@ export function workerForm(brief: RoleBrief) {
 			},
 			reviewRule: 'Carry or resolve only actual previous open finding IDs. Give new findings unique IDs.',
 		}),
-		...(branch && { passRule: 'Include checked evidence and an explicit unreviewed list, even if empty.' }),
+		...(branch && {
+			passRule:
+				'Pass requires checked evidence and unreviewed: []. List gaps in the assigned diff or necessary callers under unreviewed and return blocked if evidence is unavailable. Keep out-of-scope risks in the summary.',
+		}),
 	};
 }
 
@@ -76,11 +80,8 @@ export function compactResult(payload: Record<string, unknown>, metadata: Record
 				for (const key of ['id', 'trigger', 'impact', 'evidence'])
 					if (!f[key]?.length) issues.push('findings.' + i + '.' + key + ': required');
 			});
-		if (payload.verdict === 'pass') {
-			if (!Array.isArray(payload.checked) || !payload.checked.length)
-				issues.push('checked: concrete evidence required');
-			if (!Array.isArray(payload.unreviewed)) issues.push('unreviewed: explicit list required');
-		}
+		if (parsed.success && parsed.data.role === 'branch-review' && parsed.data.verdict === 'pass')
+			validateBranchReviewEvidence(parsed.data);
 	}
 	if (issues.length) throw new AppError('INVALID_RESULT', issues.join('\n'));
 	return result;

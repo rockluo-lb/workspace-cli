@@ -92,8 +92,17 @@ export function validateBranchReviewEvidence(result: Extract<RoleResult, { role:
 				`Branch finding ${finding.id ?? finding.file} requires a trigger, impact, and concrete evidence`
 			);
 	}
-	if (result.verdict === 'pass' && (!result.checked?.length || !result.unreviewed))
-		throw new Error('A passing branch review requires checked evidence and an explicit unreviewed scope list');
+	if (result.verdict !== 'pass') return;
+	if (!result.checked?.length || !result.unreviewed)
+		throw new AppError(
+			'INVALID_RESULT',
+			'A passing branch review requires checked evidence and an explicit unreviewed scope list'
+		);
+	if (result.unreviewed.length)
+		throw new AppError(
+			'INVALID_RESULT',
+			'A passing branch review cannot have unreviewed scope. Complete the assigned review or return blocked with the missing evidence.'
+		);
 }
 
 function renderTraceLinks(criterion: AcceptanceMapping) {
