@@ -46,16 +46,27 @@ export function activityReader(root: string, { taskStore, orchestrator, stateRoo
 		warnings: string[],
 		recorded?: () => ReturnType<typeof portable.recordedDelivery>
 	) {
-		const flags: { recordedOnly?: boolean } = {};
-		// Open steps invalidate delivery receipts even before a worker changes Git.
-		const outcomes =
-			eligible && attempts.some((a) => a.acceptedAt && (a.role === 'branch-review' || a.role === 'verify'))
-				? await portable.currentOutcomes(key).catch(async (error) => {
-						if (!(error instanceof AppError) || error.code !== 'BASE_BRANCH_CHANGED') return;
-						flags.recordedOnly = true;
-						return recorded?.().catch(() => undefined);
-					})
-				: undefined;
+		const flags: { recordedOnly?: boolean; needsReview?: boolean } = {};
+		async function readOutcomes() {
+			if (!eligible || !attempts.some((a) => a.acceptedAt && (a.role === 'branch-review' || a.role === 'verify')))
+				return;
+			try {
+				const live = await portable.currentOutcomes(key);
+				if (live['branch-review'] || live.verify || !recorded) return live;
+			} catch (error) {
+				if (!(error instanceof AppError) || error.code !== 'BASE_BRANCH_CHANGED') return;
+			}
+			const saved = await recorded?.().catch(() => undefined);
+			if (!saved) return;
+			flags.recordedOnly = true;
+			flags.needsReview = saved.needsReview;
+			if (saved.needsReview)
+				warnings.push(
+					'展示上次通过验收的版本 ' + saved.verify.headSha.slice(0, 8) + '。后续提交需重新进行分支评审。'
+				);
+			return saved;
+		}
+		const outcomes = await readOutcomes();
 		const current = (kind: 'verify' | 'branch-review') => {
 			const latest = attempts.find((a) => a.role === kind && a.acceptedAt);
 			if (!latest) return;

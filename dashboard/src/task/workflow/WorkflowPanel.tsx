@@ -203,6 +203,9 @@ export function WorkflowPanel({
 							<span>下一步 · {action ?? (blocked ? '检查受阻原因' : stages[index])}</span>
 						)}
 
+						{state === 'ready' && task.actionKind === 'branch-review' && (
+							<span>上次验收通过 · 最新提交待分支评审</span>
+						)}
 						{total > 0 && (
 							<span>
 								已提交 {committed}/{total} 步{' '}

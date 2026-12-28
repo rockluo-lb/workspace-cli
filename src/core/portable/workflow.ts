@@ -1086,7 +1086,7 @@ export class PortableWorkflow {
 		return { 'branch-review': await inspect('branch-review'), 'verify': await inspect('verify') };
 	}
 
-	// Read-only projection of the accepted commit when another branch is checked out.
+	// A later commit needs review but cannot invalidate a completed delivery in read-only views.
 	async recordedDelivery(key: string, progress: ProgressState, plan: ExecutionPlan) {
 		if (
 			progress.status !== 'pr_ready' ||
@@ -1095,23 +1095,27 @@ export class PortableWorkflow {
 			plan.steps.some((s) => s.status !== 'committed')
 		)
 			return;
-		const git = simpleGit(this.deps.rootDir);
-		if ((await git.branchLocal()).current === progress.branch) return;
-		const head = (
-			await git.raw(['show-ref', '--verify', '--hash', '--', 'refs/heads/' + progress.branch]).catch(() => '')
-		).trim();
-		if (!head) return;
 		const receipts = await this.receipts(key);
-		const planHash = planVersion(plan);
-		const inspect = async (role: 'branch-review' | 'verify') => {
-			const receipt = this.latestReceipt(receipts, progress, role);
-			if (
-				!receipt ||
-				!receipt.snapshot.clean ||
-				receipt.snapshot.headSha !== head ||
-				receipt.snapshot.planHash !== planHash
-			)
-				return;
+		const review = this.latestReceipt(receipts, progress, 'branch-review');
+		const verification = this.latestReceipt(receipts, progress, 'verify');
+		if (
+			!review ||
+			!verification ||
+			review.acceptedAt > verification.acceptedAt ||
+			!review.snapshot.clean ||
+			!verification.snapshot.clean ||
+			!sameSnapshot(review.snapshot, verification.snapshot) ||
+			verification.snapshot.planHash !== planVersion(plan)
+		)
+			return;
+		const head = verification.snapshot.headSha;
+		const git = simpleGit(this.deps.rootDir);
+		const branchHead = (
+			await git.raw(['show-ref', '--verify', '--hash', '--', 'refs/heads/' + progress.branch])
+		).trim();
+		const needsReview = branchHead !== head;
+		if (!needsReview && (await git.branchLocal()).current === progress.branch) return;
+		const inspect = async (role: 'branch-review' | 'verify', receipt: Receipt) => {
 			const result = roleResultSchema.parse(receipt.result);
 			const { brief, briefHash, snapshot: original } = await this.envelope(key, result.attemptId);
 			if (
@@ -1130,7 +1134,10 @@ export class PortableWorkflow {
 			await checkScreenshots(this.attemptDir(key, result.attemptId), result);
 			return result;
 		};
-		return { 'branch-review': await inspect('branch-review'), 'verify': await inspect('verify') };
+		const reviewed = await inspect('branch-review', review);
+		const verified = await inspect('verify', verification);
+		if (!reviewed || !verified) return;
+		return { 'branch-review': reviewed, 'verify': verified, needsReview };
 	}
 	private latestReceipt(receipts: Receipt[], progress: ProgressState, role: WorkerRole, step?: number) {
 		return receipts.find(

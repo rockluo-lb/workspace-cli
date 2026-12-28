@@ -83,6 +83,12 @@ export async function taskGuidance(
 	const { key, p } = task;
 	const status = await taskStatus(orchestrator.portable, task, acceptance);
 	let { displayStatus } = status;
+	if (displayStatus === 'Ready' && task.receipts.needsReview)
+		return {
+			...status,
+			nextAction: '上次验收版本可交付，最新提交需重新进行分支评审。',
+			actionKind: 'branch-review',
+		};
 	if (displayStatus === 'Ready' && task.receipts.recordedOnly)
 		return { ...status, nextAction: '切回任务分支 ' + p.branch + ' 后再执行交付操作。', actionKind: undefined };
 	const guidance =

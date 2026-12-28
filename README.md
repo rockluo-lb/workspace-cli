@@ -58,6 +58,8 @@ The optional workspace configuration `verify.formatCommands` runs before step ch
 
 ## Local dashboard
 
+After a task reaches delivery, later manual commits keep the last verified version and its acceptance counts visible in the dashboard and `vibe show`. The latest branch tip is flagged for branch review. The historical receipts cannot authorize changes or delivery of that new revision.
+
 This panel is for human engineers only. The host and workers use workflow CLI commands for task state and decisions.
 
 From any directory, use `vibe dashboard PROJ-123` to open the task in its recorded project. With or without a key, the overview, decisions, acceptance and activity lists include all local projects. Search by partial key, title or project. Each row links to its own workspace, even for duplicate keys.
