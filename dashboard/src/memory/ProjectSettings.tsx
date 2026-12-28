@@ -19,7 +19,7 @@ function actions(mode: PalaceView['mode']): PalaceOperation[] {
 			return ['migrate'];
 	}
 }
-export function ProjectSettings({ data }: { data: PalaceView }) {
+export function ProjectSettings({ data, mock }: { data: PalaceView; mock?: boolean }) {
 	const { mode, stale, driver, fts, workspace, projectId, scan, revision } = data;
 	return (
 		<>
@@ -67,7 +67,10 @@ export function ProjectSettings({ data }: { data: PalaceView }) {
 									<div className={s.command} key={action}>
 										<b>{steps[action]}</b>
 										<Typography.Text code copyable>
-											{'vibe memory ' + action + ' --revision ' + revision}
+											{(mock ? './vibe memory ' : 'vibe memory ') +
+												action +
+												' --revision ' +
+												revision}
 										</Typography.Text>
 									</div>
 								))}

@@ -25,7 +25,8 @@ export default function Detail({ data }: { data: Overview }) {
 	const [panel, setPanel] = useState<{ run: string; type: 'tools' | 'logs' }>();
 	const [todoRun, setTodoRun] = useState<{ run: string; token?: string }>();
 	const workspaceId = workspace || data.workspace;
-	const summary = data.tasks.find((t) => t.jiraKey === key && t.workspace === workspaceId);
+	const current = (t: Overview['tasks'][number]) => t.jiraKey === key && t.workspace === workspaceId;
+	const summary = data.tasks.find(current) ?? data.playgrounds.find(current);
 	const q = useQuery({
 		queryKey: [workspaceId, key, summary?.runId, summary?.revision],
 		queryFn: () => detail(key, workspace),
@@ -93,7 +94,11 @@ export default function Detail({ data }: { data: Overview }) {
 							<DetailIcon name="branch" />
 							{task.branch}
 						</span>
-						{workspaceId !== data.workspace && <span>跨工作区</span>}
+						{task.playground ? (
+							<Tag color="purple">Mock 演练 · 只读</Tag>
+						) : (
+							workspaceId !== data.workspace && <span>跨工作区</span>
+						)}
 						{d && view !== 'decision' && (
 							<button onClick={() => changeView('decision')}>{decisionTitle(d)} →</button>
 						)}

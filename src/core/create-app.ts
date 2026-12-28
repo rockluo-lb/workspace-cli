@@ -22,8 +22,8 @@ export async function createApp(rootDir: string, initialized?: StateBaseInit) {
 	return { stateBase, ...assembleApp(rootDir, stateRoot, config) };
 }
 
-export async function createQueryApp(rootDir: string) {
-	const stateRoot = resolveWorkspaceStateDir(rootDir);
+export async function createQueryApp(rootDir: string, baseDir?: string) {
+	const stateRoot = resolveWorkspaceStateDir(rootDir, baseDir);
 	return assembleApp(rootDir, stateRoot, await readConfig(rootDir, stateRoot));
 }
 

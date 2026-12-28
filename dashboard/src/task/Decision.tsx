@@ -1,58 +1,85 @@
-import { Alert, Button, Input, Tag } from 'antd';
+import { Alert, Button, Input, Radio, Tag } from 'antd';
 import { useState } from 'react';
 import type { DecisionAction, Task } from '../../../src/contracts/dashboard';
 import { client } from '../api/client';
 import { submitDecision } from '../api/tasks';
 import { Disclosure } from '../shared/Disclosure';
 import { decisionTitle, label } from '../shared/taskLabels';
+import styles from './Decision.module.css';
 import { Lines, PlanSummary } from './TaskText';
 type DecisionProps = { task: Task; syncing: boolean; notify: (text: string, success: boolean) => void };
 function DecisionForm({ task, notify, syncing }: DecisionProps) {
-	const [reason, setReason] = useState('');
-	const [busy, setBusy] = useState<DecisionAction>();
-	async function handle(action: DecisionAction) {
-		setBusy(action);
+	const [choice, setChoice] = useState<DecisionAction | 'custom'>();
+	const [custom, setCustom] = useState('');
+	const [busy, setBusy] = useState(false);
+	const question = task.pendingDecision?.question;
+	if (!question) return null;
+	const [approve, adjust] = question.options;
+	const canAdjust = task.availableActions.includes('request-changes');
+	const action = choice === 'custom' ? 'request-changes' : choice;
+	const reason = choice === 'custom' ? custom.trim() : choice === 'approve' ? approve : adjust;
+	const enabled = !!action && task.availableActions.includes(action) && !!reason && !syncing && !busy;
+	async function handle() {
+		if (!action || !enabled) return;
+		setBusy(true);
 		try {
-			await submitDecision(task, action, reason.trim());
+			await submitDecision(task, action, reason);
 			await client.invalidateQueries();
 			notify(
-				action === 'approve' ? '已记录人工确认，后续评审仍按原流程执行。' : '已记录修改意见，等待修订方案。',
+				action === 'approve' ? '已记录人工确认，等待中的宿主可继续执行。' : '已记录调整请求，等待宿主处理。',
 				true
 			);
 		} catch (error) {
 			await client.invalidateQueries();
 			notify(error instanceof Error ? error.message : '提交失败，请刷新。', false);
 		} finally {
-			setBusy(undefined);
+			setBusy(false);
 		}
 	}
 	return (
-		<div>
-			<h3>确认理由或修改意见</h3>
-			<Input
-				aria-label="确认理由或修改意见"
-				value={reason}
-				onChange={(e) => setReason(e.target.value)}
-				placeholder="请说明判断依据或需要修改的内容"
-				maxLength={500}
-				showCount
-				disabled={!!busy}
-			/>
-			<p>
-				{task.availableActions.map((action) => (
-					<Button
-						key={action}
-						style={{ marginRight: 10 }}
-						type={action === 'approve' ? 'primary' : 'default'}
-						loading={busy === action}
-						disabled={syncing || !reason.trim() || !!busy}
-						onClick={() => void handle(action)}
-					>
-						{action === 'approve' ? '同意本次' + task.pendingDecision?.subject : '要求调整'}
-					</Button>
-				))}
-			</p>
-			{busy && <Alert type="info" title="正在保存决策…" />}
+		<div className={styles.form}>
+			<Radio.Group
+				aria-label={question.title}
+				className={styles.options}
+				value={choice}
+				onChange={(event) => setChoice(event.target.value)}
+				disabled={busy}
+			>
+				{task.availableActions.includes('approve') && (
+					<Radio value="approve">
+						{approve}
+						<small>确认当前方案，允许宿主继续执行。</small>
+					</Radio>
+				)}
+				{canAdjust && (
+					<Radio value="request-changes">
+						{adjust}
+						<small>暂不批准，请宿主先与你确认调整方向。</small>
+					</Radio>
+				)}
+				{canAdjust && (
+					<Radio value="custom">
+						自定义回复<small>作为修改意见发送给宿主，不会批准当前方案。</small>
+					</Radio>
+				)}
+			</Radio.Group>
+			{choice === 'custom' && (
+				<Input
+					aria-label="自定义回复"
+					placeholder="请写明要调整的内容或需要澄清的问题"
+					maxLength={500}
+					showCount
+					disabled={busy}
+					value={custom}
+					onChange={(e) => setCustom(e.target.value)}
+				/>
+			)}
+			<div className={styles.footer}>
+				<Button type="primary" disabled={!enabled} loading={busy} onClick={() => void handle()}>
+					提交决定
+				</Button>
+				<span>{canAdjust ? '暂不决定可保留待确认状态。' : '当前阶段如需调整，请在原宿主会话说明。'}</span>
+			</div>
 		</div>
 	);
 }
@@ -80,12 +107,12 @@ export function Decision({ task, notify, syncing }: DecisionProps) {
 				<p>{d.instruction}</p>
 			</>
 		);
-	const reasons = d.reasons;
-	const highlights = [...new Set(reasons.filter((reason) => label(reason) !== reason).map(label))];
+	const reasons = [...new Set(d.reasons.map(label))];
+	const highlights = [...new Set(d.reasons.filter((reason) => label(reason) !== reason).map(label))];
 	return (
 		<>
 			<h2>
-				{decisionTitle(d)} {d.approvalId && <Tag color="gold">{d.approvalId}</Tag>}
+				{d.question?.title ?? decisionTitle(d)} {d.approvalId && <Tag color="gold">{d.approvalId}</Tag>}
 			</h2>
 			{d.digest && plan && <PlanSummary text={plan.summary} />}
 			{highlights.map((reason) => (
@@ -95,7 +122,7 @@ export function Decision({ task, notify, syncing }: DecisionProps) {
 			))}
 			{reasons.length > highlights.length && (
 				<Disclosure title={`${d.digest ? '查看触发原因' : '查看待澄清问题'} · ${reasons.length} 项`}>
-					<Lines title={d.digest ? '触发原因' : '待澄清问题'} items={reasons.map(label)} />
+					<Lines title={d.digest ? '触发原因' : '待澄清问题'} items={reasons} />
 				</Disclosure>
 			)}
 			{d.digest && plan && (
@@ -114,9 +141,9 @@ export function Decision({ task, notify, syncing }: DecisionProps) {
 					</Disclosure>
 				</>
 			)}
-			<Alert type="info" title={d.instruction} />
+			{!task.availableActions.length && <Alert type="info" title={d.instruction} />}
 			{task.availableActions.length > 0 && (
-				<DecisionForm syncing={syncing} key={d.digest} task={task} notify={notify} />
+				<DecisionForm syncing={syncing} key={task.runId + ':' + d.digest} task={task} notify={notify} />
 			)}
 			{last && <Disclosure title="上次决策">{receipt}</Disclosure>}
 		</>

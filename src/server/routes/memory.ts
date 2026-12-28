@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { z } from 'zod';
 import { rewriteKnowledge } from '../../application/commands/publish-knowledge.js';
+import { dashboardPlayground } from '../../application/queries/dashboard/playgrounds.js';
 import { redact } from '../../application/queries/files.js';
 import { memoryReview, projectMemory } from '../../application/queries/project-memory.js';
 import { taskWorkspaces } from '../../application/queries/task-workspaces.js';
@@ -9,19 +10,28 @@ import { recallRequest, recallResult } from '../../contracts/recall.js';
 import { addPrivateLesson, reviseLearning, setLessonStatus } from '../../core/memory/backend.js';
 import { propose, resolveProposal, undoPreference } from '../../core/memory/preferences.js';
 import { recall } from '../../core/memory/retrieval.js';
-import { workspaceId } from '../../core/shared/state-paths.js';
+import { withStateBaseDir, workspaceId } from '../../core/shared/state-paths.js';
 import { api, type RouteContext } from './context.js';
 export function registerMemoryRoutes({ app, root, csrf, host }: RouteContext) {
 	async function memoryTarget(query: unknown) {
 		const { workspace } = z.object({ workspace: z.string().optional() }).parse(query);
-		if (workspace === 'user') return { root: { privateRoot: root }, projects: [] };
+		if (workspace === 'user') return { root: { privateRoot: root }, projects: [], base: undefined };
 		const projects = await taskWorkspaces();
 		const local = { root, id: workspaceId(root), name: path.basename(root) };
 		const fallback = projects.length === 1 ? projects[0]! : local;
 		if (!projects.some((p) => p.id === local.id)) projects.push(local);
-		const selected = workspace ? projects.find((p) => p.id === workspace) : fallback;
+		const project = await dashboardPlayground();
+		const mock = project?.workspace === workspace ? project : undefined;
+		const selected = mock ?? (workspace ? projects.find((p) => p.id === workspace) : fallback);
 		if (!selected) return;
-		return { root: selected.root, projects: projects.map(({ id, name }) => ({ id, name: redact(name) })) };
+		return {
+			root: selected.root,
+			base: mock?.base,
+			projects: [
+				...projects.map(({ id, name }) => ({ id, name: redact(name) })),
+				...(project ? [{ id: project.workspace, name: 'Mock 演练', playground: true }] : []),
+			],
+		};
 	}
 	app.post(api + '/memory/decisions', async (req, reply) => {
 		if (
@@ -37,36 +47,43 @@ export function registerMemoryRoutes({ app, root, csrf, host }: RouteContext) {
 		if (!selected) return reply.code(404).send();
 		const { root } = selected;
 		try {
-			switch (input.type) {
-				case 'applyKnowledge': {
-					if (typeof root !== 'string') throw Error();
-					const result = await rewriteKnowledge(root, input, 'direct');
-					if ('warning' in result) return reply.send({ warning: result.warning });
-					break;
+			return await withStateBaseDir(selected.base, async () => {
+				switch (input.type) {
+					case 'applyKnowledge': {
+						if (typeof root !== 'string') throw Error();
+						const result = await rewriteKnowledge(root, input, 'direct');
+						if ('warning' in result) return reply.send({ warning: result.warning });
+						break;
+					}
+					case 'addLesson':
+						if (typeof root === 'string') throw Error();
+						await addPrivateLesson(root.privateRoot, input.text);
+						break;
+					case 'addPreference': {
+						const result = await propose(root, {
+							topic: input.topic,
+							value: input.value,
+							source: 'manual',
+						});
+						if (result.outcome === 'DROP')
+							return reply.code(409).send({ error: '偏好重复或包含敏感内容。' });
+						break;
+					}
+					case 'lesson':
+						await setLessonStatus(root, input.id, input.status, input.revision);
+						break;
+					case 'correction':
+						await reviseLearning(root, input.revision, input.action);
+						break;
+					case 'preference':
+						await resolveProposal(root, input.revision, input.choice);
+						break;
+					case 'undoPreference':
+						await undoPreference(root, input.revision);
+						break;
 				}
-				case 'addLesson':
-					if (typeof root === 'string') throw Error();
-					await addPrivateLesson(root.privateRoot, input.text);
-					break;
-				case 'addPreference': {
-					const result = await propose(root, { topic: input.topic, value: input.value, source: 'manual' });
-					if (result.outcome === 'DROP') return reply.code(409).send({ error: '偏好重复或包含敏感内容。' });
-					break;
-				}
-				case 'lesson':
-					await setLessonStatus(root, input.id, input.status, input.revision);
-					break;
-				case 'correction':
-					await reviseLearning(root, input.revision, input.action);
-					break;
-				case 'preference':
-					await resolveProposal(root, input.revision, input.choice);
-					break;
-				case 'undoPreference':
-					await undoPreference(root, input.revision);
-					break;
-			}
-			return reply.code(204).send();
+				return reply.code(204).send();
+			});
 		} catch (error) {
 			if (input.type === 'applyKnowledge')
 				return reply
@@ -87,7 +104,7 @@ export function registerMemoryRoutes({ app, root, csrf, host }: RouteContext) {
 		if (!parsed.success) return reply.code(400).send();
 		const selected = await memoryTarget(req.query);
 		if (!selected) return reply.code(404).send();
-		const result = await recall(selected.root, parsed.data);
+		const result = await withStateBaseDir(selected.base, () => recall(selected.root, parsed.data));
 		if (!result) return reply.code(409).send();
 		return recallResult.parse({
 			...result,
@@ -100,7 +117,7 @@ export function registerMemoryRoutes({ app, root, csrf, host }: RouteContext) {
 			if (!selected) return reply.code(404).send();
 			const { root, projects } = selected;
 			if (typeof root !== 'string') return { workspace: 'user', ...(await memoryReview(root)) };
-			return { ...(await projectMemory(root)), projects };
+			return { ...(await withStateBaseDir(selected.base, () => projectMemory(root))), projects };
 		} catch (error) {
 			const message = error instanceof Error ? error.message : '';
 			const reason = /busy|locked/i.test(message)

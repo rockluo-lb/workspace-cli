@@ -33,8 +33,13 @@ async function localRecords(task: Activity, detail: boolean) {
 
 class SnapshotChanged extends Error {}
 
-export async function dashboardQueries(root: string, approvalsEnabled = false, feedbackEnabled = false) {
-	const app = await createQueryApp(root);
+export async function dashboardQueries(
+	root: string,
+	approvalsEnabled = false,
+	feedbackEnabled = false,
+	baseDir?: string
+) {
+	const app = await createQueryApp(root, baseDir);
 	const { taskStore, orchestrator } = app;
 	const { readActivity, canonicalTasks, tasksDir, run } = activityReader(root, app);
 	async function readView(key: string, detail: boolean) {

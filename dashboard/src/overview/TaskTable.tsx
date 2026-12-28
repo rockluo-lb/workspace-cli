@@ -17,11 +17,13 @@ export function TaskTable({
 	workspace,
 	projectName,
 	filtered,
+	readOnly = false,
 }: {
 	tasks: Summary[];
 	workspace: string;
 	projectName: (task: Summary) => string;
 	filtered: boolean;
+	readOnly?: boolean;
 }) {
 	const { pathname } = useLocation();
 	const decisions = pathname === '/decisions';
@@ -150,7 +152,7 @@ export function TaskTable({
 												: '查看详情'}{' '}
 									→
 								</Link>
-								{home && (
+								{home && !readOnly && (
 									<Button
 										size="small"
 										type="text"

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,8 +18,14 @@ export function preferredStateBaseDir(): string {
 	return path.join(os.homedir(), '.vibe');
 }
 
+const requestBase = new AsyncLocalStorage<string>();
+
+export function withStateBaseDir<T>(base: string | undefined, work: () => T): T {
+	return base ? requestBase.run(base, work) : work();
+}
+
 export function resolveStateBaseDir(): string {
-	const override = process.env.VIBE_STATE_ROOT;
+	const override = requestBase.getStore() ?? process.env.VIBE_STATE_ROOT;
 	if (override) {
 		return path.resolve(override);
 	}

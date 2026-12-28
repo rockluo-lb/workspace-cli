@@ -1,0 +1,115 @@
+# L 系列 · 宿主生命周期 Hooks
+
+[返回里程碑总览](../vibe-milestones.md) · 技术方案待验证 · 首批 L1～L3 · 不改变七步流程
+
+目标是让正在使用 Vibe 的 Lead 在压缩上下文后找回任务，在准备结束本轮时识别遗漏。没有安装 Hooks 的项目继续使用现有 CLI 和 Skill。首版无需 MCP、Dashboard、后台服务或新数据库。
+
+| 阶段 | 交付物                                | 默认行为                       |
+| ---- | ------------------------------------- | ------------------------------ |
+| L1   | Codex、Claude Code 事件与任务关联实验 | 仅在隔离演练中观察             |
+| L2   | SessionStart 恢复摘要                 | 明确关联时注入                 |
+| L3   | Stop 结束检查                         | 先观察，按宿主单独开放一次纠偏 |
+| L4   | PostToolUse 使用记录                  | 有可核实的采集缺口才开启       |
+| L5   | SubagentStop 交接提示                 | 仅在事件能送达 Lead 时开启     |
+| L6   | 真实演练、安装说明与 Skill 精简       | 未安装路径保持可用             |
+
+每阶段独立验证、独立提交。L1 按宿主分别记录结论，一个宿主通过即可继续该宿主的 L2。L4、L5 可跳过，不能阻塞 L6。
+
+## 现有能力与边界
+
+- [CLI 的 preAction 和 postAction](../../src/cli/index.ts) 只在命令运行时触发。宿主 Hook 从外部唤起短命令，不能经过任务写入、TODO 输出或工具同步逻辑。
+- [任务创建](../../src/cli/commands/start.ts) 从显式参数或宿主环境取得 Lead ID。[任务恢复](../../src/core/orchestrator/task-recovery.ts) 已判断待办步骤、阻塞和下一步。[CLI 指引](../../src/cli/runtime.ts) 将结果映射为 Lead 动作。复用这些判断，禁止从提示词、历史对话或分支名猜测当前授权。
+- [现有 Skill](../../definitions/skills/vibe/SKILL.md) 负责提问、等待和后续命令。Hooks 只提供上下文或请求宿主再判断一次。人工答复仍经[现有决策链路](R-host-decisions.md)落账，Hook 输出绝不代表批准。
+- 宿主已结束、应用退出、Dashboard 后提交决定等场景仍按 [W 系列](W-host-wakeup.md)验证。Hooks 不接管会话，不模拟用户输入，不替代等待工具。可选 MCP 可共享查询，无需在 Hooks 内调用 MCP。
+
+## 调用与代码落点
+
+```text
+宿主事件 → vibe hooks run <codex|claude> → 解析 stdin → 当前项目唯一 Lead
+                                                   ↓
+宿主原生响应 ← 白名单字段投影 ← 复用 resumeTask 与 Lead 判断
+```
+
+以上命令为拟议接口。宿主通过固定命令启动可执行文件，事件由 stdin 提供 JSON。禁止把事件插入 shell 命令。stdout 只输出符合该宿主事件协议的结果，静默路径为空输出、退出码 0。错误只在显式诊断时输出脱敏原因码到 stderr。超时由宿主配置和进程内预算共同限制。
+
+| 落点                              | 职责                                                                                                                                         |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/cli/commands/hooks.ts`       | 注册入口、输入上限、退出处理。检查 CLI 全局钩子豁免和无副作用启动路径                                                                        |
+| `src/cli/hooks/{codex,claude}.ts` | 各自解析并校验事件、匹配能力、生成响应。只在适配确有差异时拆文件                                                                             |
+| `src/application/queries/`        | 使用 [TaskStore](../../src/core/state/task-store.ts) 定位唯一关联，复用恢复查询及回执读取。需要时从 guideResume 提取纯映射，CLI 保留输出职责 |
+| `src/core/state/host-usage.ts`    | L4 才涉及。复用现有记录与去重机制                                                                                                            |
+
+L1～L3 只读，不创建状态目录、任务、锁、记忆或日志。禁用网络、模型调用、全局项目遍历和原始会话文件读取。只接受已知事件，按字段白名单读取。摘要以中文展示，给模型的固定指引用英文。外部文字不进入 Stop 的续轮指令。
+
+## L1 · 先验证能否可靠关联
+
+- [ ] 复用 [Playground](../../playground/README.md) 的单一 Mock 项目与隔离状态目录。仅用临时宿主配置测试，记录客户端版本、配置位置、事件字段可用性、输出是否可见、耗时及退出行为。先用无副作用探针，不改用户全局配置。
+- [ ] 分别核对事件的 session_id 与当前任务 portable.leadSessionId 是否一致。覆盖显式 --lead-session、环境变量、重启、压缩、fork、子 Agent 和跨宿主恢复。ID 只能用于匹配，不能证明权限。
+- [ ] 由宿主可信启动目录和配置的状态根解析工作区。核对事件 cwd、规范化后的项目根和任务 targetRoot。无法验证时跳过。只在该工作区内调用 listTaskKeys 和 loadProgress，匹配唯一当前 Lead；读取后复核任务 key、runId、Lead 和项目未变。
+- [ ] 无记录、多个候选、身份不符、任务已终止、路径不一致、状态损坏、扫描超预算或明确为 worker 时静默。禁止选择最近任务、仅按分支选择、自动 adopt 或从全局 Dashboard 索引找任务。新会话无关联时仍由宿主显式恢复，不能偷偷改写 leadSessionId。
+- [ ] 记录三组数据。普通空项目、单任务、同项目多任务各测冷启动和重复运行。首轮目标为无关联 p95 ≤ 300 ms，关联查询 p95 ≤ 1 s，硬上限 2 s，超时放行。记录样本量和宿主实际超时，未达标先缩减读取范围，不加持久化缓存。
+
+**通过条件**　同一 Lead、同一项目、同一轮任务准确命中。其他项目和 worker 零注入。无法可靠关联的宿主只提供手动 CLI 路径。没有任务的首次请求不自动初始化 Vibe。
+
+## L2 · SessionStart 恢复摘要
+
+- [ ] 优先验证恢复与压缩场景，按实测匹配 source。支持 SessionStart compact 的宿主只注册这一条压缩路径，避免与 PostCompact 重复注入。普通启动也必须满足 L1。
+- [ ] 通过只读应用入口构造与 [resume 命令](../../src/cli/commands/resume.ts) 一致的恢复判断。跳过完整记忆召回、用量列表和历史文件。出现读写竞争直接放行，由现有 Skill 恢复。
+- [ ] 摘要最多 600 个字符。仅含任务号、阶段、当前步骤、结构化阻塞类别、是否需提问及恢复入口。通过已校验的任务号生成恢复提示，禁止直接拼接 nextAction、工单正文、路径、用户答复或命令输出。无待处理事项的终态静默。
+- [ ] 以宿主支持的 additionalContext 返回。未支持时保持原 CLI 路径。不要在 Hook 中执行工作流动作。宿主在写入、派发、提问前重新读取当前状态。
+
+示例为模拟事件输出，字段以 L1 实测为准。
+
+```json
+{
+	"hookSpecificOutput": {
+		"hookEventName": "SessionStart",
+		"additionalContext": "PLAY-105 · 计划评审 · 待人工决定。Run vibe resume PLAY-105 --json before acting. Do not repeat a recorded decision."
+	}
+}
+```
+
+**通过条件**　压缩后能继续原步骤，不重复派发、审批或提交。一次压缩仅出现一条摘要。对比执行前后任务文件和 Git 状态，Hook 无写入。无需启动 Dashboard。
+
+## L3 · Stop 结束检查
+
+先在 Playground 用事件回放记录「会放行／会提醒」及原因码。默认始终放行。只有宿主能可靠提供下表所需信号，且用户主动启用纠偏时，才可返回一次 block。观察阶段不向真实会话写入提示。
+
+| 顺序 | 事件与任务证据                                                                       | 行为                           |
+| ---- | ------------------------------------------------------------------------------------ | ------------------------------ |
+| 1    | 用户要求暂停、只分析、宿主中断、worker、重复续轮、缺少防循环标志、关联不明或读取失败 | 放行                           |
+| 2    | 已交付、已终止、外部依赖或权限阻塞、人工答复等待中、有效派发仍在运行                 | 放行                           |
+| 3    | 需人工决定，但无法确定是否已向用户提问                                               | 放行，在下一次恢复时显示待确认 |
+| 4    | 有可信的本轮执行授权，能证明存在遗漏的可执行动作或尚未提出的问题，且无上述排除项     | 最多提醒一次，要求先重读状态   |
+| 5    | 其他情况                                                                             | 放行                           |
+
+- [ ] 仅凭 lead.requiresUser、缺少审批回执或最后一条消息没有问号，都不能证明未提问。禁止扫描聊天全文、推测用户意图或要求人类执行命令。没有可靠信号时保持观察模式，不引入提问登记步骤。
+- [ ] 仅在实测支持的宿主上使用 stop_hook_active。为 true 时始终放行。缺失、续轮后未正确置位或与其他 Hooks 叠加不能保证上限时关闭纠偏。禁止用历史消息或固定重试次数循环唤起 Agent。
+- [ ] 纠偏只用固定英文 reason，例如 `Recheck the current Vibe task. Respect any user pause. Do not treat this reminder as approval.` 不能拼接回复、上次命令或外部内容。Codex 会将 block 的 reason 作为续轮提示，可能消耗模型额度，不能把它当成本轮用户授权。
+- [ ] 覆盖用户说“先停一下”、只做分析、已经提问但无答复、已有审批、任务版本变化、等待 worker、权限拒绝、正常完成及重复 Stop。验证人工答复和 Dashboard 决定均不被重复消费。
+
+**通过条件**　所有放行样例零误拦截。刻意遗漏的有效样例最多一次提醒，复查时决定已变化则按新状态处理。若无法可靠区分主动停止和意外结束，交付实验限制并关闭 block，不宣称已解决自动续跑。
+
+## L4～L6 · 按实测缺口推进
+
+- [ ] **L4 · 工具记录。** 对比 [host-usage](../../src/core/state/host-usage.ts) 和 Claude 现有同步。只对能关联相同事件 ID 的来源去重，无法去重时为该宿主选单一来源。仅记录现有契约允许的工具种类与名称，禁止保存参数、返回正文和对话。跳过自身命令，短时争锁失败即放弃采集，不影响业务。验收一次调用只计一次、无关联零记录。
+- [ ] **L5 · 子 Agent 交接。** 仅在宿主能向 Lead 返回事件且任务、run、派发和 worker 精确匹配时提示复查。SubagentStop 可能只影响子 Agent，未证实能通知 Lead 时跳过。不得阻塞 worker 退出、自动接受结果、取消派发或创建替代者。
+- [ ] **L6 · 演练与发布。** 复用同一个 Mock 仓库，分别验证无 Hooks、有 Hooks、禁用后恢复 CLI、不同宿主与 Dashboard 离线。只在证明等效后精简重复 Skill 内容。保留无 Hooks 的恢复步骤。按宿主给出可复制的局部配置和移除方式；首版不开发通用安装器，不覆盖用户已有配置，不往业务仓库提交文件。
+
+## 验证与撤回
+
+每次演练独立记录宿主版本、场景、实际触发次数、时延、结果、未覆盖范围。只提交脱敏结论。以下检查按改动范围选择，不能代替真实宿主实验。
+
+```sh
+pnpm typecheck
+pnpm build:cli
+VIBE_STATE_ROOT=$(mktemp -d) pnpm test tests/unit/{next-action,decision,workflow-sessions}.test.ts tests/integration/workflow.test.ts
+```
+
+撤回时先停用 Stop 纠偏，再移除对应宿主的 Vibe 事件配置。保留其他 Hooks 和任务数据，重新进入原会话验证 CLI 可独立运行。无需数据库迁移、删除证据或重建任务。
+
+## 协议依据
+
+- [Codex Hooks](https://developers.openai.com/codex/hooks/) 覆盖压缩后 SessionStart、Stop 续轮语义及防循环信号。
+- [Claude Code Hooks](https://code.claude.com/docs/en/hooks) 覆盖事件输入、上下文注入、Stop 与 SubagentStop 行为。
+- [Beads IDE 集成](https://github.com/gastownhall/beads/blob/main/docs/getting-started/ide-setup.md) 可参考启动时注入和避免插件重复注册的处理。

@@ -4,7 +4,11 @@ Jira-driven, step-based vibe coding workflow CLI. Run commands from the reposito
 
 ## Repository development
 
-Track planned work and acceptance criteria in [Vibe 研发待办 · 数据架构与研发能力](docs/vibe-milestones.md).
+Run `pnpm sandbox init` for an isolated [Agent Playground](playground/README.md) with local Mock conversations, decision recovery and project memory.
+
+Track delivery status and next steps in [Vibe 里程碑总览](docs/vibe-milestones.md).
+
+See [W 系列 · 人工决策后由原宿主继续执行](docs/milestones/W-host-wakeup.md) for the host wake-up experiments and acceptance criteria.
 
 For changes to Vibe itself, see the [研发规范与约束](AGENTS.md) and [Vibe maintenance skill](.agents/skills/vibe-maintainer/SKILL.md). The [delivery guide](definitions/skills/vibe/SKILL.md) covers running Vibe in a target project.
 
@@ -186,7 +190,7 @@ Use `reject` to decline a suggestion. Accepting a suggestion does not approve it
 
 ### Optional decision requests
 
-Run `vibe dashboard --allow-approvals` to authorize decisions for the selected project. In **人工决策**, review the scope, enter a reason and explicitly approve or request changes. Combined approval covers both requirements and architecture in one write. No terminal prompt is required for these decisions. Tasks with unresolved questions or active dispatches have no web action.
+Run `vibe dashboard --allow-approvals` to authorize decisions for the selected project. In **人工决策**, review the scope, select an option and submit. Approval uses the selected answer. When changes are available, a custom reply records a change request and never grants approval. Combined approval covers both requirements and architecture in one write. No terminal prompt is required for these decisions. Tasks with unresolved questions or active dispatches have no web action.
 
 The server rechecks the session, run, plan revision, decision digest and worker state under a lock shared with the CLI. A stale request returns HTTP 409 and refreshes the task. A repeated request ID with the same payload cannot create another decision. The server records the local OS user and reason. Human confirmation leaves the existing review gates in place.
 

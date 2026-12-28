@@ -14,7 +14,7 @@ export async function privateMemory() {
 export async function palace(workspace: string | null) {
 	return palaceSchema
 		.extend({
-			projects: z.array(z.object({ id: z.string(), name: z.string() })),
+			projects: z.array(z.object({ id: z.string(), name: z.string(), playground: z.boolean().optional() })),
 			review: preferencesSchema.optional(),
 			insights: learningSchema.optional(),
 		})

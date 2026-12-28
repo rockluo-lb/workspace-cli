@@ -1,4 +1,4 @@
-import { Input, Select } from 'antd';
+import { Button, Input, Select } from 'antd';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { statuses, type Overview, type Summary } from '../../../src/contracts/dashboard';
@@ -28,15 +28,16 @@ export default function Home({ data }: { data: Overview }) {
 	function projectName(t: Summary) {
 		return projects.get(t.project)!.size > 1 ? t.project + ' · ' + t.workspace.slice(0, 6) : t.project;
 	}
-	const tasks = data.tasks.filter(
-		(t) =>
-			(!decisions || t.pendingDecision) &&
-			(!filter ||
-				t.displayStatus === filter ||
-				(filter === 'running' &&
-					['Planning', 'Developing', 'Reviewing', 'Verifying'].includes(t.displayStatus))) &&
-			(t.jiraKey + ' ' + t.title + ' ' + t.project).toLowerCase().includes(search.trim().toLowerCase())
-	);
+	const matches = (t: Summary) =>
+		(!decisions || t.pendingDecision) &&
+		(!filter ||
+			t.displayStatus === filter ||
+			(filter === 'running' && ['Planning', 'Developing', 'Reviewing', 'Verifying'].includes(t.displayStatus))) &&
+		(t.jiraKey + ' ' + t.title + ' ' + t.project + ' ' + t.workspace)
+			.toLowerCase()
+			.includes(search.trim().toLowerCase());
+	const tasks = data.tasks.filter(matches);
+	const playgrounds = data.playgrounds.filter(matches);
 	return (
 		<>
 			<h1>{home ? '工作台概览' : decisions ? '人工决策' : '验收与交付'}</h1>
@@ -75,8 +76,23 @@ export default function Home({ data }: { data: Overview }) {
 			<section>
 				<div className={s.tools}>
 					<h2>
-						{home ? '全部任务' : decisions ? '待确认事项' : '验收进度'} <small>{tasks.length}</small>
+						{home
+							? data.playgrounds.length
+								? '正式任务'
+								: '全部任务'
+							: decisions
+								? '待确认事项'
+								: '验收进度'}{' '}
+						<small>{tasks.length}</small>
 					</h2>
+					{home && playgrounds.length > 0 && (
+						<Button
+							type="link"
+							onClick={() => document.getElementById('playground')?.scrollIntoView({ block: 'start' })}
+						>
+							Mock 演练 · {playgrounds.length} ↓
+						</Button>
+					)}
 					<Input
 						allowClear
 						aria-label="搜索任务"
@@ -100,13 +116,33 @@ export default function Home({ data }: { data: Overview }) {
 						/>
 					)}
 				</div>
-				<TaskTable
-					tasks={tasks}
-					workspace={data.workspace}
-					projectName={projectName}
-					filtered={!!(search || filter)}
-				/>{' '}
+				{(!home || tasks.length > 0 || !playgrounds.length) && (
+					<TaskTable
+						tasks={tasks}
+						workspace={data.workspace}
+						projectName={projectName}
+						filtered={!!(search || filter)}
+					/>
+				)}
 			</section>
+			{home && playgrounds.length > 0 && (
+				<section id="playground">
+					<h2>
+						Mock 演练 <small>{playgrounds.length}</small>
+					</h2>
+					<p>仅供查看，独立于正式任务统计。审批请在原宿主或演练工作台操作。</p>
+					<div className={s.meta}>
+						<Link to={'/memory?view=project&workspace=' + playgrounds[0]!.workspace}>Mock 项目记忆</Link>
+					</div>
+					<TaskTable
+						tasks={playgrounds}
+						workspace=""
+						projectName={(t) => t.project}
+						filtered={false}
+						readOnly
+					/>
+				</section>
+			)}
 			{home && (
 				<section>
 					<h2>最近活动</h2>

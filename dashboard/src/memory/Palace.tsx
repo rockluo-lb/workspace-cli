@@ -48,6 +48,16 @@ function ProjectMemory() {
 	);
 	if (!q.data) return q.isError ? <Alert type="error" title={q.error.message} action={refresh} /> : <Spin />;
 	const { mode, driver, workspace } = q.data;
+	const projects = q.data.projects;
+	const mock = projects.some((p) => p.id === workspace && p.playground);
+	const options = [false, true]
+		.map((playground) => ({
+			label: playground ? 'Mock 演练项目' : '正式项目',
+			options: projects
+				.filter((p) => !!p.playground === playground)
+				.map((p) => ({ value: p.id, label: p.playground ? p.name : p.name + ' · ' + p.id.slice(0, 6) })),
+		}))
+		.filter((group) => group.options.length);
 	const guidance = q.data.guidance;
 	const skills = guidance?.sources.filter((item) => item.kind === 'skill').length ?? 0;
 
@@ -59,7 +69,7 @@ function ProjectMemory() {
 					aria-label="项目工作区"
 					value={workspace}
 					style={{ minWidth: 230 }}
-					options={q.data.projects.map((p) => ({ value: p.id, label: p.name + ' · ' + p.id.slice(0, 6) }))}
+					options={options}
 					onChange={(workspace) => setParams({ view: 'project', workspace })}
 				/>
 				<Tag color={mode === 'active' ? 'green' : 'blue'}>{labels[mode]}</Tag>
@@ -67,6 +77,12 @@ function ProjectMemory() {
 					最后同步 {new Date(q.dataUpdatedAt).toLocaleTimeString()} {refresh}
 				</span>
 			</div>
+			{mock && (
+				<Alert
+					type="info"
+					title="Mock 演练项目 · 审核与召回仅作用于模拟项目记忆库。顶部「私人」仍为正式私人库。"
+				/>
+			)}
 			{mode === 'changed' && (
 				<Alert type="warning" title="本地路径已变更，原项目记忆已隔离。请核对新目录后重新绑定。" />
 			)}
@@ -77,6 +93,7 @@ function ProjectMemory() {
 				/>
 			)}
 			<MemoryTabs
+				key={workspace}
 				{...q.data}
 				sourcesFirst={!!guidance}
 				sourceLabel={'规范与技能 · ' + (guidance?.sources.length ?? 0)}
@@ -106,7 +123,7 @@ function ProjectMemory() {
 						)}
 					</section>
 				}
-				settings={<ProjectSettings data={q.data} />}
+				settings={<ProjectSettings mock={mock} data={q.data} />}
 			/>
 		</>
 	);

@@ -47,6 +47,7 @@ const decision = z.object({
 	stage: z.enum(['requirement', 'architecture']),
 	digest: str.optional(),
 	approvalId: str.optional(),
+	question: z.object({ title: str, options: z.tuple([str, str, str]) }).optional(),
 	action: z.enum(['clarify', 'revise']).optional(),
 	subject: str.optional(),
 	reasons: list,
@@ -79,6 +80,7 @@ const outcome = z.object({
 	evidence: z.array(z.object({ kind: str.optional(), reference: str, observation: str })).optional(),
 });
 export const detailSchema = summarySchema.extend({
+	playground: z.boolean().optional(),
 	actionKind: str.optional(),
 	fixes: z
 		.array(
@@ -172,6 +174,7 @@ export const overviewSchema = z.object({
 	feedbackEnabled: z.boolean(),
 	name: str,
 	tasks: z.array(overviewTaskSchema),
+	playgrounds: z.array(overviewTaskSchema).default([]),
 	unreadable: list,
 	counts: z.object({ running: count, pending: count, blocked: count, ready: count }),
 });
