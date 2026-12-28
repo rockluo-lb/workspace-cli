@@ -115,30 +115,39 @@ export function guideLead(stage: keyof typeof guidance, action?: string, worker?
 	process.stdout.write(`Lead · ${state} · ${instruction}${action ? ' ' + action : ''}\n`);
 }
 
+function decisionGuide(decision: NonNullable<ResumeResult['decision']>): Parameters<typeof guideLead> {
+	if (decision.action === 'revise') return ['revise', decision.nextAction];
+	if (decision.action === 'clarify') return ['clarify', decision.reasons.join(' / ')];
+	return ['decision', decision.nextAction];
+}
+
+export function resumeGuide(result: ResumeResult): Parameters<typeof guideLead> {
+	if (result.actionKind === 'ask') return ['clarify', result.nextAction, result.worker];
+	if (result.actionKind === 'revise') return ['revise', result.nextAction];
+	if (result.actionKind === 'repair') return ['repair', result.nextAction];
+	if (result.actionKind === 'fix') return ['fix', result.nextAction];
+	if (result.actionKind === 'retry') return ['recover', result.nextAction, result.worker];
+	const worker = result.devSession ?? result.worker;
+	if (worker) {
+		return [worker.action === 'RESUME' ? 'resume' : 'create', result.nextAction, worker];
+	}
+	if (result.actionKind === 'base') return ['base', result.nextAction];
+	if (result.status === 'aborted') return ['stopped'];
+	if (result.decision) return decisionGuide(result.decision);
+	if (result.actionKind === 'wait') return ['wait', result.nextAction];
+	if (result.actionKind === 'recover' || (result.status === 'failed' && !result.actionKind))
+		return ['recover', result.nextAction, result.worker];
+	return [result.status === 'context_ready' ? 'context' : 'advance', result.nextAction];
+}
+
 export function guideDecision(decision: NonNullable<ResumeResult['decision']>) {
-	if (decision.action === 'revise') return guideLead('revise', decision.nextAction);
-	if (decision.action === 'clarify') return guideLead('clarify', decision.reasons.join(' / '));
-	guideLead('decision', decision.nextAction);
+	guideLead(...decisionGuide(decision));
 }
 
 export function guideResume(result: ResumeResult) {
-	if (result.actionKind === 'ask') return guideLead('clarify', result.nextAction, result.worker);
-	if (result.actionKind === 'revise') return guideLead('revise', result.nextAction);
-	if (result.actionKind === 'repair') return guideLead('repair', result.nextAction);
-	if (result.actionKind === 'fix') return guideLead('fix', result.nextAction);
-	if (result.actionKind === 'retry') return guideLead('recover', result.nextAction, result.worker);
-	const worker = result.devSession ?? result.worker;
-	if (worker) {
-		if (!output.json) printValue('Worker', worker);
-		return guideLead(worker.action === 'RESUME' ? 'resume' : 'create', result.nextAction, worker);
-	}
-	if (result.actionKind === 'base') return guideLead('base', result.nextAction);
-	if (result.status === 'aborted') return guideLead('stopped');
-	if (result.decision) return guideDecision(result.decision);
-	if (result.actionKind === 'wait') return guideLead('wait', result.nextAction);
-	if (result.actionKind === 'recover' || (result.status === 'failed' && !result.actionKind))
-		return guideLead('recover', result.nextAction, result.worker);
-	guideLead(result.status === 'context_ready' ? 'context' : 'advance', result.nextAction);
+	const guide = resumeGuide(result);
+	if (!output.json && (guide[0] === 'resume' || guide[0] === 'create')) printValue('Worker', guide[2]);
+	guideLead(...guide);
 }
 
 export async function guideReview(app: QueryContext, { jiraKey, review, nextAction }: ReviewResult) {

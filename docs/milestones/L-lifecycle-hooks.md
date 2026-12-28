@@ -121,3 +121,9 @@ VIBE_STATE_ROOT=$(mktemp -d) pnpm test tests/unit/{next-action,decision,workflow
 基线 `944e91c`。隔离 Playground 内使用 Codex CLI 0.180.0-alpha.5.1 和 Claude Code 2.1.355 的真实客户端，模型响应由本机回环端点固定返回 OK，未调用付费模型。两个客户端启动及继续原会话均触发 SessionStart 与 Stop，source 分别为 startup、resume，session_id 与各自客户端返回值一致，首次 stop_hook_active 为 false。用显式 Lead ID 分别创建 PLAY-103 和 PLAY-104。
 
 每组新起 20 个 CLI 进程，空项目、单任务、双任务首轮分别为 133、181、180 ms，p95 为 164、218、219 ms。空项目未创建状态，重复 Lead、错目录、未知会话、worker 标识、未知事件及超限输入均未注入，任务文件内容未变。CLI 构建、定向 ESLint、普通版本命令和隔离回放退出码均为 0。未实测 fork、跨宿主接续、真实压缩及模型自主决策，不对这些场景承诺自动关联。
+
+### L2 · 原会话恢复
+
+在 L1 的两个真实客户端中临时注册编译后的命令并恢复原会话。本机模拟模型端点分别收到一次 PLAY-103 和一次 PLAY-104 的恢复指引，均未收到对方的任务。独立回放 startup、resume、compact 各返回一份摘要，fork、clear 不返回摘要，任务文件校验值不变。未用真实长对话触发客户端自动压缩，未验证模型对提示的执行效果。
+
+`pnpm build:cli`、`pnpm typecheck`、定向 ESLint 及上列隔离回归退出码 0，4 个文件、39 项通过。复用 resumeTask 和 CLI 的 Lead 动作映射，摘要不携带原始命令、路径、用户答复、任务描述或历史问题。
