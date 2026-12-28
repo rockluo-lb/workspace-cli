@@ -1,10 +1,13 @@
 import type { Command } from 'commander';
 import { realpath } from 'node:fs/promises';
 import { z } from 'zod';
+import { hostToolSchema } from '../../contracts/host-usage.js';
 import { resolveWorkspaceStateDir } from '../../core/shared/state-paths.js';
 import { taskStatuses, type TaskStatus } from '../../core/shared/types.js';
 import { JIRA_KEY_PATTERN } from '../../core/shared/validation.js';
+import { identifyTool, reportUsage } from '../../core/state/host-usage.js';
 import { FileTaskStore } from '../../core/state/task-store.js';
+import { acquireWriteLock } from '../../core/state/write-lock.js';
 import type { resumeGuide } from '../runtime.js';
 import { taskEntry } from '../task-entry.js';
 
@@ -23,10 +26,13 @@ const phases: Record<TaskStatus, string> = {
 };
 
 const eventSchema = z.object({
-	hook_event_name: z.enum(['SessionStart', 'Stop']),
+	hook_event_name: z.enum(['SessionStart', 'Stop', 'PostToolUse']),
 	session_id: z.string().min(1).max(256).regex(/^\S+$/),
 	cwd: z.string().min(1),
 	source: z.string().optional(),
+	tool_name: hostToolSchema.shape.name.optional(),
+	tool_use_id: z.string().min(1).max(256).regex(/^\S+$/).optional(),
+	tool_input: z.unknown().optional(),
 	agent_id: z.null().optional(),
 	stop_hook_active: z.boolean().optional(),
 });
@@ -58,6 +64,17 @@ function stopObservation(stage: ReturnType<typeof resumeGuide>[0]) {
 	}
 }
 
+function postTool(event: z.infer<typeof eventSchema>) {
+	if (!event.tool_name || !event.tool_use_id) return;
+	const command = z.object({ command: z.string() }).safeParse(event.tool_input);
+	if (
+		command.success &&
+		/(?:^|[\s/'"])(?:vibe['"]?(?:\s|$)|index\.[jt]s['"]?\s+(?:hooks|usage)\b)/.test(command.data.command)
+	)
+		return;
+	return identifyTool({ name: event.tool_name, input: event.tool_input });
+}
+
 async function inspectHook(host: string) {
 	if (host !== 'codex' && host !== 'claude') return 'unsupported';
 	const event = await readEvent();
@@ -67,6 +84,8 @@ async function inspectHook(host: string) {
 		return 'unsupported';
 	if (event.hook_event_name === 'Stop' && event.stop_hook_active !== false)
 		return event.stop_hook_active ? 'already-continued' : 'missing-guard';
+	const tool = event.hook_event_name === 'PostToolUse' && host === 'codex' ? postTool(event) : undefined;
+	if (event.hook_event_name === 'PostToolUse' && !tool) return 'skipped';
 	const store = new FileTaskStore(resolveWorkspaceStateDir(root));
 	let match;
 	for (const key of await store.listTaskKeys()) {
@@ -84,21 +103,38 @@ async function inspectHook(host: string) {
 			return 'unrelated';
 		match = p;
 	}
-	if (!match) return 'unrelated';
+	if (!match?.runId) return 'unrelated';
 	const { createQueryApp } = await import('../../core/create-app.js');
 	const app = await createQueryApp(root);
-	const key = match.jiraKey;
+	const { jiraKey: key, runId } = match;
+	async function boundTask() {
+		const current = await taskEntry(app, key);
+		if (
+			current?.runId === runId &&
+			current.portable?.runId === runId &&
+			current.portable.leadSessionId === event?.session_id &&
+			current.targetRoot === root &&
+			current.status !== 'aborted'
+		)
+			return current;
+	}
+	if (tool) {
+		const release = await acquireWriteLock(app.stateRoot, key);
+		try {
+			if (!(await boundTask())) return 'changed';
+			await reportUsage(store.taskDir(key), runId, 'codex:' + event.tool_use_id, [tool]);
+			return 'usage';
+		} finally {
+			await release();
+		}
+	}
 	const result = await app.orchestrator.resumeTask(key, app.orchestrator.portable.receiptReader(key));
-	const current = await taskEntry(app, match.jiraKey);
+	const current = await boundTask();
 	if (
 		!current ||
-		current.runId !== match.runId ||
-		current.portable?.runId !== match.runId ||
 		current.requirementsHash !== match.requirementsHash ||
 		current.currentStep !== match.currentStep ||
 		result.status !== match.status ||
-		current.portable?.leadSessionId !== event.session_id ||
-		current.targetRoot !== root ||
 		current.status !== match.status
 	)
 		return 'changed';

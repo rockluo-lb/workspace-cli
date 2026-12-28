@@ -82,7 +82,7 @@ const assistant = z.object({
 	message: z.object({ content: z.array(z.unknown()) }),
 });
 const call = z.object({ type: z.literal('tool_use'), id: z.string(), name, input: z.unknown() });
-function identify(block: z.infer<typeof call>): Tool | undefined {
+export function identifyTool(block: Pick<z.infer<typeof call>, 'name' | 'input'>): Tool | undefined {
 	if (block.name === 'Skill') {
 		const skill = z.object({ skill: name }).safeParse(block.input);
 		if (skill.success) return { kind: 'skill', name: skill.data.skill };
@@ -144,7 +144,7 @@ export async function syncClaude(dir: string, p: ProgressState) {
 				if (!b.success) continue;
 				const id = hash('claude:' + b.data.id);
 				if (seen.has(id)) continue;
-				const tool = identify(b.data);
+				const tool = identifyTool(b.data);
 				if (!tool) continue;
 				seen.add(id);
 				add(data, tool, 'claude');
