@@ -5,6 +5,7 @@ import { resolveWorkspaceStateDir } from '../../core/shared/state-paths.js';
 import { taskStatuses, type TaskStatus } from '../../core/shared/types.js';
 import { JIRA_KEY_PATTERN } from '../../core/shared/validation.js';
 import { FileTaskStore } from '../../core/state/task-store.js';
+import type { resumeGuide } from '../runtime.js';
 import { taskEntry } from '../task-entry.js';
 
 const phases: Record<TaskStatus, string> = {
@@ -23,7 +24,7 @@ const phases: Record<TaskStatus, string> = {
 
 const eventSchema = z.object({
 	hook_event_name: z.enum(['SessionStart', 'Stop']),
-	session_id: z.string().trim().min(1).max(256),
+	session_id: z.string().min(1).max(256).regex(/^\S+$/),
 	cwd: z.string().min(1),
 	source: z.string().optional(),
 	agent_id: z.null().optional(),
@@ -41,6 +42,22 @@ async function readEvent() {
 	return eventSchema.parse(JSON.parse(Buffer.concat(chunks).toString()));
 }
 
+function stopObservation(stage: ReturnType<typeof resumeGuide>[0]) {
+	// A pending question cannot tell us whether the host already asked it.
+	switch (stage) {
+		case 'decision':
+		case 'base':
+		case 'clarify':
+			return 'pending-user';
+		case 'wait':
+			return 'waiting-worker';
+		case 'recover':
+			return 'recovery-needed';
+		default:
+			return 'next-action';
+	}
+}
+
 async function inspectHook(host: string) {
 	if (host !== 'codex' && host !== 'claude') return 'unsupported';
 	const event = await readEvent();
@@ -48,6 +65,8 @@ async function inspectHook(host: string) {
 	if (!event || (await realpath(event.cwd)) !== root) return 'unrelated';
 	if (event.hook_event_name === 'SessionStart' && !['startup', 'resume', 'compact'].includes(event.source ?? ''))
 		return 'unsupported';
+	if (event.hook_event_name === 'Stop' && event.stop_hook_active !== false)
+		return event.stop_hook_active ? 'already-continued' : 'missing-guard';
 	const store = new FileTaskStore(resolveWorkspaceStateDir(root));
 	let match;
 	for (const key of await store.listTaskKeys()) {
@@ -84,9 +103,9 @@ async function inspectHook(host: string) {
 	)
 		return 'changed';
 	if (result.actionKind === 'pr') return 'complete';
-	if (event.hook_event_name === 'Stop') return 'matched';
 	const { resumeGuide } = await import('../runtime.js');
 	const [stage] = resumeGuide(result);
+	if (event.hook_event_name === 'Stop') return stopObservation(stage);
 	const step = Number.isSafeInteger(current.currentStep) ? ' · 第 ' + current.currentStep + ' 步' : '';
 	const hint = {
 		base: '待确认基线',
