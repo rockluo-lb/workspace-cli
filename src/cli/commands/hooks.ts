@@ -10,7 +10,7 @@ import { FileTaskStore } from '../../core/state/task-store.js';
 import { acquireWriteLock } from '../../core/state/write-lock.js';
 import type { resumeGuide } from '../runtime.js';
 import { taskEntry } from '../task-entry.js';
-import { hookMarker, repeatedContext } from './hook-context.js';
+import { hookMarker, repeatedContext, retryEmptyTurn } from './hook-context.js';
 
 const phases: Record<TaskStatus, string> = {
 	initialized: '需求分析',
@@ -27,7 +27,7 @@ const phases: Record<TaskStatus, string> = {
 };
 
 const eventSchema = z.object({
-	hook_event_name: z.enum(['SessionStart', 'Stop', 'PostToolUse']),
+	hook_event_name: z.enum(['SessionStart', 'Stop', 'PostToolUse', 'UserPromptSubmit']),
 	session_id: z.string().min(1).max(256).regex(/^\S+$/),
 	cwd: z.string().min(1),
 	source: z.string().optional(),
@@ -35,6 +35,9 @@ const eventSchema = z.object({
 	tool_use_id: z.string().min(1).max(256).regex(/^\S+$/).optional(),
 	tool_input: z.unknown().optional(),
 	stop_hook_active: z.boolean().optional(),
+	turn_id: z.string().min(1).max(256).optional(),
+	prompt: z.string().optional(),
+	last_assistant_message: z.string().nullable().optional(),
 });
 
 async function readEvent() {
@@ -85,10 +88,12 @@ function postTool(event: z.infer<typeof eventSchema>) {
 	return identifyTool({ name: event.tool_name, input: event.tool_input });
 }
 
-async function inspectHook(host: string) {
+async function inspectHook(host: string, retryEmpty: boolean) {
 	if (host !== 'codex' && host !== 'claude') return 'unsupported';
 	const event = await readEvent();
 	if (!event) return;
+	const canRetry = retryEmpty && host === 'codex' && !!event.turn_id;
+	if (event.hook_event_name === 'UserPromptSubmit' && !canRetry) return;
 	const root = process.cwd();
 	if ((await realpath(event.cwd)) !== root) return 'unrelated';
 	if (event.hook_event_name === 'SessionStart' && !['startup', 'resume', 'compact'].includes(event.source ?? ''))
@@ -152,7 +157,25 @@ async function inspectHook(host: string) {
 	if (result.actionKind === 'pr') return 'complete';
 	const { resumeGuide } = await import('../runtime.js');
 	const [stage] = resumeGuide(result);
-	if (event.hook_event_name === 'Stop') return stopObservation(stage);
+	if (event.hook_event_name === 'Stop' || event.hook_event_name === 'UserPromptSubmit') {
+		if (canRetry && event.turn_id) {
+			const eligible =
+				!result.blocker &&
+				!result.questions?.length &&
+				!result.decision &&
+				current.status !== 'failed' &&
+				['context', 'advance', 'create', 'resume'].includes(stage);
+			const outcome = await retryEmptyTurn(
+				await hookMarker(app.stateRoot, event.session_id, runId),
+				event.turn_id,
+				event,
+				key,
+				eligible
+			);
+			if (outcome === 'retry-empty' || event.hook_event_name === 'UserPromptSubmit') return outcome;
+		}
+		return stopObservation(stage);
+	}
 	const step = Number.isSafeInteger(current.currentStep) ? ' · 第 ' + current.currentStep + ' 步' : '';
 	const hint = {
 		base: '待确认基线',
@@ -200,11 +223,12 @@ export function registerHooksCommand(program: Command) {
 		.description('Optional host lifecycle integration')
 		.command('run <host>')
 		.description('Read one Codex or Claude Code hook event from stdin')
+		.option('--retry-empty', 'Allow one Codex retry for an explicitly requested task with no final reply')
 		.option('--diagnose', 'Print only a diagnostic code to stderr')
-		.action(async (host: string, options: { diagnose?: boolean }) => {
+		.action(async (host: string, options: { diagnose?: boolean; retryEmpty?: boolean }) => {
 			// Never hold a host session open for missing stdin or slow task storage.
 			const deadline = setTimeout(() => process.exit(0), 2000);
-			const code = await inspectHook(host).catch(() => 'unavailable');
+			const code = await inspectHook(host, !!options.retryEmpty).catch(() => 'unavailable');
 			clearTimeout(deadline);
 			if (options.diagnose && code) console.error(code);
 		});
