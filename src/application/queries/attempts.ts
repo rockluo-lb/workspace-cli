@@ -84,19 +84,23 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 			});
 			notes.push(...result.findings.map((f) => f.problem + ' → ' + f.suggestedChange));
 		}
+		const session = dispatch?.sessionId ?? result?.sessionId;
+		const checks =
+			result?.role === 'coding' ? result.checks : result?.role === 'verify' ? result.commands : undefined;
 		attempts.push({
 			active: active === id,
+			sessionRef: session ? hash(JSON.stringify([runId, session])).slice(0, 8) : undefined,
+			objective:
+				brief.role === 'coding'
+					? brief.step.title
+					: brief.role === 'verify'
+						? `${brief.acceptanceCriteria.length} 项验收 · ${brief.commands.length} 项检查`
+						: `核对 ${brief.steps.length} 个步骤`,
+			checks: checks ? { total: checks.length, passed: checks.filter((c) => c.code === 0).length } : undefined,
 			...(brief.role === 'coding' && {
 				dev: devOwner(brief.step),
-				checks:
-					result?.role === 'coding'
-						? { total: result.checks.length, passed: result.checks.filter((c) => c.code === 0).length }
-						: undefined,
 				step: brief.step.id,
 				devAction: dispatch?.devAction,
-				sessionRef: dispatch?.sessionId
-					? hash(JSON.stringify([runId, dispatch.sessionId])).slice(0, 8)
-					: undefined,
 				incremental: !!dispatch?.deltaPath,
 			}),
 			id,

@@ -11,6 +11,7 @@ export const attemptSchema = z.object({
 	step: count.optional(),
 	devAction: z.enum(['CREATE', 'RESUME', 'REPLACE']).optional(),
 	sessionRef: str.optional(),
+	objective: str.optional(),
 	incremental: z.boolean().optional(),
 	id: str,
 	role: str,
@@ -34,3 +35,17 @@ export const statuses = [
 	'Aborted',
 ] as const;
 export type TaskPhase = (typeof statuses)[number];
+
+export function groupAgents(attempts: TaskAttempt[]) {
+	const groups = new Map<string, TaskAttempt[]>();
+	for (const attempt of attempts) {
+		const owner = attempt.dev ?? (attempt.role.endsWith('-review') ? 'reviewer' : attempt.role);
+		const group = groups.get(owner) ?? [];
+		if (attempt.active) group.unshift(attempt);
+		else group.push(attempt);
+		groups.set(owner, group);
+	}
+	return Array.from(groups, ([owner, attempts]) => ({ owner, attempts })).sort(
+		(a, b) => Number(!!b.attempts[0]?.active) - Number(!!a.attempts[0]?.active)
+	);
+}

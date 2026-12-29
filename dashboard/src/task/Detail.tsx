@@ -8,6 +8,7 @@ import { Disclosure } from '../shared/Disclosure';
 import { decisionTitle, eventLabel, label, statusLabels } from '../shared/taskLabels';
 import { Acceptance } from './acceptance/Acceptance';
 import { DispatchLog, HostTools, TaskTimeline } from './Activity';
+import { AgentPanel } from './AgentPanel';
 import { Decision } from './Decision';
 import s from './Detail.module.css';
 import { DetailIcon } from './DetailIcon';
@@ -140,6 +141,7 @@ export default function Detail({ data }: { data: Overview }) {
 				task={task}
 				syncing={q.isPlaceholderData}
 			/>
+			<AgentPanel task={task} />
 			<TodoList
 				syncing={q.isPlaceholderData}
 				open={todoRun?.run === runKey}

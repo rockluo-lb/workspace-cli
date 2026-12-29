@@ -50,7 +50,8 @@ export function DispatchLog({ task }: { task: Task }) {
 			<Disclosure title={a.notes.length ? `查看详情 · ${a.notes.length} 条建议` : '查看派发详情'}>
 				{a.sessionRef && (
 					<p>
-						会话标识 · {a.sessionRef} · {a.incremental ? '提供增量简报' : '完整简报'}
+						会话标识 · {a.sessionRef}
+						{a.dev && (a.incremental ? ' · 提供增量简报' : ' · 完整简报')}
 					</p>
 				)}
 				<small>派发 ID · {a.id}</small>
