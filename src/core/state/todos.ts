@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { todoSchema, type Todo } from '../../contracts/todos.js';
@@ -14,8 +14,7 @@ export async function taskTodos(
 	dir: string,
 	runId: string | null,
 	spec: TaskSpec | undefined,
-	reports: ReportedDeviation[],
-	hasArchive: boolean
+	reports: ReportedDeviation[]
 ) {
 	if (!runId) return [];
 	const current = new Map<string, Todo>();
@@ -73,8 +72,13 @@ export async function taskTodos(
 		}
 	}
 	const items = [...current.values()];
-	if (hasArchive) {
-		const saved = archive.parse(JSON.parse(await readFile(path.join(dir, todoFile), 'utf8')));
+	const file = path.join(dir, todoFile);
+	const stat = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+		if (error.code !== 'ENOENT') throw error;
+	});
+	if (stat) {
+		if (!stat.isFile() || stat.nlink !== 1) throw Error('Invalid TODO archive');
+		const saved = archive.parse(JSON.parse(await readFile(file, 'utf8')));
 		if (saved.runId === runId)
 			for (const done of saved.items) {
 				const live = items.find((i) => i.token === done.token);

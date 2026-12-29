@@ -1,7 +1,7 @@
 import { acceptanceDetails } from '../../application/queries/acceptance.js';
 import { currentActivity, decisionActions } from '../../application/queries/activity.js';
 import { taskGuidance } from '../../application/queries/status.js';
-import { activityTodos } from '../../application/queries/todos.js';
+import { activityTodos, summaryTodos } from '../../application/queries/todos.js';
 
 import type { QueryContext } from '../runtime.js';
 import { requireTaskEntry } from '../task-entry.js';
@@ -43,7 +43,7 @@ export async function taskSection(app: QueryContext, key: string, section: TaskS
 			),
 			warnings: task.warnings,
 		};
-	const todos = await activityTodos(task);
+	const todos = await summaryTodos(task);
 	const next = await taskGuidance(orchestrator, task, acceptance, todos);
 	return {
 		jiraKey: key,
@@ -69,7 +69,7 @@ export async function taskSection(app: QueryContext, key: string, section: TaskS
 		acceptance,
 		pendingDecision: task.pending,
 		pendingTodos: todos
-			.filter((t) => !t.completion)
+			?.filter((t) => !t.completion)
 			.map(({ id, kind, priority, observed }) => ({ id, kind, priority, observed })),
 		actionKind: next.actionKind,
 		nextAction: next.nextAction,

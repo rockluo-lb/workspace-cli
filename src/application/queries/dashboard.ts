@@ -7,7 +7,7 @@ import { redactTask, toDashboardOverview, toDashboardSummary, toDashboardTask } 
 
 import { inventory, readArtifact, redact } from './files.js';
 import { taskWorkspaces } from './task-workspaces.js';
-import { activityTodos } from './todos.js';
+import { summaryTodos } from './todos.js';
 
 import { acceptanceDetails } from './acceptance.js';
 import { activityReader, type Activity } from './activity.js';
@@ -23,10 +23,7 @@ async function localRecords(task: Activity, detail: boolean) {
 					return undefined;
 				})
 			: undefined;
-	const todos = await activityTodos(task).catch(() => {
-		warnings.push('待办记录暂不可读，已暂停清单操作，请检查本机归档文件。');
-		return undefined;
-	});
+	const todos = await summaryTodos(task);
 
 	return { usage, todos };
 }

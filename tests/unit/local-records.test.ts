@@ -30,32 +30,26 @@ const spec = resolveSpec({ objective: 'Edit', deviations: [item] });
 const completion = { by: 'host' as const, at: '2026-01-01T00:00:00Z', note: '已按确认的设计完成验证' };
 it('keeps ownership and priority while newer reports replace earlier observations', async () => {
 	const report = { id: item.id, expected: item.expected, observed: 'new', disposition: 'pending' };
-	const todos = await taskTodos(
-		dir,
-		run,
-		spec,
-		[
-			{ at: '02', stage: 'verify', item: report },
-			{ at: '01', stage: 'coding', item },
-		],
-		false
-	);
+	const todos = await taskTodos(dir, run, spec, [
+		{ at: '02', stage: 'verify', item: report },
+		{ at: '01', stage: 'coding', item },
+	]);
 	expect(todos).toMatchObject([{ ...report, dev: item.dev, priority: 'blocking', stage: 'verify' }]);
 });
 it('archives, rejects duplicate completion, reopens and isolates revised and historical TODOs', async () => {
-	const list = (hasArchive = true) => taskTodos(dir, run, spec, [], hasArchive);
-	const open = await list(false);
+	const list = () => taskTodos(dir, run, spec, []);
+	const open = await list();
 	const token = open[0]!.token;
 	expect(open[0]?.kind).toBe('design-gap');
 	await updateTodo(dir, run, open, token, completion);
 	const done = await list();
 	expect(done[0]?.completion).toEqual(completion);
 	await expect(updateTodo(dir, run, done, token, completion)).rejects.toMatchObject({ code: 'PLAN_INVALID' });
-	const changed = await taskTodos(dir, run, { ...spec, deviations: [{ ...item, priority: 'advisory' }] }, [], true);
+	const changed = await taskTodos(dir, run, { ...spec, deviations: [{ ...item, priority: 'advisory' }] }, []);
 	expect(changed[0]?.completion).toBeUndefined();
 	expect(changed[1]).toMatchObject({ token, historical: true, completion });
 	await expect(updateTodo(dir, run, changed, token, undefined)).rejects.toThrow();
-	expect((await taskTodos(dir, 'r2', spec, [], true))[0]?.completion).toBeUndefined();
+	expect((await taskTodos(dir, 'r2', spec, []))[0]?.completion).toBeUndefined();
 	await updateTodo(dir, run, done, token, undefined);
 	expect(await list()).toEqual(open);
 });
@@ -65,11 +59,11 @@ it('recognizes advisory design notes once and ignores unrelated requirements', a
 		expectedBehavior: ['Missing Figma', 'Save', '实现偏差：加载状态'],
 		openQuestions: [{ question: '暂无设计稿', severity: 'advisory' }],
 	});
-	expect(await taskTodos(dir, run, notes, [], false)).toMatchObject([
+	expect(await taskTodos(dir, run, notes, [])).toMatchObject([
 		{ kind: 'design-gap', priority: 'important' },
 		{ kind: 'implementation' },
 	]);
-	expect(await taskTodos(dir, null, notes, [], true)).toEqual([]);
+	expect(await taskTodos(dir, null, notes, [])).toEqual([]);
 });
 it('counts calls per event, never replays retries and rejects non-identifiers', async () => {
 	const tool = { kind: 'tool' as const, name: 'Read' };

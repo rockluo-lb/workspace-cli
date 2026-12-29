@@ -51,7 +51,7 @@ export async function readTodos(app: QueryContext, key: string) {
 	const { files } = await inventory(dir);
 	const { deviations } = await attemptsFor(dir, files, key, p.portable?.runId ?? null);
 	const plan = await app.taskStore.loadPlan(key);
-	const items = await activityTodos({ dir, runId, plan, deviations, files });
+	const items = await activityTodos({ dir, runId, plan, deviations });
 	return { items, runId, dir };
 }
 

@@ -24,7 +24,7 @@ import { assertValidJiraKey } from '../shared/validation.js';
 import { draftState, draftWarning } from '../state/pr-draft.js';
 import { assertTaskTransition } from '../state/state-machine.js';
 import { requirementVersion } from '../state/task-store.js';
-import { taskTodos, todoBlocker, todoFile } from '../state/todos.js';
+import { taskTodos, todoBlocker } from '../state/todos.js';
 import { buildDraft } from '../templates/pr-builder.js';
 import {
 	renderAcceptanceOutcomes,
@@ -1313,11 +1313,7 @@ export class PortableWorkflow {
 				? (result.deviations ?? []).map((item) => ({ item, stage: result.role, at: acceptedAt }))
 				: []
 		);
-		const archive = await fs.lstat(path.join(dir, todoFile)).catch((error: NodeJS.ErrnoException) => {
-			if (error.code !== 'ENOENT') throw error;
-		});
-		if (archive && (!archive.isFile() || archive.nlink !== 1)) return todoBlocker(undefined);
-		return todoBlocker(await taskTodos(dir, runId, plan.spec, reports, !!archive).catch(() => undefined));
+		return todoBlocker(await taskTodos(dir, runId, plan.spec, reports).catch(() => undefined));
 	}
 	async draftAction(
 		progress: ProgressState,

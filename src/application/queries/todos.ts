@@ -1,4 +1,4 @@
-import { taskTodos, todoFile } from '../../core/state/todos.js';
+import { taskTodos } from '../../core/state/todos.js';
 import type { Activity } from './activity.js';
 
 export { taskTodos, todoFile, type ReportedDeviation } from '../../core/state/todos.js';
@@ -8,7 +8,13 @@ export function activityTodos({
 	runId,
 	plan,
 	deviations,
-	files,
-}: Pick<Activity, 'dir' | 'runId' | 'plan' | 'deviations' | 'files'>) {
-	return taskTodos(dir, runId, plan?.spec, deviations, files.has(todoFile));
+}: Pick<Activity, 'dir' | 'runId' | 'plan' | 'deviations'>) {
+	return taskTodos(dir, runId, plan?.spec, deviations);
+}
+
+export function summaryTodos(task: Activity) {
+	return activityTodos(task).catch(() => {
+		task.warnings.push('待办记录暂不可读，已暂停清单操作，请检查本机归档文件。');
+		return undefined;
+	});
 }
