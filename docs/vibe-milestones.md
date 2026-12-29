@@ -18,7 +18,7 @@ Q1～Q3 与 [F1～F6 · 工作流可靠性](milestones/F-workflow-reliability.md
 
 ## 下一步
 
-本轮优先推进 [R · 人机协作与执行透明度](milestones/R-collaboration.md) R1～R5，后续 R6～R10 按需安排。
+[R · 人机协作与执行透明度](milestones/R-collaboration.md) R1～R5 已在 `feat/r-collaboration` 完成，未合入主线。后续从 R6 角色视图开始。
 
 1. **优先验证 [W1.1 · 原线程唤醒](milestones/W-host-wakeup.md)。** 观察前台轮次结束后，宿主能否在原线程执行一次只读查询并退出调度。若不能，停止 Codex 自动接入，保留现有等待和手动恢复。
 2. **可独立推进 W4。** 面板区分决定已保存、是否观察到后续动作。W2 单独验证 Claude Code，W3 仅整理验证通过的宿主行为。

@@ -34,13 +34,13 @@ pnpm dev -- skill
 
 在同一工作区、同一用户和相同的 `VIBE_STATE_ROOT`（默认 `~/.vibe`）下，宿主通过 `vibe resume KEY --json` 接手。工作流 JSON 参数中的 `-` 表示从标准输入读取，CLI 自动保存。已有外部 JSON 可用重定向导入，例如 `vibe plan KEY --from - < existing.json`。直接传文件时仅接受 CLI 分配的绝对路径。
 
-| 输入 | CLI 提供的位置 | 文件名 |
-| --- | --- | --- |
-| Jira 快照 | 未初始化时的提示 | `intake/KEY/issue.json` |
-| 计划草稿 | `planDraftPath` | `plan-draft.json` |
-| 计划变更 | `amendmentPath` | `amendment.json` |
-| 补充材料 | `materialPath` | `materials.json` |
-| 角色结果 | 当前派发的 `resultDraftPath` | `attempts/ID/result-draft.json` |
+| 输入      | CLI 提供的位置               | 文件名                          |
+| --------- | ---------------------------- | ------------------------------- |
+| Jira 快照 | 未初始化时的提示             | `intake/KEY/issue.json`         |
+| 计划草稿  | `planDraftPath`              | `plan-draft.json`               |
+| 计划变更  | `amendmentPath`              | `amendment.json`                |
+| 补充材料  | `materialPath`               | `materials.json`                |
+| 角色结果  | 当前派发的 `resultDraftPath` | `attempts/ID/result-draft.json` |
 
 每项业务事实只有一个当前来源。新任务将 Jira 需求、链接和材料保存在 `requirement.json`，步骤状态取自 `plan.json`，运行阶段、提交和决策取自 `progress.json`。用 `vibe show KEY --markdown` 即时查看计划。角色简报引用本次派发的需求和仓库上下文快照。历史计划、回执、归档和截图用于追溯，不能替代当前状态。
 
@@ -163,11 +163,11 @@ The supported roles are `lead`, `coding`, `plan-review`, `branch-review` and `ve
 
 Confirmed task choices take precedence over directory exceptions and personal defaults. Conflicting preferences remain excluded while a decision is pending. Current task decisions and mandatory rules retain priority. The selector uses paths, topic terms, identifiers, Chinese character pairs and optional FTS5 matching. It skips whole entries when the estimated budget is exhausted.
 
-| Profile | Entries | Estimated tokens |
-| --- | ---: | ---: |
-| quick | 3 | 500 |
-| standard | 5 | 1500 |
-| complex | 8 | 3000 |
+| Profile  | Entries | Estimated tokens |
+| -------- | ------: | ---------------: |
+| quick    |       3 |              500 |
+| standard |       5 |             1500 |
+| complex  |       8 |             3000 |
 
 Set `VIBE_MEMORY_MAX_ITEMS` or `VIBE_MEMORY_MAX_TOKENS` to lower either cap. Set `VIBE_MEMORY_RETRIEVAL=0` to use the earlier JSON selector with active-library review checks. Previously dispatched snapshots remain unchanged.
 
@@ -224,7 +224,7 @@ Use `vibe decision KEY` to inspect a pending requirement or architecture decisio
 
 - Lead asks the user in chat about the current scope, risks and recommendation. On explicit approval, Lead runs `vibe decision KEY --approve APPROVAL_ID --reply "EXACT USER ANSWER"` with the short `approvalId` from the question and follows the returned next action. Ask separately for each new decision. On changes, revise and resubmit. On refusal, stop. The user never needs to run a command.
 - Vibe trusts the host to interpret and relay consent. The CLI checks the digest and stores the reply with the local account. It cannot authenticate the chat participant. Manual terminal confirmation via `--confirm` remains optional.
-To request changes, leave the request pending and revise the plan. Run `vibe resume KEY` after each confirmation. Decisions are bound to their task inputs. A changed verification command invalidates technical checks without restarting architecture approval. Human confirmation never substitutes for independent review.
+  To request changes, leave the request pending and revise the plan. Run `vibe resume KEY` after each confirmation. Decisions are bound to their task inputs. A changed verification command invalidates technical checks without restarting architecture approval. Human confirmation never substitutes for independent review.
 
 At delivery, `vibe pr KEY` includes optional human code review suggestions. No human code review receipt is required. For a defect, use `vibe fix KEY --message "<issue>" --file <path>` with applicable `--acceptance <id>` flags, then repeat review and verification once at delivery and regenerate the draft. Use `extend` for new scope. Publishing still requires separate authorization.
 
@@ -372,14 +372,14 @@ Include a spec in the JSON passed to `vibe plan KEY --from -`. Without one, repl
 
 ```json
 {
-  "spec": {
-    "objective": "Restore the last saved values on Cancel",
-    "currentBehavior": ["Cancel restores the original values"],
-    "expectedBehavior": ["Cancel restores the most recent successful save"],
-    "outOfScope": ["Create flow"],
-    "openQuestions": [{"question":"Update help text too?", "severity":"advisory"}]
-  },
-  "steps": [{"title":"Restore saved values", "expectedFiles":["src/form.ts"]}]
+	"spec": {
+		"objective": "Restore the last saved values on Cancel",
+		"currentBehavior": ["Cancel restores the original values"],
+		"expectedBehavior": ["Cancel restores the most recent successful save"],
+		"outOfScope": ["Create flow"],
+		"openQuestions": [{ "question": "Update help text too?", "severity": "advisory" }]
+	},
+	"steps": [{ "title": "Restore saved values", "expectedFiles": ["src/form.ts"] }]
 }
 ```
 
@@ -401,10 +401,14 @@ Add an optional `when` to each entry in `vibe.skills.json`. All specified condit
 
 ```json
 {
-  "skills": [
-    {"path":"skills/browser/SKILL.md","roles":["verify"],"when":{"uiChange":true}},
-    {"path":"skills/contracts/SKILL.md","roles":["lead","branch-review"],"when":{"profile":"complex","sharedComponent":true}}
-  ]
+	"skills": [
+		{ "path": "skills/browser/SKILL.md", "roles": ["verify"], "when": { "uiChange": true } },
+		{
+			"path": "skills/contracts/SKILL.md",
+			"roles": ["lead", "branch-review"],
+			"when": { "profile": "complex", "sharedComponent": true }
+		}
+	]
 }
 ```
 
