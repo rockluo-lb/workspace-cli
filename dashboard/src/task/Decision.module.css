@@ -45,3 +45,47 @@
 	gap: 12px;
 	flex-wrap: wrap;
 }
+
+.brief {
+	margin: 18px 0 8px;
+	overflow-wrap: anywhere;
+	line-height: 1.65;
+}
+.brief h3 {
+	margin: 0 0 6px;
+	font-size: 14px;
+	font-weight: 600;
+}
+.brief p {
+	margin: 4px 0;
+	white-space: pre-line;
+}
+.goal p + h3 {
+	margin-top: 14px;
+}
+.columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+	gap: 12px;
+	margin: 16px 0;
+}
+.columns > div {
+	border-radius: 10px;
+	padding: 14px 16px;
+}
+.gaps {
+	background: #fff8eb;
+}
+.gaps h3 {
+	color: #894710;
+}
+.advice {
+	background: #f1f5ff;
+}
+.advice h3 {
+	color: #314db4;
+}
+.muted {
+	color: #576785;
+	font-size: 13px;
+}

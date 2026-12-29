@@ -27,7 +27,13 @@ export function decisionContext({ pending, plan, p }: Activity, previous?: Activ
 				reasons.length
 					? reasons
 					: (plan.decisions ?? [])
-							.filter((d) => d.source === 'lead')
+							.filter(
+								(d) =>
+									d.source === 'lead' &&
+									!previous?.decisions?.some(
+										(old) => old.question === d.question && old.answer === d.answer
+									)
+							)
 							.map((d) => d.question + ' → ' + d.answer)
 			),
 		],

@@ -54,6 +54,14 @@ it('projects only verified changes against the approved plan and falls back on m
 		recommendations: ['复用翻译键 token=[redacted]'],
 	});
 	expect((await queries.projectTasks()).tasks[0]).not.toHaveProperty('decisionContext');
+	delete plan.steps[1]!.rationale;
+	plan.steps.shift();
+	await taskStore.savePlan(key, plan);
+	expect((await get()).decisionContext).toMatchObject({
+		removedSteps: [1],
+		removedFiles: ['src/list/'],
+		recommendations: [],
+	});
 	const plans = path.join(dir, 'history/run1/plans');
 	const [id] = await fs.readdir(plans);
 	await fs.writeJson(path.join(plans, id!, 'plan.json'), plan);

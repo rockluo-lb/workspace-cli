@@ -6,7 +6,8 @@ import { submitDecision } from '../api/tasks';
 import { Disclosure } from '../shared/Disclosure';
 import { decisionTitle, label } from '../shared/taskLabels';
 import styles from './Decision.module.css';
-import { Lines, PlanSummary } from './TaskText';
+import { DecisionBrief } from './DecisionBrief';
+import { Lines } from './TaskText';
 type DecisionProps = { task: Task; syncing: boolean; notify: (text: string, success: boolean) => void };
 function DecisionForm({ task, notify, syncing }: DecisionProps) {
 	const [choice, setChoice] = useState<DecisionAction | 'custom'>();
@@ -78,7 +79,11 @@ function DecisionForm({ task, notify, syncing }: DecisionProps) {
 				<Button type="primary" disabled={!enabled} loading={busy} onClick={() => void handle()}>
 					提交决定
 				</Button>
-				<span>{canAdjust ? '暂不决定可保留待确认状态。' : '当前阶段如需调整，请在原宿主会话说明。'}</span>
+				<span>
+					{canAdjust
+						? '暂不决定可保留待确认状态。'
+						: '如需调整或暂停，请保留待确认状态并在原宿主对话中说明。'}
+				</span>
 			</div>
 		</div>
 	);
@@ -108,21 +113,15 @@ export function Decision({ task, notify, syncing }: DecisionProps) {
 			</>
 		);
 	const reasons = [...new Set(d.reasons.map(label))];
-	const highlights = [...new Set(d.reasons.filter((reason) => label(reason) !== reason).map(label))];
 	return (
 		<>
 			<h2>
 				{d.question?.title ?? decisionTitle(d)} {d.approvalId && <Tag color="gold">{d.approvalId}</Tag>}
 			</h2>
-			{d.digest && plan && <PlanSummary text={plan.summary} />}
-			{highlights.map((reason) => (
-				<Tag key={reason} color="gold">
-					{reason}
-				</Tag>
-			))}
-			{reasons.length > highlights.length && (
-				<Disclosure title={`${d.digest ? '查看触发原因' : '查看待澄清问题'} · ${reasons.length} 项`}>
-					<Lines title={d.digest ? '触发原因' : '待澄清问题'} items={reasons} />
+			{d.digest && plan ? <DecisionBrief task={task} /> : <Lines title="待澄清问题" items={reasons} />}
+			{d.digest && !!reasons.length && (
+				<Disclosure title={`触发原因 · ${reasons.length} 项`}>
+					<Lines title="需要确认的原因" items={reasons} />
 				</Disclosure>
 			)}
 			{d.digest && plan && (
