@@ -10,8 +10,7 @@ export function hash(content: string | Buffer): string {
 }
 
 export async function writeOnce(file: string, value: unknown, spaces = 2): Promise<void> {
-	await fs.ensureDir(path.dirname(file));
-	await fs.writeFile(file, `${JSON.stringify(value, null, spaces)}\n`, { flag: 'wx' });
+	await retainBytes(Buffer.from(JSON.stringify(value, null, spaces) + '\n'), file, 'reject');
 }
 
 export function planVersion(plan: ExecutionPlan) {
@@ -59,8 +58,8 @@ export async function retainBytes(data: Buffer, target: string, existing: 'match
 		return;
 	}
 	const temporary = `${target}.${randomUUID()}.tmp`;
-	await fs.writeFile(temporary, data, { flag: 'wx' });
 	try {
+		await fs.writeFile(temporary, data, { flag: 'wx' });
 		await fs.link(temporary, target);
 	} catch (error) {
 		if (existing === 'reject' || (error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
