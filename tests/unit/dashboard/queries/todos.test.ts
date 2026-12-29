@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, it } from 'vitest';
 import { taskTodos, todoFile } from '../../../../src/application/queries/todos.js';
 import { resolveSpec } from '../../../../src/core/contracts/task-spec.js';
+import { acceptedTask } from '../helpers/acceptance.js';
 import { dashboardFixture } from '../helpers/fixture.js';
 
 it('groups missing designs without duplicating advisory questions in legacy notes', async () => {
@@ -55,4 +56,29 @@ it('archives the old content instead of closing a revised TODO with the same ID'
 	expect(await taskTodos(cwd, 'next', spec('单列'), [], true)).toEqual([
 		expect.objectContaining({ observed: '单列', token: expect.not.stringMatching(original!.token) }),
 	]);
+});
+
+it('rechecks blocking TODOs after completion, reopening and archive corruption', async () => {
+	const { task, portable } = await acceptedTask();
+	const item = { id: 'layout', expected: '双列', observed: '单列', disposition: '核对' };
+	const spec = resolveSpec({
+		objective: '编辑',
+		deviations: [
+			{ ...item, priority: 'blocking' },
+			{ ...item, id: 'note' },
+		],
+	});
+	const check = () => portable.deliveryTodoBlocker(task.p, { ...task.plan!, spec });
+	const file = path.join(task.dir, todoFile);
+	const [todo] = await taskTodos(task.dir, 'run1', spec, [], false);
+	expect(await check()).toContain('layout');
+	await fs.writeJson(file, {
+		runId: 'run1',
+		items: [{ ...todo, completion: { at: '2026-02-02T00:00:00Z', by: 'host', note: '已修复' } }],
+	});
+	expect(await check()).toBeUndefined();
+	await fs.writeJson(file, { runId: 'run1', items: [] });
+	expect(await check()).toContain('layout');
+	await fs.writeFile(file, '{');
+	expect(await check()).toContain('不可读');
 });
