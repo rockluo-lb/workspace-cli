@@ -5,6 +5,20 @@ import { AppError } from '../shared/errors.js';
 
 const GLOB_CHARS = /[*?[\]{}]/;
 
+export function coversScopedFile(patterns: string[], file: string) {
+	if (
+		path.isAbsolute(file) ||
+		/^[a-z]:/i.test(file) ||
+		file.includes('\\') ||
+		file.split('/').some((part) => ['', '.', '..', '.git'].includes(part)) ||
+		GLOB_CHARS.test(file)
+	)
+		return false;
+	return patterns.some((pattern) =>
+		pattern.endsWith('/') ? file.startsWith(pattern) : pattern === file || path.posix.matchesGlob(file, pattern)
+	);
+}
+
 function normalize(file: string): string {
 	const relative = file.replace(/\\/g, '/').replace(/^\.\//, '');
 	if (relative.startsWith('/') || /^[A-Za-z]:\//.test(relative) || relative.split('/').includes('..')) {

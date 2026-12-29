@@ -1,17 +1,11 @@
-import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import { devOwner } from '../../contracts/dev.js';
+import { coversScopedFile } from '../execution/scope-files.js';
 import type { ExecutionPlan, LocalFix, PlanStep, ProgressState } from '../shared/types.js';
 import { planVersion } from './artifacts.js';
 
 export function coversFile(step: PlanStep, file: string) {
-	if (
-		path.isAbsolute(file) ||
-		file.split('/').some((part) => ['', '.', '..', '.git'].includes(part)) ||
-		/[*?[\]{}]/.test(file)
-	)
-		return false;
-	return step.expectedFiles.some((pattern) => pattern === file || path.posix.matchesGlob(file, pattern));
+	return coversScopedFile(step.expectedFiles, file);
 }
 
 // Only an append-only tail of bounded repairs can inherit the reviewed prefix.

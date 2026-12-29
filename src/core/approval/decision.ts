@@ -1,5 +1,5 @@
-import path from 'node:path';
 import { z } from 'zod';
+import { coversScopedFile } from '../execution/scope-files.js';
 import { activeRequirements } from '../planning/plan-trace.js';
 import { hash, planVersion } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
@@ -63,16 +63,9 @@ function approvalRevisions(plan: ExecutionPlan) {
 // In-scope repairs and check commands still invalidate technical receipts.
 function architectureVersion(plan: ExecutionPlan) {
 	const initial = plan.steps.filter((step) => step.origin !== 'fix' && step.origin !== 'tweak');
-	const scope = new Set(initial.flatMap((step) => step.expectedFiles));
-	const patterns = [...scope].filter((file) => /[*?[\]{}]/.test(file));
-	function covered(file: string) {
-		if (scope.has(file)) return true;
-		// Match concrete repairs only. A new pattern can widen the approved scope.
-		if (/[*?[\]{}]/.test(file) || path.isAbsolute(file) || file.split(/[\\/]/).includes('..')) return false;
-		return patterns.some((pattern) => path.posix.matchesGlob(file, pattern));
-	}
+	const scope = initial.flatMap((step) => step.expectedFiles);
 	const steps = plan.steps
-		.filter((step) => initial.includes(step) || step.expectedFiles.some((file) => !covered(file)))
+		.filter((step) => initial.includes(step) || step.expectedFiles.some((file) => !coversScopedFile(scope, file)))
 		.map((step) => ({ ...step, expectedFiles: [...step.expectedFiles].sort(), verifyCommands: [] }));
 	if (!plan.requirementRevisions && !plan.appliedAmendments) return planVersion({ ...plan, steps });
 	const { appliedAmendments: _history, requirementRevisions: _trace, ...scopePlan } = plan;

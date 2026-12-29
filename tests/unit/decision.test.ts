@@ -6,6 +6,7 @@ import {
 	requireDecisions,
 	requirementRisks,
 } from '../../src/core/approval/decision.js';
+import { coversFile } from '../../src/core/portable/repair.js';
 import type { ExecutionPlan, ProgressState } from '../../src/core/shared/types.js';
 import { FileTaskStore } from '../../src/core/state/task-store.js';
 import { createTempDir } from '../helpers/test-env.js';
@@ -98,4 +99,31 @@ describe('human decisions', () => {
 		});
 		expect(pendingDecision((await store.loadProgress(key))!, plan)?.stage).toBe('requirement');
 	});
+});
+
+it('keeps only repairs within approved directory, file and glob boundaries under the same approval', () => {
+	const state = { ...progress, human: { escalation: ['共享缓存'] } };
+	const initial = { ...step, expectedFiles: ['src/list/', 'src/config.ts', 'doc/*.md'] };
+	const digest = (file?: string) =>
+		pendingDecision(state, {
+			...plan,
+			steps: file ? [initial, { ...step, id: 2, origin: 'fix', expectedFiles: [file] }] : [initial],
+		})!.digest;
+	for (const file of ['src/list/components/edit.ts', 'src/config.ts', 'doc/item.md']) {
+		expect(coversFile(initial, file)).toBe(true);
+		expect(digest(file)).toBe(digest());
+	}
+	for (const file of [
+		'src/lists/edit.ts',
+		'src/list/../x',
+		'src/list/.git/x',
+		'src/list/**',
+		'src/list/a\\b',
+		'src/other.ts',
+		'/src/list/a',
+		'doc/a/b.md',
+	]) {
+		expect(coversFile(initial, file)).toBe(false);
+		expect(digest(file)).not.toBe(digest());
+	}
 });
