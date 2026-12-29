@@ -13,6 +13,14 @@ export async function writeOnce(file: string, value: unknown, spaces = 2): Promi
 	await retainBytes(Buffer.from(JSON.stringify(value, null, spaces) + '\n'), file, 'reject');
 }
 
+export async function retainPlan(dir: string, runId: string, plan: ExecutionPlan) {
+	if (!/^[a-zA-Z0-9_-]+$/.test(runId)) throw Error('Invalid run');
+	const planRef = hash(JSON.stringify(plan));
+	const file = path.join(dir, 'history', runId, 'plans', planRef, 'plan.json');
+	await retainBytes(Buffer.from(JSON.stringify(plan, null, 2) + '\n'), file);
+	return { file, planRef };
+}
+
 export function planVersion(plan: ExecutionPlan) {
 	// Status changes are execution bookkeeping, not changes to approved instructions.
 	return hash(JSON.stringify({ ...plan, steps: plan.steps.map(({ status: _status, ...step }) => step) }));

@@ -986,6 +986,7 @@ export interface TaskRequirement {
 	materials: { reference: string; content: string }[];
 }
 export interface TaskStore {
+	taskDir(jiraKey: string): string;
 	startRun<T>(jiraKey: string, initialize: () => Promise<T>): Promise<T>;
 	loadIssue(jiraKey: string): Promise<JiraIssueContext | null>;
 	saveIssue(jiraKey: string, issue: JiraIssueContext): Promise<void>;

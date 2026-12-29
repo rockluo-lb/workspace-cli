@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { coversScopedFile } from '../execution/scope-files.js';
 import { activeRequirements } from '../planning/plan-trace.js';
-import { hash, planVersion } from '../portable/artifacts.js';
+import { hash, planVersion, retainPlan } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
 import type { ExecutionPlan, JiraIssueContext, ProgressState, TaskStore } from '../shared/types.js';
 
@@ -47,7 +47,7 @@ export interface DecisionState {
 	blocked?: string[];
 	resolved?: string[];
 	escalation?: string[];
-	approvals?: Array<{ value: Approval; at: string; request?: DecisionRequest }>;
+	approvals?: Array<{ planRef?: string; value: Approval; at: string; request?: DecisionRequest }>;
 }
 
 // Only active behavior and scope drive consent. Full trace history still binds technical receipts.
@@ -176,16 +176,23 @@ export async function recordDecision(
 	const value = receipt.parse(input);
 	const progress = await store.loadProgress(key);
 	if (!progress) throw new Error('Task not found');
-	const pending = pendingDecision(progress, await store.loadPlan(key));
+	const plan = await store.loadPlan(key);
+	const pending = pendingDecision(progress, plan);
 	if (!pending?.digest || value.jiraKey !== key || value.stage !== pending.stage || value.digest !== pending.digest)
 		throw new Error('Missing or stale human decision request');
 	if (secondDigest !== undefined && pending.second?.digest !== secondDigest)
 		throw Error('Architecture decision changed');
+	const planRef =
+		plan && progress.portable
+			? (await retainPlan(store.taskDir(key), progress.portable.runId, plan)).planRef
+			: undefined;
 	const at = new Date().toISOString();
 	const approvals = [
 		...(progress.human?.approvals ?? []),
-		{ value, at, ...(request && { request }) },
-		...(secondDigest ? [{ value: { ...value, stage: 'architecture' as const, digest: secondDigest }, at }] : []),
+		{ value, at, planRef, ...(request && { request }) },
+		...(secondDigest
+			? [{ planRef, value: { ...value, stage: 'architecture' as const, digest: secondDigest }, at }]
+			: []),
 	];
 	await store.saveProgress(key, { ...progress, human: { ...progress.human, approvals } });
 }

@@ -11,6 +11,7 @@ import { summaryTodos } from './todos.js';
 
 import { acceptanceDetails } from './acceptance.js';
 import { activityReader, type Activity } from './activity.js';
+import { approvedPlan } from './approved-plan.js';
 import { addScreenshotLinks, taskArtifacts } from './dashboard/artifacts.js';
 import { taskGuidance } from './status.js';
 
@@ -63,7 +64,7 @@ export async function dashboardQueries(
 		const { taskData, view } = await readView(key, true);
 		const { dir, files, runId, attempts } = taskData;
 		const { artifacts, available } = taskArtifacts(key, runId, files, attempts, view.displayStatus);
-		const parsed = toDashboardTask(taskData, { ...view, artifacts });
+		const parsed = toDashboardTask(taskData, { ...view, artifacts, previous: await approvedPlan(taskData) });
 		await addScreenshotLinks(taskData, parsed.matrix).catch(() =>
 			parsed.warnings.push('补充截图对照无法核实，已隐藏。')
 		);

@@ -80,6 +80,17 @@ const outcome = z.object({
 	evidence: z.array(z.object({ kind: str.optional(), reference: str, observation: str })).optional(),
 });
 export const detailSchema = summarySchema.extend({
+	decisionContext: z
+		.object({
+			baseline: z.enum(['initial', 'approved', 'unavailable']),
+			changedSteps: z.array(count),
+			removedSteps: z.array(count),
+			addedFiles: list,
+			removedFiles: list,
+			recommendations: list,
+			shared: z.array(z.object({ interface: str, compatibility: str, affectedCallers: list })),
+		})
+		.optional(),
 	playground: z.boolean().optional(),
 	actionKind: str.optional(),
 	fixes: z

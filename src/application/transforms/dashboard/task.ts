@@ -5,6 +5,7 @@ import { humanReviewItems } from '../../../core/templates/human-review.js';
 import type { acceptanceDetails } from '../../queries/acceptance.js';
 import type { Activity } from '../../queries/activity.js';
 import { redact } from '../../queries/files.js';
+import { decisionContext } from './decision-context.js';
 import { decisionDetails, latestDecision, planDetails, taskScores, taskTimeline } from './presentation.js';
 import { reviewStages } from './reviews.js';
 type SummaryView = Pick<ReturnType<typeof acceptanceDetails>, 'acceptance'> & {
@@ -41,6 +42,7 @@ export function toDashboardTask(
 	taskData: Activity,
 	view: SummaryView &
 		ReturnType<typeof acceptanceDetails> & {
+			previous?: Activity['plan'];
 			artifacts: Task['artifacts'];
 			usage?: Awaited<ReturnType<typeof readUsage>>;
 		}
@@ -50,6 +52,7 @@ export function toDashboardTask(
 	const timeline = taskTimeline(taskData);
 	const parsed = detailSchema.parse({
 		...toDashboardSummary(taskData, view, timeline[0]),
+		decisionContext: decisionContext(taskData, view.previous),
 		fixes: p.fixes,
 		actionKind,
 		todos,

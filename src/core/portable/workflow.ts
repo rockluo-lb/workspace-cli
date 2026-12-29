@@ -38,6 +38,7 @@ import {
 	planVersion,
 	retainBytes,
 	retainFile,
+	retainPlan,
 	sameInputs,
 	sameSnapshot,
 	snapshot,
@@ -128,9 +129,7 @@ export class PortableWorkflow {
 		return reviewWorker(role, reviewer?.sessionId);
 	}
 	async archivePlan(key: string, progress: ProgressState, plan: ExecutionPlan) {
-		const dir = path.join(this.history(key, progress), 'plans', hash(JSON.stringify(plan)));
-		await retainBytes(Buffer.from(`${JSON.stringify(plan, null, 2)}\n`), path.join(dir, 'plan.json'));
-		return path.join(dir, 'plan.json');
+		return (await retainPlan(this.taskDir(key), progress.portable!.runId, plan)).file;
 	}
 	async archivePlanCheck(key: string, progress: ProgressState, content: string) {
 		const { current } = await this.context(key);
