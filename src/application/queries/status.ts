@@ -1,5 +1,7 @@
 import type { TaskAttempt, TaskPhase } from '../../contracts/task-activity.js';
+import type { Todo } from '../../contracts/todos.js';
 import type { ProgressState, TaskStatus } from '../../core/shared/types.js';
+import { todoBlocker } from '../../core/state/todos.js';
 import type { acceptanceDetails } from './acceptance.js';
 import type { Activity, QueryApp } from './activity.js';
 
@@ -79,6 +81,7 @@ export async function taskGuidance(
 	orchestrator: QueryApp['orchestrator'],
 	task: Activity,
 	acceptance: ReturnType<typeof acceptanceDetails>['acceptance'],
+	todos: Todo[] | undefined,
 	detail = true
 ) {
 	const { key, p } = task;
@@ -92,6 +95,9 @@ export async function taskGuidance(
 		};
 	if (displayStatus === 'Ready' && task.receipts.recordedOnly)
 		return { ...status, nextAction: '切回任务分支 ' + p.branch + ' 后再执行交付操作。', actionKind: undefined };
+	const blocked = todoBlocker(todos);
+	if (displayStatus === 'Ready' && blocked)
+		return { ...status, blocker: blocked, actionKind: 'recover', nextAction: blocked };
 	if (!detail && displayStatus === 'Ready' && task.files.has('reports/pr.md'))
 		return { ...status, nextAction: '查看本地 PR 草稿及验收结果。', actionKind: undefined };
 	const verified = task.receipts.verification;

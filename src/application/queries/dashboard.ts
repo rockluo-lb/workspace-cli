@@ -25,7 +25,7 @@ async function localRecords(task: Activity, detail: boolean) {
 			: undefined;
 	const todos = await activityTodos(task).catch(() => {
 		warnings.push('待办记录暂不可读，已暂停清单操作，请检查本机归档文件。');
-		return [];
+		return undefined;
 	});
 
 	return { usage, todos };
@@ -45,9 +45,9 @@ export async function dashboardQueries(
 	async function readView(key: string, detail: boolean) {
 		const taskData = await readActivity(key, 'read');
 		const { matrix, acceptance } = acceptanceDetails(taskData, detail && feedbackEnabled);
-		const guidance = await taskGuidance(orchestrator, taskData, acceptance, detail);
-		const records = await localRecords(taskData, detail);
-		return { taskData, view: { matrix, acceptance, ...guidance, approvalsEnabled, ...records } };
+		const { usage, todos } = await localRecords(taskData, detail);
+		const guidance = await taskGuidance(orchestrator, taskData, acceptance, todos, detail);
+		return { taskData, view: { matrix, acceptance, ...guidance, approvalsEnabled, usage, todos: todos ?? [] } };
 	}
 	async function checkRevision(task: Activity) {
 		if ((await inventory(task.dir)).revision !== task.inventoryRevision) throw new SnapshotChanged();

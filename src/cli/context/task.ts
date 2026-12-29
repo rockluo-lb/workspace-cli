@@ -43,8 +43,8 @@ export async function taskSection(app: QueryContext, key: string, section: TaskS
 			),
 			warnings: task.warnings,
 		};
-	const next = await taskGuidance(orchestrator, task, acceptance);
 	const todos = await activityTodos(task);
+	const next = await taskGuidance(orchestrator, task, acceptance, todos);
 	return {
 		jiraKey: key,
 		runId: task.runId,

@@ -116,12 +116,7 @@ async function main(): Promise<void> {
 			(command.name() !== 'todo' || command.opts().done || command.opts().reopen)
 		) {
 			try {
-				const blockers = await printTodoSummary(release ? await getApp() : await query(), command.args[0]!);
-				if (blockers.length && output.lead?.action?.startsWith('vibe pr '))
-					guideLead(
-						'recover',
-						'Resolve blocking TODOs before delivery. Ask about unresolved choices and archive verified fixes with evidence.'
-					);
+				await printTodoSummary(release ? await getApp() : await query(), command.args[0]!);
 			} catch {
 				console.warn(
 					'TODO summary unavailable. Check vibe todo before delivery. Do not replay the previous action.'

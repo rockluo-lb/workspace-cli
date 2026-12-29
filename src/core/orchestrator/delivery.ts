@@ -134,6 +134,8 @@ export async function preparePR(services: WorkflowServices, jiraKey: string): Pr
 	const issue = await requireIssue(services, jiraKey);
 
 	const { plan, progress, verified } = await requireDelivery(services, jiraKey, 'pr');
+	const blocker = await services.portable.deliveryTodoBlocker(progress, plan);
+	if (blocker) throw new AppError('TASK_NOT_VERIFIED', blocker);
 	const acceptance = verified?.role === 'verify' ? verified.acceptance : undefined;
 	const prContext =
 		!progress.portable && services.deps.config.github.repository

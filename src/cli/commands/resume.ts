@@ -3,21 +3,12 @@ import { simpleGit } from 'simple-git';
 import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
 import { readCommitIntent } from '../../core/portable/checked-commit.js';
 import { recoveryContext } from '../../core/portable/continuity.js';
-import type { ResumeResult } from '../../core/shared/types.js';
 import { readUsage } from '../../core/state/host-usage.js';
 import { output, plain } from '../output.js';
 import type { QueryContext } from '../runtime.js';
 import { guideLead, guideResume, printTaskFiles, printValue } from '../runtime.js';
 import { guideRevision } from '../skill-text.js';
 import { requireTaskEntry } from '../task-entry.js';
-import { printTodoSummary } from './todo.js';
-
-async function deliveryCheck(app: QueryContext, result: ResumeResult) {
-	if (result.actionKind === 'delivery' && (await printTodoSummary(app, result.jiraKey)).length) {
-		result.actionKind = 'recover';
-		result.nextAction = '请先核对并解决阻塞交付的 TODO，再汇报交付结果。';
-	}
-}
 
 export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
 	program
@@ -77,7 +68,6 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 				if (active) printValue('Active Dispatch', active);
 			}
 			const result = await app.orchestrator.resumeTask(key);
-			await deliveryCheck(app, result);
 			printValue('Recovery', result);
 			guideResume(result);
 		});
@@ -90,7 +80,6 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 			const progress = await requireTaskEntry(app, jiraKey);
 			const readReceipts = app.orchestrator.portable.receiptReader(jiraKey);
 			const result = await app.orchestrator.resumeTask(jiraKey, readReceipts);
-			await deliveryCheck(app, result);
 			const usage = progress.runId
 				? await readUsage(app.taskStore.taskDir(jiraKey), progress.runId).catch(() => undefined)
 				: undefined;

@@ -23,6 +23,7 @@ import type {
 import { assertValidJiraKey } from '../shared/validation.js';
 import { assertTaskTransition } from '../state/state-machine.js';
 import { requirementVersion } from '../state/task-store.js';
+import { taskTodos, todoBlocker, todoFile } from '../state/todos.js';
 import { buildDraft } from '../templates/pr-builder.js';
 import {
 	renderAcceptanceOutcomes,
@@ -1288,6 +1289,25 @@ export class PortableWorkflow {
 		await fs.remove(path.join(this.taskDir(key), 'active-dispatch.json'));
 		return { cancelled: active.attemptId };
 	}
+	async deliveryTodoBlocker(
+		progress: ProgressState,
+		plan: ExecutionPlan,
+		receipts = this.receiptReader(progress.jiraKey)
+	) {
+		const dir = this.taskDir(progress.jiraKey);
+		const runId = progress.portable?.runId ?? progress.runId;
+		if (!runId) return;
+		const reports = (await receipts()).flatMap(({ result, acceptedAt }) =>
+			result.runId === runId && result.jiraKey === progress.jiraKey
+				? (result.deviations ?? []).map((item) => ({ item, stage: result.role, at: acceptedAt }))
+				: []
+		);
+		const archive = await fs.lstat(path.join(dir, todoFile)).catch((error: NodeJS.ErrnoException) => {
+			if (error.code !== 'ENOENT') throw error;
+		});
+		if (archive && (!archive.isFile() || archive.nlink !== 1)) return todoBlocker(undefined);
+		return todoBlocker(await taskTodos(dir, runId, plan.spec, reports, !!archive).catch(() => undefined));
+	}
 	async draftAction(
 		progress: ProgressState,
 		plan: ExecutionPlan,
@@ -1391,6 +1411,9 @@ export class PortableWorkflow {
 			devSession: async (step) =>
 				selectDev(step, await this.assignments(key, progress), progress.portable?.infraSession).session,
 		});
-		return action.actionKind === 'pr' && verification ? this.draftAction(progress, plan, verification) : action;
+		if (action.actionKind !== 'pr' || !verification) return action;
+		const blocker = await this.deliveryTodoBlocker(progress, plan, receipts);
+		if (blocker) return { actionKind: 'recover', blocker, nextAction: blocker };
+		return this.draftAction(progress, plan, verification);
 	}
 }
