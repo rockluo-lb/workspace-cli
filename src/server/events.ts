@@ -4,7 +4,7 @@ import type { ServerResponse } from 'node:http';
 import path from 'node:path';
 import { keySchema } from '../contracts/dashboard.js';
 
-export function taskEvents(dir: string, run: (key: string) => Promise<string | null>, expires: () => number) {
+export function taskEvents(dir: string, run: (key: string) => Promise<string | null>) {
 	const connections = new Set<ServerResponse>();
 	const timers = new Map<string, NodeJS.Timeout>();
 	let sequence = 0;
@@ -50,12 +50,7 @@ export function taskEvents(dir: string, run: (key: string) => Promise<string | n
 		);
 	}
 	function broadcast(message: string) {
-		for (const client of connections) {
-			if (Date.now() >= expires()) {
-				connections.delete(client);
-				client.end();
-			} else client.write(message);
-		}
+		for (const client of connections) client.write(message);
 	}
 	const heartbeat = setInterval(() => broadcast(': keepalive\n\n'), 15000);
 	return {

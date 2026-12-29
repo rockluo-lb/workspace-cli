@@ -22,10 +22,18 @@ it('serves the shell and bundled assets but requires a live session for data', a
 		{ 'sec-fetch-site': 'cross-site' },
 	];
 	for (const headers of rejected) expect((await get('/overview', headers)).statusCode).toBe(403);
-	const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3600001);
+	const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 24 * 3600000);
 	try {
-		expect((await get('/overview')).statusCode).toBe(401);
+		expect((await get('/overview')).statusCode).toBe(200);
+		expect(session.headers['set-cookie']).not.toMatch(/Max-Age|Expires/i);
 	} finally {
 		now.mockRestore();
 	}
+});
+
+it('rejects an earlier server cookie on the same port', async () => {
+	const first = await setup();
+	const next = await setup();
+	const cookie = String(first.session.headers['set-cookie']).split(';')[0]!;
+	expect((await next.get('/overview', { cookie })).statusCode).toBe(401);
 });

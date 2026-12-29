@@ -30,7 +30,9 @@ export async function previewRecall(input: RecallRequest, workspace: string) {
 		body: JSON.stringify(input),
 	});
 	if (!response.ok)
-		throw Error(response.status === 401 ? '会话已过期，请重新启动工作台。' : '检索失败，请刷新并检查记忆库状态。');
+		throw Error(
+			response.status === 401 ? '会话已失效，请使用新链接打开工作台。' : '检索失败，请刷新并检查记忆库状态。'
+		);
 	return recallResult.parse(await response.json());
 }
 

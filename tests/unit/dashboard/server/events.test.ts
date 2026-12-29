@@ -9,12 +9,12 @@ vi.mock('chokidar', () => ({ watch: () => watcher }));
 const watcher = new EventEmitter();
 Object.assign(watcher, { close: () => watcher.removeAllListeners() });
 
-async function setup(lifetime = 60000) {
+async function setup() {
 	const { cwd } = await dashboardFixture();
 	vi.useFakeTimers();
-	const expires = Date.now() + lifetime;
+
 	const run = vi.fn(async (key: string) => (key === 'PJ-1' ? 'run1' : null));
-	const events = taskEvents(cwd, run, () => expires);
+	const events = taskEvents(cwd, run);
 	onTestFinished(async () => {
 		try {
 			await events.close();
@@ -33,7 +33,7 @@ async function setup(lifetime = 60000) {
 		return client;
 	}
 	const change = (name: string) => watcher.emit('all', 'change', path.join(cwd, name));
-	return { connect, change, run };
+	return { connect, change, run, close: events.close };
 }
 
 it('debounces each key independently and reports a deleted task with no run', async () => {
@@ -54,21 +54,26 @@ it('debounces each key independently and reports a deleted task with no run', as
 	]);
 });
 
-it('stops heartbeats for disconnected and expired clients', async () => {
-	const { connect } = await setup(30000);
+it('keeps live clients across long tasks and stops disconnected clients', async () => {
+	const { connect, change } = await setup();
 	const client = connect();
 	const closed = connect();
 	closed.emit('close');
-	await vi.advanceTimersByTimeAsync(30000);
+	vi.setSystemTime(Date.now() + 24 * 3600000);
+	await vi.advanceTimersByTimeAsync(15000);
+	change('PJ-1');
+	await vi.advanceTimersByTimeAsync(300);
 	expect(closed.write).not.toHaveBeenCalled();
-	expect(client.write.mock.calls).toEqual([[': keepalive\n\n']]);
-	expect(client.end).toHaveBeenCalledOnce();
+	expect(client.write).toHaveBeenCalledWith(': keepalive\n\n');
+	expect(client.write).toHaveBeenCalledWith(expect.stringContaining('task.updated'));
+	expect(client.end).not.toHaveBeenCalled();
 });
 
-it('does not send a queued update after the session expires between heartbeats', async () => {
-	const { connect, change } = await setup(200);
+it('closes clients and discards queued events on shutdown', async () => {
+	const { connect, change, close } = await setup();
 	const client = connect();
 	change('PJ-1');
+	await close();
 	await vi.advanceTimersByTimeAsync(300);
 	expect(client.write).not.toHaveBeenCalled();
 	expect(client.end).toHaveBeenCalledOnce();

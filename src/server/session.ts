@@ -7,7 +7,7 @@ export function registerSession(app: FastifyInstance, host: string, port: number
 	let token = secret();
 	const session = secret();
 	const cookie = 'vibe_' + port + '=' + session;
-	let expires = 0;
+	let active = false;
 	app.addHook('onRequest', async (req, reply) => {
 		reply.headers({
 			'Cache-Control': 'no-store',
@@ -25,16 +25,16 @@ export function registerSession(app: FastifyInstance, host: string, port: number
 		if (
 			req.routeOptions.url?.startsWith(api) &&
 			req.routeOptions.url !== api + '/session' &&
-			(expires <= Date.now() || !req.headers.cookie?.split(/;\s*/).includes(cookie))
+			(!active || !req.headers.cookie?.split(/;\s*/).includes(cookie))
 		)
 			return reply.code(401).send();
 	});
 	app.post(api + '/session', async (req, reply) => {
 		if (!token || !z.object({ token: z.literal(token) }).safeParse(req.body).success) return reply.code(401).send();
 		token = '';
-		expires = Date.now() + 3600000;
+		active = true;
 		return reply
-			.header('Set-Cookie', cookie + '; HttpOnly; SameSite=Strict; Path=/api/v1; Max-Age=3600')
+			.header('Set-Cookie', cookie + '; HttpOnly; SameSite=Strict; Path=/api/v1')
 			.code(204)
 			.send();
 	});
@@ -43,10 +43,10 @@ export function registerSession(app: FastifyInstance, host: string, port: number
 	return {
 		csrf,
 		token,
-		expires: () => expires,
-		expire() {
+
+		revoke() {
 			token = '';
-			expires = 0;
+			active = false;
 		},
 	};
 }

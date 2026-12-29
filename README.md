@@ -72,7 +72,7 @@ vibe dashboard PROJ-123
 vibe dashboard --port 8788 --no-open
 ```
 
-The dashboard listens on `127.0.0.1:8787` by default. It prints a private, single-use link and opens the browser unless you pass `--no-open`. The browser exchanges the link fragment for a one-hour session. To renew it, restart the dashboard. Ctrl+C stops the server and its file watcher. Task commands work independently.
+The dashboard listens on `127.0.0.1:8787` by default. It prints a private, single-use link and opens the browser unless you pass `--no-open`. The browser exchanges the link fragment for a browser session cookie with no fixed timeout. Restarting the dashboard invalidates previous cookies. If the cookie is lost, restart the server for a new link. Ctrl+C stops the server and its file watcher. Task commands work independently.
 
 The dashboard reads workspaces under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes in the selected workspace trigger immediate refreshes. Other projects update on manual or periodic refresh. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. Approvals and feedback are disabled by default. The authenticated local session can manage Vibe user skills.
 

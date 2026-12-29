@@ -22,7 +22,7 @@ export function registerChangesRoutes(
 	{ app, host, csrf, root }: RouteContext,
 	permissions: { approvals: boolean; feedback: boolean },
 	shutdown: AbortSignal,
-	expires: () => number,
+
 	confirm?: Confirmation
 ) {
 	app.post<{ Params: { key: string } }>(api + '/tasks/:key/todos', async (req, reply) => {
@@ -77,11 +77,7 @@ export function registerChangesRoutes(
 				const disconnected = new AbortController();
 				const cancel = () => disconnected.abort();
 				reply.raw.once('close', cancel);
-				const signal = AbortSignal.any([
-					shutdown,
-					disconnected.signal,
-					AbortSignal.timeout(Math.max(0, Math.min(90000, expires() - Date.now()))),
-				]);
+				const signal = AbortSignal.any([shutdown, disconnected.signal, AbortSignal.timeout(90000)]);
 				try {
 					await submit(req.params.key, submission, signal);
 					return reply.code(204).send();

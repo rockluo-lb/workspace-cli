@@ -58,7 +58,7 @@ export async function createDashboardServer(
 	const app = Fastify({ logger: false, bodyLimit: 4096, forceCloseConnections: true });
 	const session = registerSession(app, host, port);
 	const shutdown = new AbortController();
-	const events = taskEvents(queries.tasksDir, queries.run, session.expires);
+	const events = taskEvents(queries.tasksDir, queries.run);
 	app.setErrorHandler((_error, _req, reply) => reply.code(503).send({ error: '暂时无法读取，请稍后重试。' }));
 	app.setNotFoundHandler((_req, reply) => reply.code(404).send());
 	app.get(api + '/events', async (_req, reply) => {
@@ -68,7 +68,7 @@ export async function createDashboardServer(
 
 	const context = { app, host, root, csrf: session.csrf, queries };
 	registerTasksRoutes(context);
-	registerChangesRoutes(context, permissions, shutdown.signal, session.expires, confirm);
+	registerChangesRoutes(context, permissions, shutdown.signal, confirm);
 	registerSkillsRoutes(context);
 	registerMemoryRoutes(context);
 	app.get<{ Params: { file: string } }>('/assets/:file', async (req, reply) => {
@@ -82,7 +82,7 @@ export async function createDashboardServer(
 		app.get(route, async (_req, reply) => reply.type('text/html; charset=utf-8').send(html));
 	async function close() {
 		shutdown.abort();
-		session.expire();
+		session.revoke();
 		await events.close();
 		await app.close();
 	}
