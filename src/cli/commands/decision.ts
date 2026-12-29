@@ -65,14 +65,14 @@ export function registerDecisionCommand(
 						reasons: pending.reasons,
 						architecture: combined,
 						plan,
-						action: 'Ask in Simplified Chinese. Record the exact reply only after explicit approval of this decision.',
+						action: 'Ask in Simplified Chinese using question.options verbatim. Explain the proposal separately. Record the exact reply only after explicit approval of this decision.',
 					});
 					if (output.json) return guideLead('decision', pending.nextAction);
 					plain(
 						`After explicit approval, run the command with the exact user reply after --reply · vibe decision ${key} --approve ${approvalId} --reply\n`
 					);
 					plain(
-						'Lead · ASK_USER · Ask the user in Simplified Chinese through the host question tool or directly in chat. Explain scope, impact and recommendation. Wait for the answer and run the command yourself.\n' +
+						'Lead · ASK_USER · Ask the user in Simplified Chinese through the host question tool or directly in chat. Use question.options verbatim. Explain scope, impact and recommendation separately. Wait for the answer and run the command yourself.\n' +
 							JSON.stringify(question) +
 							'\n'
 					);

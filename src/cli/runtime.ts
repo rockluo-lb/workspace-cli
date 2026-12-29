@@ -71,7 +71,7 @@ const guidance = {
 	],
 	decision: [
 		'ASK_USER',
-		'Read the pending decision, then ask about scope, risks and the recommendation using the host question tool. For a displayed approval, also wait once with vibe decision KEY --wait APPROVAL_ID --json when concurrent replies are supported. Recheck with vibe resume before recording an explicit chat answer. Never repeat a recorded approval.',
+		'Read the pending decision. Use question.options verbatim in the host question tool. Put scope, risks and recommendation in the question, never in the approval label. For a displayed approval, also wait once with vibe decision KEY --wait APPROVAL_ID --json when concurrent replies are supported. Recheck with vibe resume before recording an explicit chat answer. Never repeat a recorded approval.',
 	],
 	target: [
 		'ASK_USER',

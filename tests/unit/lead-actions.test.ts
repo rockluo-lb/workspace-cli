@@ -43,7 +43,7 @@ it('preserves worker ownership on resume and requests a fresh session after canc
 	guideResume({ ...resume, worker: { owner: 'reviewer', sessionId: 'r', action: 'RESUME' } });
 	expect(output.lead).toMatchObject({ state: 'RESUME_WORKER', worker: { sessionId: 'r' } });
 });
-async function setup(combined = false) {
+async function setup(combined: boolean | 'architecture' = false) {
 	const dir = await createTempDir('lead-');
 	vi.stubEnv('VIBE_STATE_ROOT', dir);
 	const app = await createQueryApp(dir);
@@ -54,7 +54,7 @@ async function setup(combined = false) {
 		status: 'planned',
 		branch: 'feat',
 		commits: [],
-		sensitiveRequirements: ['Permission change'],
+		sensitiveRequirements: combined === 'architecture' ? [] : ['Permission change'],
 		human: combined ? { escalation: ['Confirm shared API'] } : undefined,
 	});
 	await taskStore.savePlan(key, {
@@ -137,4 +137,15 @@ it('retains a successful write on guidance failure and requests only resume', as
 	await printAfterWrite(app, key, 'Accept Result', { accepted: true });
 	expect(output.records.at(-1)?.value).toEqual({ accepted: true, nextAction: 'vibe resume PJ-1' });
 	expect(output.lead?.state).toBe('RECOVER');
+});
+
+it('offers an executable architecture option without asking the host to paraphrase it', async () => {
+	fixture = await setup('architecture');
+	const { question, run, approvalId, app } = fixture;
+	expect(output.lead?.instruction).toContain('question.options verbatim');
+	expect(question.options[0]).toBe('同意本次架构方案');
+	await run('--approve', approvalId, '--reply', question.options[0]!);
+	expect((await app.taskStore.loadProgress(key))?.human?.approvals?.map((a) => a.value.reason)).toEqual([
+		question.options[0],
+	]);
 });
