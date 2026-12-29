@@ -18,6 +18,8 @@ Q1～Q3 与 [F1～F6 · 工作流可靠性](milestones/F-workflow-reliability.md
 
 ## 下一步
 
+本轮优先推进 [R · 人机协作与执行透明度](milestones/R-collaboration.md) R1～R5，后续 R6～R10 按需安排。
+
 1. **优先验证 [W1.1 · 原线程唤醒](milestones/W-host-wakeup.md)。** 观察前台轮次结束后，宿主能否在原线程执行一次只读查询并退出调度。若不能，停止 Codex 自动接入，保留现有等待和手动恢复。
 2. **可独立推进 W4。** 面板区分决定已保存、是否观察到后续动作。W2 单独验证 Claude Code，W3 仅整理验证通过的宿主行为。
 
@@ -33,7 +35,7 @@ Q1～Q3 与 [F1～F6 · 工作流可靠性](milestones/F-workflow-reliability.md
 | [B · Playground](milestones/B-agent-playground.md)            | B1～B5 已交付      | PLAY-105 验证等待中的决策与续跑。内置场景为 PLAY-101～105，PLAY-108、109 是专项演练。 |
 | [D · 开发与评审展示](milestones/D-dashboard-review.md)        | D1～D4 已交付      | 追踪问题、修复与复审。历史提交使用旧 R1～R4 编号，未单独留存视觉验收。                |
 | [K · 项目知识](milestones/K-project-knowledge.md)             | K1～K6 已交付      | 审核、召回与规则写回。持续观察实际采用和规范失效情况。                                |
-| [R · 原宿主与人工决策](milestones/R-host-decisions.md)        | R1～R6 已交付      | 工程师在面板作决定，原宿主读取并执行。                                                |
+| [前期 R · 原宿主与人工决策](milestones/R-host-decisions.md)   | R1～R6 已交付      | 工程师在面板作决定，原宿主读取并执行。                                                |
 | [L · 宿主生命周期 Hooks](milestones/L-lifecycle-hooks.md)     | 已实现，部分待验证 | L1～L4、L6 仅 Lead 按需启用，L5 跳过。真实宿主验证余项见系列文档。                    |
 | [M · 数据架构](milestones/M-data-architecture.md)             | M1～M2 已交付      | 任务用本地 JSON，长期记忆用 SQLite。部分目标由 A4 承接，M3～M6 迁库暂缓。             |
 | [S · 研发能力](milestones/S-engineering-skills.md)            | S1～S5 已整合      | 交付见 A、K。S6 全仓专项诊断暂缓，与 Q 的变更评审分开。                               |
