@@ -21,6 +21,7 @@ import type {
 	WorkflowOrchestratorDeps,
 } from '../shared/types.js';
 import { assertValidJiraKey } from '../shared/validation.js';
+import { draftState, draftWarning } from '../state/pr-draft.js';
 import { assertTaskTransition } from '../state/state-machine.js';
 import { requirementVersion } from '../state/task-store.js';
 import { taskTodos, todoBlocker, todoFile } from '../state/todos.js';
@@ -1332,20 +1333,12 @@ export class PortableWorkflow {
 		const key = progress.jiraKey;
 		const file = path.join(this.taskDir(key), 'reports', 'pr.md');
 		const generate = { actionKind: 'pr', nextAction: 'vibe pr ' + key } as const;
-		const stat = await fs.lstat(file).catch((error: NodeJS.ErrnoException) => {
-			if (error.code !== 'ENOENT') throw error;
-		});
-		if (!stat) return generate;
 		const issue = await this.deps.taskStore.loadIssue(key);
 		if (!issue) throw new AppError('STATE_CORRUPTED', 'Missing task issue');
 		const expected = await buildDraft(this.deps, { issue, plan, progress }, verified);
-		if (!stat.isFile() || stat.nlink !== 1)
-			return { actionKind: 'recover', nextAction: '请检查本地 PR 草稿文件，保留原文件后再继续。' };
-		if (stat.size !== Buffer.byteLength(expected) || (await fs.readFile(file, 'utf8')) !== expected)
-			return {
-				actionKind: 'recover',
-				nextAction: '本地 PR 草稿与当前内容不一致，请先核对并保留手工修改，再执行 vibe pr ' + key,
-			};
+		const state = await draftState(file, expected);
+		if (state === 'missing' || state === 'stale') return generate;
+		if (state === 'modified') return { actionKind: 'recover', nextAction: draftWarning };
 		return { actionKind: 'delivery', nextAction: '本地 PR 草稿已就绪，汇报交付结果和验收证据。未经授权不要发布。' };
 	}
 	async nextAction(key: string, receipts = this.receiptReader(key)): Promise<NextAction> {

@@ -12,6 +12,7 @@ import type {
 	TaskRequirement,
 	TaskStore,
 } from '../shared/types.js';
+import { saveDraft } from './pr-draft.js';
 
 export const requirementFile = 'requirement.json';
 // Preserve Vibe's original document order for existing approvals and receipt snapshots.
@@ -179,7 +180,8 @@ export class FileTaskStore implements TaskStore {
 	async writeReport(jiraKey: string, name: string, content: string): Promise<string> {
 		await this.ensureTaskDirs(jiraKey);
 		const filePath = path.join(this.taskDir(jiraKey), 'reports', name);
-		await fs.writeFile(filePath, content, 'utf8');
+		if (name === 'pr.md') await saveDraft(filePath, content);
+		else await fs.writeFile(filePath, content, 'utf8');
 		return filePath;
 	}
 

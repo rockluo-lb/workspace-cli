@@ -575,6 +575,10 @@ describe('workflow integration', () => {
 		});
 		const delivered = await app.orchestrator.preparePR('PJ-1');
 		expect(delivered.content).toContain('Recorded evidence is static only');
+		const edited = delivered.content + '人工备注';
+		await fs.writeFile(delivered.reportPath, edited);
+		await expect(app.orchestrator.preparePR('PJ-1')).rejects.toThrow(/草稿/);
+		expect(await fs.readFile(delivered.reportPath, 'utf8')).toBe(edited);
 		// Material retrieved after start is added to the imported issue and the context.
 		const material = path.join(state, 'material.json');
 		await fs.writeJson(material, {
