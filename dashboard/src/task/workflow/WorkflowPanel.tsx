@@ -5,7 +5,7 @@ import { decisionTitle, label } from '../../shared/taskLabels';
 import { Repairs } from './Repairs';
 import s from './WorkflowPanel.module.css';
 import { returnsFor, stages, workflowProgress } from './workflowProgress';
-const labels = {
+const stageLabels = {
 	sync: '同步中',
 	stopped: '已终止',
 	decision: '待人工确认',
@@ -17,7 +17,7 @@ const labels = {
 	done: '已完成',
 	future: '未开始',
 };
-function Icon({ state }: { state: keyof typeof labels }) {
+function Icon({ state }: { state: keyof typeof stageLabels }) {
 	return (
 		<svg
 			aria-hidden="true"
@@ -95,12 +95,14 @@ const actions = new Map(
 );
 
 export function WorkflowPanel({
+	workerState,
 	onTodos,
 	task,
 	syncing,
 	onNavigate,
 }: {
 	task: Task;
+	workerState?: string;
 	syncing: boolean;
 	onNavigate: (view: string) => void;
 	onTodos: (token: string) => void;
@@ -114,6 +116,7 @@ export function WorkflowPanel({
 	}
 
 	const { index, state, active } = workflowProgress(task, syncing);
+	const labels = { ...stageLabels, running: workerState ? label(workerState) : stageLabels.running };
 	const { committed, total } = task.steps;
 	const open = task.plan?.steps.filter((step) => step.status !== 'committed') ?? [];
 	const step =
@@ -177,11 +180,20 @@ export function WorkflowPanel({
 									>
 										<button type="button" className={s.node} onClick={() => navigate(i)}>
 											<b>
-												<Icon state={status} />
+												<Icon
+													state={
+														status === 'running' && workerState !== 'running'
+															? 'waiting'
+															: status
+													}
+												/>
 												{title}
 											</b>
 											<small>
-												{i === 3 && step?.origin === 'fix' && status === 'running'
+												{i === 3 &&
+												step?.origin === 'fix' &&
+												status === 'running' &&
+												workerState === 'running'
 													? '修复中'
 													: labels[status]}
 											</small>

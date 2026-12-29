@@ -13,6 +13,12 @@ export const statusLabels: Record<Summary['displayStatus'], string> = {
 
 const labels = new Map(
 	Object.entries({
+		'assigned': '已派发',
+		'running': '执行中',
+		'waiting': '待收回执',
+		'quiet': '暂无更新',
+		'stopped': '已停止',
+		'unknown': '未收到回执',
 		'quick': '快速任务',
 		'standard': '标准任务',
 		'complex': '复杂任务',

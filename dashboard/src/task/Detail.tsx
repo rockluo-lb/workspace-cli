@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Drawer, message, Spin, Tabs, Tag } from 'antd';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import type { Overview } from '../../../src/contracts/dashboard';
+import { agentState } from '../../../src/contracts/task-activity';
 import { detail } from '../api/tasks';
 import { Disclosure } from '../shared/Disclosure';
 import { decisionTitle, eventLabel, label, statusLabels } from '../shared/taskLabels';
@@ -41,6 +42,14 @@ export default function Detail({ data }: { data: Overview }) {
 				: undefined,
 	});
 	const task = q.data;
+	const active = task?.attempts.find((a) => a.active);
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		if (!active) return;
+		const timer = setInterval(() => setNow(Date.now()), 30000);
+		return () => clearInterval(timer);
+	}, [active]);
+	const observedAt = Math.max(now, q.dataUpdatedAt);
 	if (!task || q.isError)
 		return (
 			<>
@@ -129,6 +138,7 @@ export default function Detail({ data }: { data: Overview }) {
 				</div>
 			</div>
 			<WorkflowPanel
+				workerState={active ? agentState(active, observedAt) : undefined}
 				onTodos={(token) => setTodoRun({ run: runKey, token })}
 				onNavigate={(view) => {
 					changeView(view);
@@ -141,7 +151,7 @@ export default function Detail({ data }: { data: Overview }) {
 				task={task}
 				syncing={q.isPlaceholderData}
 			/>
-			<AgentPanel task={task} />
+			<AgentPanel task={task} now={observedAt} />
 			<TodoList
 				syncing={q.isPlaceholderData}
 				open={todoRun?.run === runKey}

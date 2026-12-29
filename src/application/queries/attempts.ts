@@ -6,6 +6,7 @@ import type { TaskAttempt } from '../../contracts/task-activity.js';
 import { briefSchema } from '../../core/contracts/brief-schema.js';
 import { roleResultSchema, type RoleResult } from '../../core/contracts/role-result-schema.js';
 import { hash } from '../../core/portable/artifacts.js';
+import { nonemptyModifiedAt } from './files.js';
 import type { ReportedDeviation } from './todos.js';
 
 const receiptSchema = z.object({ acceptedAt: z.string(), result: roleResultSchema });
@@ -14,6 +15,29 @@ export type ReviewReceipt = Pick<
 	ReviewResult,
 	'role' | 'attemptId' | 'verdict' | 'findings' | 'resolvedFindingIds' | 'openQuestions'
 > & { at: string; previous?: string; headSha?: string; unreviewed?: string[] };
+function recentActivity(files: Map<string, string>, prefix: string, dispatchedAt: string) {
+	let latest: TaskAttempt['activity'];
+	let since = Date.parse(dispatchedAt);
+	for (const [file, fingerprint] of files) {
+		if (!file.startsWith(prefix)) continue;
+		const name = file.slice(prefix.length);
+		const kind =
+			name === 'result-draft.json'
+				? 'draft'
+				: name === 'latest-check.json'
+					? 'checks'
+					: /^screenshots\/[^/]+\.(png|jpe?g|webp)$/i.test(name)
+						? 'screenshot'
+						: undefined;
+		const time = nonemptyModifiedAt(fingerprint);
+		if (kind && time >= since && time <= Date.now()) {
+			latest = { kind, at: new Date(time).toISOString() };
+			since = time;
+		}
+	}
+	return latest;
+}
+
 export async function attemptsFor(dir: string, files: Map<string, string>, key: string, runId: string | null) {
 	const attempts: TaskAttempt[] = [];
 	const reviews: ReviewReceipt[] = [];
@@ -46,7 +70,7 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 		const optional = async (file: string) => (files.has(prefix + file) ? read(prefix + file) : undefined);
 		const dispatch = await optional('dispatch.json');
 		const dispatchedAt = dispatch?.dispatchedAt;
-		const stoppedAt = (await optional('cancelled.json'))?.stoppedAt;
+		const { stoppedAt, reason } = (await optional('cancelled.json')) ?? {};
 		const receipt = receiptSchema.optional().parse(await optional('receipt.json'));
 		const result = receipt?.result;
 		if (
@@ -68,6 +92,7 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 					at: receipt.acceptedAt,
 				});
 		const notes = result ? [...result.openQuestions] : [];
+		if (stoppedAt && typeof reason === 'string') notes.push(reason);
 		if (receipt && result && 'findings' in result) {
 			const { role, attemptId, verdict, findings, resolvedFindingIds, openQuestions } = result;
 			reviews.push({
@@ -89,6 +114,7 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 			result?.role === 'coding' ? result.checks : result?.role === 'verify' ? result.commands : undefined;
 		attempts.push({
 			active: active === id,
+			activity: active === id ? recentActivity(files, prefix, dispatchedAt) : undefined,
 			sessionRef: session ? hash(JSON.stringify([runId, session])).slice(0, 8) : undefined,
 			objective:
 				brief.role === 'coding'

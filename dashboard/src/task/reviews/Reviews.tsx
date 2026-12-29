@@ -60,7 +60,7 @@ export function Reviews({ task, onTodo }: { task: Task; onTodo: (token: string) 
 					);
 					const historical = last?.current === false;
 					const verdict = active
-						? '评审中'
+						? '已派发'
 						: !last
 							? '暂无结论'
 							: (historical ? '历史 · ' : '最近 · ') + label(last.verdict);

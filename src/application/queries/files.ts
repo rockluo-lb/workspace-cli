@@ -45,6 +45,11 @@ export async function inventory(dir: string) {
 	return { files, revision };
 }
 
+export function nonemptyModifiedAt(fingerprint: string) {
+	const [, mtime, size] = fingerprint.split(':');
+	return Number(size) > 0 ? Math.floor(Number(mtime)) : NaN;
+}
+
 export function redact(text: string) {
 	return text
 		.replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/gi, '[redacted]')

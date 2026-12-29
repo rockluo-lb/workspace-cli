@@ -42,7 +42,7 @@ export function Development({ task, onTodo }: Props) {
 							running ? 'processing' : step.sha ? 'green' : step.status === 'failed' ? 'red' : 'default'
 						}
 					>
-						{running ? '开发中' : label(step.status)}
+						{running ? '已派发' : label(step.status)}
 					</Tag>
 				</summary>
 				<p>{step.description}</p>
