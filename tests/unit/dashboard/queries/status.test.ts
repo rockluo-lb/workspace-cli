@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { acceptanceDetails } from '../../../../src/application/queries/acceptance.js';
-import { taskStatus } from '../../../../src/application/queries/status.js';
+import { taskGuidance, taskStatus } from '../../../../src/application/queries/status.js';
 import { acceptedTask } from '../helpers/acceptance.js';
 
 it('requires complete acceptance and idle dispatch before showing ready for delivery', async () => {
@@ -24,4 +24,17 @@ it('requires complete acceptance and idle dispatch before showing ready for deli
 	verification.acceptance![1]!.status = 'passed';
 	task.receipts.review = undefined;
 	expect((await status()).displayStatus).toBe('Blocked');
+});
+
+it('preserves accepted evidence while directing stale checks back to verification', async () => {
+	const { task, orchestrator, portable } = await acceptedTask();
+	task.p.status = 'pr_ready';
+	vi.spyOn(portable, 'ensureIdle').mockResolvedValue(undefined);
+	const current = vi.spyOn(portable, 'verificationCurrent').mockResolvedValue(false);
+	const guidance = () => taskGuidance(orchestrator, task, acceptanceDetails(task, true).acceptance, [], false);
+	expect(await guidance()).toMatchObject({ displayStatus: 'Ready', actionKind: 'verify' });
+	current.mockRejectedValueOnce(Error('config'));
+	expect(await guidance()).toMatchObject({ displayStatus: 'Ready', actionKind: 'recover' });
+	current.mockResolvedValue(true);
+	expect(await guidance()).toMatchObject({ displayStatus: 'Ready', actionKind: 'pr' });
 });

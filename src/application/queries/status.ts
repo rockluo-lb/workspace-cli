@@ -95,12 +95,23 @@ export async function taskGuidance(
 		};
 	if (displayStatus === 'Ready' && task.receipts.recordedOnly)
 		return { ...status, nextAction: '切回任务分支 ' + p.branch + ' 后再执行交付操作。', actionKind: undefined };
+	const verified = task.receipts.verification;
+	if (displayStatus === 'Ready' && p.portable && verified?.role === 'verify') {
+		const current = await orchestrator.portable.verificationCurrent(p, verified).catch(() => undefined);
+		if (current === undefined)
+			return { ...status, actionKind: 'recover', nextAction: '无法核对当前检查要求，请检查项目配置后再交付。' };
+		if (!current)
+			return {
+				...status,
+				actionKind: 'verify',
+				nextAction: '上次验收已通过，必跑命令已变化，请重新执行最终验证。',
+			};
+	}
 	const blocked = todoBlocker(todos);
 	if (displayStatus === 'Ready' && blocked)
 		return { ...status, blocker: blocked, actionKind: 'recover', nextAction: blocked };
 	if (!detail && displayStatus === 'Ready' && task.files.has('reports/pr.md'))
 		return { ...status, nextAction: '查看本地 PR 草稿及验收结果。', actionKind: undefined };
-	const verified = task.receipts.verification;
 	if (detail && displayStatus === 'Ready' && task.plan && verified?.role === 'verify')
 		return { ...status, ...(await orchestrator.portable.draftAction(p, task.plan, verified)) };
 	const guidance =

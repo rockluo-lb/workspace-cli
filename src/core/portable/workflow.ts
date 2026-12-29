@@ -304,6 +304,13 @@ export class PortableWorkflow {
 		const { progress } = await this.context(key);
 		return verificationCommands(this.deps, key, progress);
 	}
+	async verificationCurrent(progress: ProgressState, result: Extract<RoleResult, { role: 'verify' }>) {
+		const required = await verificationCommands(this.deps, progress.jiraKey, progress);
+		return (
+			required.length === result.commands.length &&
+			required.every((command, i) => result.commands[i]?.command === command)
+		);
+	}
 	private async takeover(key: string, { progress, plan, current }: Awaited<ReturnType<PortableWorkflow['context']>>) {
 		const last = (await this.assignments(key, progress))[0];
 		if (!last || last.brief.role !== 'coding') return;
@@ -922,14 +929,13 @@ export class PortableWorkflow {
 		if (result.role === 'verify' && result.headSha !== current.headSha)
 			throw new Error('Verification HEAD mismatch');
 	}
-	private async validatePassingChecks({ result, key, current, dir }: DispatchedResult) {
+	private async validatePassingChecks({ result, key, current, dir, progress }: DispatchedResult) {
 		if (result.verdict === 'pass' && (result.role === 'coding' || result.role === 'verify')) {
 			const reported = result.role === 'coding' ? result.checks : result.commands;
 			assertCurrentChecks(current, await readChecks(dir), reported);
 			if (result.role === 'verify') {
 				await this.requirePass(key, 'branch-review');
-				const expected = await this.commands(key);
-				if (JSON.stringify(expected) !== JSON.stringify(reported.map((item) => item.command)))
+				if (!(await this.verificationCurrent(progress, result)))
 					throw new Error('Required verification commands changed');
 			}
 			if (result.role === 'coding') {
@@ -1182,6 +1188,11 @@ export class PortableWorkflow {
 			);
 		}
 		this.validateTrace(brief, result);
+		if (passing && result.role === 'verify' && !(await this.verificationCurrent(progress, result)))
+			throw new AppError(
+				'TASK_NOT_VERIFIED',
+				'Required verification commands changed. Repeat final verification.'
+			);
 		await checkScreenshots(this.attemptDir(key, result.attemptId), result);
 		return result;
 	}

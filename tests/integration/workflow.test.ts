@@ -412,6 +412,17 @@ describe('workflow integration', () => {
 			],
 		});
 		expect((await app.orchestrator.preparePR('PJ-1')).content).toContain('PJ-1');
+		const originalCommands = app.config.verify.taskCommands;
+		try {
+			for (const commands of [['node --version'], [...originalCommands, 'node --version']]) {
+				app.config.verify.taskCommands = commands;
+				expect((await app.orchestrator.resumeTask('PJ-1')).actionKind).toBe('verify');
+				await expect(app.orchestrator.preparePR('PJ-1')).rejects.toMatchObject({ code: 'TASK_NOT_VERIFIED' });
+			}
+		} finally {
+			app.config.verify.taskCommands = originalCommands;
+		}
+		expect((await app.orchestrator.preparePR('PJ-1')).content).toContain('PJ-1');
 		const view = await (await dashboardQueries(root)).get('PJ-1');
 		const image = view.task.artifacts.find(
 			(a) => a.name === 'attempts/' + verify.brief.attemptId + '/' + shot.reference

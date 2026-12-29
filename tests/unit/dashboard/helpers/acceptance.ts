@@ -54,5 +54,5 @@ export async function acceptedTask() {
 			{ id: 'cancel', status: 'passed' },
 		],
 	};
-	return { task, portable: app.orchestrator.portable };
+	return { task, orchestrator: app.orchestrator, portable: app.orchestrator.portable };
 }
