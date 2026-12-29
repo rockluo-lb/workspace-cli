@@ -4,6 +4,7 @@ import path from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import type { RoleBrief } from '../../src/core/contracts/brief-schema.js';
 import { createQueryApp } from '../../src/core/create-app.js';
+import * as artifacts from '../../src/core/portable/artifacts.js';
 import { hash } from '../../src/core/portable/artifacts.js';
 import {
 	assertSessionAvailable,
@@ -14,6 +15,7 @@ import {
 	type Assignment,
 } from '../../src/core/portable/sessions.js';
 import { createTempDir } from '../helpers/test-env.js';
+import { createTempRepo } from '../helpers/test-repo.js';
 
 import { base, coding } from '../helpers/role-brief.js';
 function assigned(brief: RoleBrief, sessionId = 'dev'): Assignment {
@@ -143,7 +145,7 @@ async function activeWorker() {
 	await fs.outputFile(path.join(attempt, 'brief.json'), raw);
 	await fs.writeJson(path.join(attempt, 'envelope.json'), { briefHash: hash(raw) });
 	await fs.outputJson(path.join(task, 'active-dispatch.json'), { attemptId, sessionId: 'worker' });
-	return { key, portable, progress, attempt, attemptId };
+	return { key, portable, progress, task, attempt, attemptId };
 }
 
 it('prioritizes an interrupted commit over dispatch and an active dispatch over new work', async () => {
@@ -175,4 +177,82 @@ it('blocks a modified brief on resume and records cancellation only after the wo
 	expect(await portable.cancel(key, true, 'interrupted')).toEqual({ cancelled: attemptId });
 	expect(await fs.readJson(path.join(attempt, 'cancelled.json'))).toMatchObject({ attemptId, reason: 'interrupted' });
 	expect(await portable.activeBrief(key)).toBeUndefined();
+});
+
+it('publishes complete dispatches exclusively even for identical concurrent claims', async () => {
+	const { task } = await activeWorker();
+	const target = path.join(task, 'claim.json');
+	const data = Buffer.from(JSON.stringify({ attemptId: randomUUID() }));
+	const claim = () => artifacts.retainBytes(data, target, 'reject');
+	const results = await Promise.allSettled([claim(), claim()]);
+	expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+	await expect(artifacts.retainBytes(Buffer.from('{}'), target, 'reject')).rejects.toMatchObject({ code: 'EEXIST' });
+	expect(await fs.readFile(target)).toEqual(data);
+});
+
+it('requires explicit stop confirmation for an empty registration and preserves malformed records', async () => {
+	const { key, portable, task } = await activeWorker();
+	const file = path.join(task, 'active-dispatch.json');
+	await fs.writeFile(file, '');
+	await expect(portable.ensureIdle(key)).rejects.toThrow(/dispatch-cancel/);
+	await expect(portable.cancel(key, false)).rejects.toThrow(/Stop/);
+	expect(await portable.cancel(key, true)).toEqual({ cancelled: null, clearedEmptyRegistration: true });
+	expect(await fs.pathExists(file)).toBe(false);
+	await fs.writeFile(file, '{');
+	await expect(portable.cancel(key, true)).rejects.toThrow();
+	expect(await fs.readFile(file, 'utf8')).toBe('{');
+});
+
+it('never claims a worker slot during an interrupted reviewer change and retries safely', async () => {
+	const state = await createTempDir('reviewer-state-');
+	vi.stubEnv('VIBE_STATE_ROOT', state);
+	const root = await createTempRepo();
+	onTestFinished(async () => {
+		vi.unstubAllEnvs();
+		await fs.remove(root);
+		await fs.remove(state);
+	});
+	const {
+		taskStore,
+		orchestrator: { portable },
+	} = await createQueryApp(root);
+	const key = base.jiraKey;
+	await taskStore.saveIssue(key, { key, summary: '保存', links: [], labels: [], acceptanceCriteria: ['保存成功'] });
+	await taskStore.saveProgress(key, {
+		jiraKey: key,
+		branch: 'main',
+		status: 'planned',
+		commits: [],
+		portable: { runId: base.runId, baseSha: 'base', leadSessionId: 'lead' },
+	});
+	await taskStore.savePlan(key, {
+		jiraKey: key,
+		branch: 'main',
+		summary: '保存',
+		steps: [],
+		assumptions: [],
+		risks: [],
+	});
+	const dir = taskStore.taskDir(key);
+	const active = path.join(dir, 'active-dispatch.json');
+	const reviewer = path.join(dir, 'history', base.runId, 'reviewer.json');
+	await fs.ensureDir(path.join(dir, 'attempts'));
+	await fs.outputJson(reviewer, { sessionId: 'old' });
+	const replace = () => portable.replaceReviewer(key, 'new', '会话中断', true, 'old');
+	await fs.writeJson(active, { attemptId: randomUUID(), sessionId: 'worker' });
+	await expect(replace()).rejects.toThrow(/active attempt/);
+	expect((await fs.readJson(active)).sessionId).toBe('worker');
+	await fs.unlink(active);
+	const write = vi.spyOn(artifacts, 'writeOnce').mockImplementationOnce(async () => {
+		expect(await fs.pathExists(active)).toBe(false);
+		throw Error('interrupted');
+	});
+	try {
+		await expect(replace()).rejects.toThrow('interrupted');
+	} finally {
+		write.mockRestore();
+	}
+	expect((await fs.readJson(reviewer)).sessionId).toBe('old');
+	expect((await replace()).sessionId).toBe('new');
+	expect(await fs.pathExists(active)).toBe(false);
 });

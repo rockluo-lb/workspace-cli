@@ -52,9 +52,9 @@ export async function retainFile(source: string, target: string) {
 	await retainBytes(await fs.readFile(source), target);
 }
 
-export async function retainBytes(data: Buffer, target: string) {
+export async function retainBytes(data: Buffer, target: string, existing: 'match' | 'reject' = 'match') {
 	await fs.ensureDir(path.dirname(target));
-	if (await fs.pathExists(target)) {
+	if (existing === 'match' && (await fs.pathExists(target))) {
 		if (!(await fs.readFile(target)).equals(data)) throw new Error('Previously retained artifact differs');
 		return;
 	}
@@ -63,7 +63,7 @@ export async function retainBytes(data: Buffer, target: string) {
 	try {
 		await fs.link(temporary, target);
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+		if (existing === 'reject' || (error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
 		if (!(await fs.readFile(target)).equals(data))
 			throw new Error('Previously retained artifact differs', { cause: error });
 	} finally {

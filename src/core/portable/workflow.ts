@@ -287,7 +287,10 @@ export class PortableWorkflow {
 		const file = path.join(this.taskDir(key), 'active-dispatch.json');
 		if (!(await fs.pathExists(file))) return null;
 		const content = await fs.readFile(file, 'utf8');
-		if (!content.trim()) throw new Error('A dispatch or reviewer replacement is being registered');
+		if (!content.length)
+			throw new Error(
+				`Empty dispatch record. Confirm all workers stopped before running vibe dispatch-cancel ${key} --stopped`
+			);
 		return JSON.parse(content) as Dispatch;
 	}
 	async ensureIdle(key: string, completingCommit = false, allowFix = false) {
@@ -508,7 +511,7 @@ export class PortableWorkflow {
 				);
 			}
 		}
-		await writeOnce(activePath, dispatch);
+		await retainBytes(Buffer.from(JSON.stringify(dispatch, null, 2) + '\n'), activePath, 'reject');
 		try {
 			if (role === 'plan-review' || role === 'branch-review') {
 				const last = await this.latestReview(key, progress, role);
@@ -566,31 +569,24 @@ export class PortableWorkflow {
 			throw new Error('Stop the old reviewer and provide a replacement session and reason');
 		const { progress } = await this.context(key);
 		if (sessionId === progress.portable!.leadSessionId) throw new Error('Reviewer cannot use the lead session');
-		const activePath = path.join(this.taskDir(key), 'active-dispatch.json');
 		if (await this.active(key))
 			throw new Error('Finish or cancel the active attempt before replacing the reviewer');
-		// Claim the same exclusive slot as dispatch. Replacement is a local state transition, not a worker attempt.
-		const lock = await fs.open(activePath, 'wx');
-		try {
-			await this.ensureSessionAvailable(key, progress, sessionId);
-			const before = await this.reviewer(key, progress);
-			if (!before) throw new Error('Dispatch the first reviewer before recording a replacement');
-			if (expectedSession !== undefined && before.sessionId !== expectedSession)
-				throw new Error('Reviewer changed. Refresh the task before replacing the reviewer.');
-			if (before.sessionId === sessionId) throw new Error('Replacement session must be different');
-			const after: Reviewer = { sessionId, assignedAt: new Date().toISOString() };
-			const history = this.history(key, progress);
-			await writeOnce(path.join(history, 'reviewer-transfers', `${randomUUID()}.json`), {
-				before,
-				after,
-				reason,
-			});
-			await writeJsonAtomic(path.join(history, 'reviewer.json'), after);
-			return after;
-		} finally {
-			await fs.close(lock);
-			await fs.remove(activePath);
-		}
+		// The CLI holds the task write lock. Only actual workers publish active-dispatch.json.
+		await this.ensureSessionAvailable(key, progress, sessionId);
+		const before = await this.reviewer(key, progress);
+		if (!before) throw new Error('Dispatch the first reviewer before recording a replacement');
+		if (expectedSession !== undefined && before.sessionId !== expectedSession)
+			throw new Error('Reviewer changed. Refresh the task before replacing the reviewer.');
+		if (before.sessionId === sessionId) throw new Error('Replacement session must be different');
+		const after: Reviewer = { sessionId, assignedAt: new Date().toISOString() };
+		const history = this.history(key, progress);
+		await writeOnce(path.join(history, 'reviewer-transfers', `${randomUUID()}.json`), {
+			before,
+			after,
+			reason,
+		});
+		await writeJsonAtomic(path.join(history, 'reviewer.json'), after);
+		return after;
 	}
 	async requireActive(key: string, role: 'coding' | 'verify', step?: number) {
 		const active = await this.active(key);
@@ -1287,6 +1283,15 @@ export class PortableWorkflow {
 	}
 	async cancel(key: string, stopped: boolean, reason?: string) {
 		if (!stopped) throw new Error('Stop the native worker first, then pass --stopped');
+		const file = path.join(this.taskDir(key), 'active-dispatch.json');
+		if (await fs.pathExists(file)) {
+			const stat = await fs.lstat(file);
+			if (!stat.isFile()) throw new Error('Invalid dispatch record');
+			if (stat.size === 0 && stat.nlink === 1) {
+				await fs.unlink(file);
+				return { cancelled: null, clearedEmptyRegistration: true };
+			}
+		}
 		const active = await this.active(key);
 		if (!active) throw new Error('No active dispatch');
 		await writeOnce(path.join(this.attemptDir(key, active.attemptId), 'cancelled.json'), {
@@ -1297,7 +1302,7 @@ export class PortableWorkflow {
 			stoppedAt: new Date().toISOString(),
 			reason,
 		});
-		await fs.remove(path.join(this.taskDir(key), 'active-dispatch.json'));
+		await fs.unlink(file);
 		return { cancelled: active.attemptId };
 	}
 	async deliveryTodoBlocker(
