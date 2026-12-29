@@ -94,3 +94,13 @@ it('does not count a zero-exit no-tests message as a successful test', async () 
 	]);
 	expect(result?.code).not.toBe(0);
 });
+
+it.each(['pnpm exec vitest related --run', 'npx jest --findRelatedTests'])(
+	'limits %s to explicit changed inputs',
+	async (runner) => {
+		const root = await repoWith({ 'src/a b.ts': '', 'notes.md': '' }, {});
+		const files = ['src/a b.ts', 'notes.md', 'removed.ts'];
+		expect(await prepareCommands(root, ['pnpm test'], files)).toEqual([]);
+		expect(await prepareCommands(root, [runner + ' {files}'], files)).toEqual([runner + " 'src/a b.ts'"]);
+	}
+);

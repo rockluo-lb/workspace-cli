@@ -59,7 +59,7 @@ import { coveredRepairs, localRepairFiles, localRepairTail, unaffectedCriteria }
 import { assertCurrentChecks, assertFindings, readChecks } from './result-evidence.js';
 import { checkScreenshots, storeScreenshot } from './screenshots.js';
 import { assertSessionAvailable, codingDelta, isReview, readAssignments, reviewWorker, selectDev } from './sessions.js';
-import { verificationCommands } from './verification.js';
+import { matchesCommands, verificationCommands } from './verification.js';
 import { compactResult, normalizeWorkerFields, workerForm } from './worker-result.js';
 
 interface Reviewer {
@@ -310,10 +310,7 @@ export class PortableWorkflow {
 	}
 	async verificationCurrent(progress: ProgressState, result: Extract<RoleResult, { role: 'verify' }>) {
 		const required = await verificationCommands(this.deps, progress.jiraKey, progress);
-		return (
-			required.length === result.commands.length &&
-			required.every((command, i) => result.commands[i]?.command === command)
-		);
+		return matchesCommands(required, result.commands);
 	}
 	private async takeover(key: string, { progress, plan, current }: Awaited<ReturnType<PortableWorkflow['context']>>) {
 		const last = (await this.assignments(key, progress))[0];
@@ -601,10 +598,7 @@ export class PortableWorkflow {
 		});
 		if (!sameInputs(current, envelope.snapshot))
 			throw new Error('Active brief no longer matches the repository or plan');
-		if (
-			envelope.brief.role === 'verify' &&
-			JSON.stringify(envelope.brief.commands) !== JSON.stringify(await this.commands(key))
-		)
+		if (envelope.brief.role === 'verify' && !matchesCommands(await this.commands(key), envelope.brief.commands))
 			throw new Error('Verification commands changed; build a fresh brief');
 		return { active, envelope };
 	}
@@ -639,8 +633,8 @@ export class PortableWorkflow {
 			!saved ||
 			!saved.results.length ||
 			!sameSnapshot(current, saved.snapshot) ||
-			saved.results.length !== commands.length ||
-			saved.results.some((r, i) => r.code !== 0 || r.command !== commands[i])
+			!matchesCommands(commands, saved.results) ||
+			saved.results.some((r) => r.code !== 0)
 		)
 			return;
 		assertCurrentChecks(current, saved, result.commands);

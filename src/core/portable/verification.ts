@@ -4,6 +4,16 @@ import { isTestCommand, prepareCommands } from '../execution/test-scope.js';
 import { AppError } from '../shared/errors.js';
 import type { ProgressState, WorkflowOrchestratorDeps } from '../shared/types.js';
 
+export function matchesCommands(required: string[], actual: string[] | { command: string }[]) {
+	return (
+		required.length === actual.length &&
+		required.every((command, index) => {
+			const item = actual[index];
+			return command === (typeof item === 'string' ? item : item?.command);
+		})
+	);
+}
+
 export async function verificationCommands(
 	deps: WorkflowOrchestratorDeps,
 	jiraKey: string,
