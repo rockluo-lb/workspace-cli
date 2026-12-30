@@ -1,6 +1,6 @@
 import fs from 'fs-extra';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dashboardQueries } from '../../src/application/queries/dashboard.js';
 import { pendingDecision, recordDecision } from '../../src/core/approval/decision.js';
 import { createApp } from '../../src/core/create-app.js';
@@ -434,7 +434,33 @@ describe('workflow integration', () => {
 		await fs.writeFile(shot.file, modified);
 		await expect(app.orchestrator.portable.requirePass('PJ-1', 'verify')).rejects.toThrow(/Screenshot changed/);
 		await fs.writeFile(shot.file, png);
-		const repair = await app.orchestrator.addFixStep('PJ-1', 'Correct wording', ['README.md']);
+		const beforeRepair = (await app.taskStore.loadProgress('PJ-1'))!;
+		const reviewed = (await app.taskStore.loadPlan('PJ-1'))!;
+		const failures = vi.spyOn(app.orchestrator.portable, 'failedRepairCriteria');
+		const repairPaths = ['README.md'];
+		for (const failed of [[], ['unrelated']]) {
+			failures.mockResolvedValueOnce(failed);
+			expect(
+				await app.orchestrator.startFix('PJ-1', 'Correct style', repairPaths, {
+					type: 'style',
+					todoToken: 'same',
+				})
+			).toMatchObject({ fixId: 'FIX-001', nextAction: 'vibe resume PJ-1' });
+			const pendingFix = await app.taskStore.loadProgress('PJ-1');
+			await expect(
+				app.orchestrator.startFix('PJ-1', 'Duplicate', repairPaths, { todoToken: 'same' })
+			).rejects.toThrow(/already queued/);
+			await expect(
+				app.orchestrator.startFix('PJ-1', 'Failed', repairPaths, { failedAcceptance: id })
+			).rejects.toThrow(/pending local/);
+			expect(await app.taskStore.loadProgress('PJ-1')).toEqual(pendingFix);
+			expect(await app.taskStore.loadPlan('PJ-1')).toEqual(reviewed);
+			await app.taskStore.saveProgress('PJ-1', beforeRepair);
+		}
+		failures.mockResolvedValueOnce([id]);
+		const repair = await app.orchestrator.startFix('PJ-1', 'Correct wording', repairPaths, {});
+		failures.mockRestore();
+		expect(repair).toMatchObject({ stepId: 2 });
 		expect(repair.nextAction).toContain('--role coding --step 2');
 		await expect(app.orchestrator.portable.requirePass('PJ-1', 'branch-review')).rejects.toThrow(/current passing/);
 		// A later step reuses its developer with a new attempt and current brief.
