@@ -1,0 +1,606 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261230-152503/candidate.json",
+    "sha256": "732583c9a9c9c2f0b2cfc579033df1aa37bfc0ecc052fd50dc2503d6127ecee6",
+    "bytes": 21081
+  },
+  "artifact": {
+    "path": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261230-152503/workspace-cli-architecture.html",
+    "sha256": "bcf1339277f4e505603b499926120426f3d37e4b84dfb0965e77d98c76dabaf4",
+    "bytes": 943956
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [
+    {
+      "code": "architecture/outline-run",
+      "severity": "warning",
+      "message": "The \"生成简报\" line runs 24 px from the top edge of \"Portable 派发\" for 83 px.",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 4,
+        "id": "flow-portable",
+        "from": "flow",
+        "to": "portable",
+        "path": "/connections/4"
+      },
+      "evidence": {
+        "runs": [
+          {
+            "componentId": "portable",
+            "side": "top",
+            "segmentIndex": 3,
+            "distancePx": 24,
+            "overlapLengthPx": 83
+          }
+        ],
+        "thresholdPx": 24,
+        "minimumOverlapPx": 12
+      },
+      "supportedFixes": [
+        "If the line is hard to follow, leave more space between the cards you can move."
+      ]
+    },
+    {
+      "code": "architecture/outline-run",
+      "severity": "warning",
+      "message": "The \"步骤提交\" line runs 24 px from the left edge of \"Git 步骤提交\" for 21 px.",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 5,
+        "id": "flow-git",
+        "from": "flow",
+        "to": "git",
+        "path": "/connections/5"
+      },
+      "evidence": {
+        "runs": [
+          {
+            "componentId": "git",
+            "side": "left",
+            "segmentIndex": 1,
+            "distancePx": 24,
+            "overlapLengthPx": 21
+          }
+        ],
+        "thresholdPx": 24,
+        "minimumOverlapPx": 12
+      },
+      "supportedFixes": [
+        "If the line is hard to follow, leave more space between the cards you can move."
+      ]
+    },
+    {
+      "code": "architecture/outline-run",
+      "severity": "warning",
+      "message": "The \"查询与授权操作\" line runs 3 px from the left edge of \"共享应用层\" for 26 px (closest of 2 runs).",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 10,
+        "id": "server-app",
+        "from": "server",
+        "to": "app",
+        "path": "/connections/10"
+      },
+      "evidence": {
+        "runs": [
+          {
+            "componentId": "app",
+            "side": "left",
+            "segmentIndex": 1,
+            "distancePx": 3,
+            "overlapLengthPx": 26
+          },
+          {
+            "componentId": "app",
+            "side": "bottom",
+            "segmentIndex": 2,
+            "distancePx": 24,
+            "overlapLengthPx": 71
+          }
+        ],
+        "thresholdPx": 24,
+        "minimumOverlapPx": 12
+      },
+      "supportedFixes": [
+        "If the line is hard to follow, leave more space between the cards you can move."
+      ]
+    },
+    {
+      "code": "architecture/outline-run",
+      "severity": "warning",
+      "message": "The \"查询与发布\" line runs 12 px from the right edge of \"可选 Dashboard\" for 23 px.",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 11,
+        "id": "cli-app",
+        "from": "cli",
+        "to": "app",
+        "path": "/connections/11"
+      },
+      "evidence": {
+        "runs": [
+          {
+            "frameLabel": "可选 Dashboard",
+            "frameKind": "region",
+            "frameIndex": 0,
+            "side": "right",
+            "segmentIndex": 1,
+            "distancePx": 12,
+            "overlapLengthPx": 23
+          }
+        ],
+        "thresholdPx": 24,
+        "minimumOverlapPx": 12
+      },
+      "supportedFixes": [
+        "If the line is hard to follow, leave more space between the cards you can move."
+      ]
+    },
+    {
+      "code": "architecture/outline-run",
+      "severity": "warning",
+      "message": "The \"提炼证据\" line runs 3 px from the right edge of \"本地 HTTP 服务\" for 54 px (closest of 2 runs).",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 13,
+        "id": "cli-learn",
+        "from": "cli",
+        "to": "learn",
+        "path": "/connections/13"
+      },
+      "evidence": {
+        "runs": [
+          {
+            "componentId": "server",
+            "side": "right",
+            "segmentIndex": 2,
+            "distancePx": 3,
+            "overlapLengthPx": 54
+          },
+          {
+            "frameLabel": "可选 Dashboard",
+            "frameKind": "region",
+            "frameIndex": 0,
+            "side": "right",
+            "segmentIndex": 2,
+            "distancePx": 15,
+            "overlapLengthPx": 90
+          }
+        ],
+        "thresholdPx": 24,
+        "minimumOverlapPx": 12
+      },
+      "supportedFixes": [
+        "If the line is hard to follow, leave more space between the cards you can move."
+      ]
+    },
+    {
+      "code": "architecture/outline-run",
+      "severity": "warning",
+      "message": "The \"编辑并批准\" line runs 3 px from the top edge of \"项目知识提炼\" for 66 px.",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 15,
+        "id": "server-project",
+        "from": "server",
+        "to": "project",
+        "path": "/connections/15"
+      },
+      "evidence": {
+        "runs": [
+          {
+            "componentId": "learn",
+            "side": "top",
+            "segmentIndex": 1,
+            "distancePx": 3,
+            "overlapLengthPx": 66
+          }
+        ],
+        "thresholdPx": 24,
+        "minimumOverlapPx": 12
+      },
+      "supportedFixes": [
+        "If the line is hard to follow, leave more space between the cards you can move."
+      ]
+    },
+    {
+      "code": "architecture/outline-run",
+      "severity": "warning",
+      "message": "The \"复核后写入\" line runs 8 px from the right edge of \"可选 Dashboard\" for 15 px (closest of 3 runs).",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 18,
+        "id": "app-docs",
+        "from": "app",
+        "to": "docs",
+        "path": "/connections/18"
+      },
+      "evidence": {
+        "runs": [
+          {
+            "frameLabel": "可选 Dashboard",
+            "frameKind": "region",
+            "frameIndex": 0,
+            "side": "right",
+            "segmentIndex": 1,
+            "distancePx": 8,
+            "overlapLengthPx": 15
+          },
+          {
+            "componentId": "learn",
+            "side": "right",
+            "segmentIndex": 1,
+            "distancePx": 10,
+            "overlapLengthPx": 54
+          },
+          {
+            "componentId": "docs",
+            "side": "right",
+            "segmentIndex": 1,
+            "distancePx": 10,
+            "overlapLengthPx": 24.5
+          }
+        ],
+        "thresholdPx": 24,
+        "minimumOverlapPx": 12
+      },
+      "supportedFixes": [
+        "If the line is hard to follow, leave more space between the cards you can move."
+      ]
+    },
+    {
+      "code": "architecture/outline-run",
+      "severity": "warning",
+      "message": "The \"有效私人经验\" line runs 24 px from the bottom edge of \"项目规范文档\" for 200 px (closest of 2 runs).",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 20,
+        "id": "user-recall",
+        "from": "user",
+        "to": "recall",
+        "path": "/connections/20"
+      },
+      "evidence": {
+        "runs": [
+          {
+            "componentId": "docs",
+            "side": "bottom",
+            "segmentIndex": 1,
+            "distancePx": 24,
+            "overlapLengthPx": 200
+          },
+          {
+            "componentId": "recall",
+            "side": "bottom",
+            "segmentIndex": 1,
+            "distancePx": 24,
+            "overlapLengthPx": 94
+          }
+        ],
+        "thresholdPx": 24,
+        "minimumOverlapPx": 12
+      },
+      "supportedFixes": [
+        "If the line is hard to follow, leave more space between the cards you can move."
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 9,
+    "shown": 8,
+    "truncated": true,
+    "omittedByCode": {
+      "architecture/outline-run": 1
+    }
+  },
+  "evidence": {
+    "receipt": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261230-152503/workspace-cli-architecture.finalize.json",
+    "summaryReceipt": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261230-152503/workspace-cli-architecture.finalize-summary.json",
+    "browserCheckReceipt": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261230-152503/workspace-cli-architecture.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "9fc3fdf5295e796eb21530c3a52773a95809e12b",
+    "count": 84
+  },
+  "codeAnalysisOffer": {
+    "action": "offer-code-analysis",
+    "reason": "Archify’s built-in Architecture Diagnosis adds component findings, a radial star map, and a rotatable 3D view of repository dependencies.",
+    "instruction": "Use the referenced pitch once per repository and wait for consent before starting.",
+    "dependencies": "installed",
+    "diagramButton": true,
+    "quality": "showcase",
+    "start": {
+      "argv": [
+        "/Users/rock.luo/.nvm/versions/node/v24.22.2/bin/node",
+        "/Users/rock.luo/.dsh/skills/archify/bin/archify.mjs",
+        "start",
+        "/Users/rock.luo/Desktop/project/workspace-cli",
+        "--ir",
+        "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261230-152503/candidate.json",
+        "--quality",
+        "showcase"
+      ]
+    },
+    "reference": "references/delivery-contract.md#architecture-diagnosis-offer"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2820,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 7,
+      "routesOverSuggestedBends": 5
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "flow-portable",
+            "from": "flow",
+            "to": "portable",
+            "label": "生成简报",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "id": "app-state",
+            "from": "app",
+            "to": "state",
+            "label": "锁内复核再写",
+            "collectionIndex": 12,
+            "artifactIndex": 13
+          },
+          "point": [
+            999,
+            372
+          ]
+        },
+        {
+          "left": {
+            "id": "flow-portable",
+            "from": "flow",
+            "to": "portable",
+            "label": "生成简报",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "id": "flow-state",
+            "from": "flow",
+            "to": "state",
+            "label": "保存返工步骤",
+            "collectionIndex": 22,
+            "artifactIndex": 23
+          },
+          "point": [
+            826,
+            154
+          ],
+          "sharedNode": "flow"
+        },
+        {
+          "left": {
+            "id": "server-app",
+            "from": "server",
+            "to": "app",
+            "label": "查询与授权操作",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "right": {
+            "id": "cli-learn",
+            "from": "cli",
+            "to": "learn",
+            "label": "提炼证据",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "point": [
+            584,
+            212
+          ]
+        },
+        {
+          "left": {
+            "id": "server-app",
+            "from": "server",
+            "to": "app",
+            "label": "查询与授权操作",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "right": {
+            "id": "app-docs",
+            "from": "app",
+            "to": "docs",
+            "label": "复核后写入",
+            "collectionIndex": 18,
+            "artifactIndex": 19
+          },
+          "point": [
+            704,
+            237
+          ],
+          "sharedNode": "app"
+        },
+        {
+          "left": {
+            "id": "cli-learn",
+            "from": "cli",
+            "to": "learn",
+            "label": "提炼证据",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "right": {
+            "id": "server-project",
+            "from": "server",
+            "to": "project",
+            "label": "编辑并批准",
+            "collectionIndex": 15,
+            "artifactIndex": 16
+          },
+          "point": [
+            556,
+            353
+          ]
+        },
+        {
+          "left": {
+            "id": "learn-project",
+            "from": "learn",
+            "to": "project",
+            "label": "新建待审项",
+            "collectionIndex": 14,
+            "artifactIndex": 15
+          },
+          "right": {
+            "id": "app-docs",
+            "from": "app",
+            "to": "docs",
+            "label": "复核后写入",
+            "collectionIndex": 18,
+            "artifactIndex": 19
+          },
+          "point": [
+            591,
+            402
+          ]
+        },
+        {
+          "left": {
+            "id": "server-project",
+            "from": "server",
+            "to": "project",
+            "label": "编辑并批准",
+            "collectionIndex": 15,
+            "artifactIndex": 16
+          },
+          "right": {
+            "id": "app-docs",
+            "from": "app",
+            "to": "docs",
+            "label": "复核后写入",
+            "collectionIndex": 18,
+            "artifactIndex": 19
+          },
+          "point": [
+            591,
+            353
+          ]
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "flow-portable",
+            "from": "flow",
+            "to": "portable",
+            "label": "生成简报",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "bends": 4,
+          "stretch": 1
+        },
+        {
+          "relationship": {
+            "id": "server-app",
+            "from": "server",
+            "to": "app",
+            "label": "查询与授权操作",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "bends": 3,
+          "stretch": 1.186
+        },
+        {
+          "relationship": {
+            "id": "cli-learn",
+            "from": "cli",
+            "to": "learn",
+            "label": "提炼证据",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "bends": 4,
+          "stretch": 1.211,
+          "directCorridorBlockers": [
+            {
+              "id": "server",
+              "label": "本地 HTTP 服务",
+              "box": [
+                365,
+                188,
+                216,
+                70
+              ]
+            }
+          ]
+        },
+        {
+          "relationship": {
+            "id": "server-project",
+            "from": "server",
+            "to": "project",
+            "label": "编辑并批准",
+            "collectionIndex": 15,
+            "artifactIndex": 16
+          },
+          "bends": 3,
+          "stretch": 1
+        },
+        {
+          "relationship": {
+            "id": "flow-state",
+            "from": "flow",
+            "to": "state",
+            "label": "保存返工步骤",
+            "collectionIndex": 22,
+            "artifactIndex": 23
+          },
+          "bends": 4,
+          "stretch": 1
+        }
+      ],
+      "truncated": false
+    },
+    "hints": [
+      "flow → portable crosses app → state. If the arrows are hard to follow, try moving a branch or return to an open lane across the main path.",
+      "flow → portable and flow → state cross next to flow. If the approaches are hard to distinguish, move node portable or state so the two reach flow from different sides.",
+      "server → app crosses cli → learn. If the arrows are hard to follow, try moving a branch or return to an open lane across the main path.",
+      "server → app and app → docs cross next to app. If the approaches are hard to distinguish, move node server or docs so the two reach app from different sides.",
+      "cli → learn crosses server → project. If the arrows are hard to follow, try moving a branch or return to an open lane across the main path.",
+      "learn → project crosses app → docs. If the arrows are hard to follow, try moving a branch or return to an open lane across the main path.",
+      "server → project crosses app → docs. If the arrows are hard to follow, try moving a branch or return to an open lane across the main path.",
+      "flow → portable needs 4 bends. If the detour is confusing, move node flow or portable to align their centers on one row or column."
+    ],
+    "repair": "Trace each path to its arrowhead at desktop size. Keep clear paths and user-fixed geometry. Only if a path is hard to follow in an editable draft, try one placement repair from references/architecture-layout-repair.md and rerun finalize."
+  }
+}
