@@ -8,3 +8,7 @@ worktrees/
 coverage/
 *.log
 .pnpm-store
+
+# Local launchers in the linked Playground worktree
+/play
+/vibe

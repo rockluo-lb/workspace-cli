@@ -66,6 +66,13 @@ export async function resolveBaseRef(root: string, requested: string, remote = '
 	const git = simpleGit(root);
 	if (!requested.trim() || requested.startsWith('-') || requested.startsWith('origin/-'))
 		throw new AppError('BASE_NOT_FOUND', 'Supply a branch name.');
+	// A fully qualified local branch is explicit, including in offline worktrees with an origin.
+	if (requested.startsWith('refs/heads/')) {
+		const sha = await git.raw(['show-ref', '--verify', '--hash', '--', requested]).catch(() => undefined);
+		if (!sha?.trim())
+			throw new AppError('BASE_NOT_FOUND', `Base branch ${requested} does not exist in this repository.`);
+		return { ref: requested, sha: sha.trim(), warnings: [] };
+	}
 	const wantsRemote = requested.startsWith(`${remote}/`);
 	const name = wantsRemote ? requested.slice(remote.length + 1) : requested;
 	const hasRemote = (await git.getRemotes()).some((item) => item.name === remote);

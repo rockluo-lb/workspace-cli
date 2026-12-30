@@ -1,0 +1,22 @@
+[
+	{
+		"id": "A1",
+		"kind": "decision",
+		"text": "保留夜间值班窗口"
+	},
+	{
+		"id": "A2",
+		"kind": "question",
+		"text": "周末由哪组接手？"
+	},
+	{
+		"id": "A3",
+		"kind": "note",
+		"text": "仅供当班记录"
+	},
+	{
+		"id": "A4",
+		"kind": "decision",
+		"text": "异常先记录再升级"
+	}
+]

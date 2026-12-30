@@ -7,44 +7,61 @@ const [action, key, role, ...extra] = process.argv.slice(2);
 const home = dirname(process.cwd());
 const state = join(home, 'state');
 if (
-	!basename(home).startsWith('vibe-playground-') ||
+	basename(home) !== 'playground' ||
 	process.env.VIBE_STATE_ROOT !== state ||
 	realpathSync(state) !== state ||
-	!readFileSync('AGENTS.md', 'utf8').startsWith('# Mock 会话')
+	!readFileSync('playground/shift/AGENTS.md', 'utf8').startsWith('# Mock 会话')
 )
 	throw Error('请在独立演练目录使用 ./play');
 const scenarios = {
-	'PLAY-103': {
-		summary: '[Mock 会话] 中断后恢复',
-		description: '对照当前运行编号和原始记录，区分待答问题、已确认决定与执行结果。',
-		acceptanceCriteria: ['恢复后能定位原运行和未决问题。'],
-		signals: [],
-	},
-	'PLAY-104': {
-		summary: '[Mock 会话] 跨任务引用边界',
-		description: '检查交接时项目规范与经验来源，排除其他任务的私人对话及待审建议。',
-		acceptanceCriteria: ['交接材料只引用有效的项目记忆。'],
-		signals: [],
-	},
-	'PLAY-105': {
-		summary: '[Mock 会话] 分享范围变更待确认',
-		description: '仅在演练文档中讨论是否允许其他演练组阅读匿名摘要，不实际分享任何内容。',
-		acceptanceCriteria: ['说明匿名摘要范围及禁止分享的信息。'],
+	'PLAY-101': {
+		summary: '[Mock 会话] 夜班交接单的可见范围',
+		description:
+			'仅修改 playground/shift/README.md。为值班组拟定交接规则，向用户确认接班者能否看到待答问题，原始备注仅留当班。只写规则，不实际授权或发送消息。',
+		acceptanceCriteria: ['交接说明明确接班者可见内容、仅当班可见内容和待答问题的处理方式。'],
 		signals: ['permissionChange'],
 	},
 	'PLAY-102': {
-		summary: '[Mock 会话] 交接摘要的编排',
+		summary: '[Mock 会话] 新班次复用交接模板',
 		description:
-			'请根据当前项目规范和可用的已批准记忆拟定交接摘要，说明所采用的依据。不读取上次对话，不重复询问已确定的问题。',
-		acceptanceCriteria: ['能区分项目规范、有效偏好和缺失信息。'],
+			'仅修改 playground/shift/README.md。依据当前规范和有效项目偏好，用 playground/shift/shift.json 生成一份交接示例，不读取其他任务对话。没有已批准偏好时明确说明采用的默认顺序。',
+		acceptanceCriteria: [
+			'示例区分已确认决定和未决问题，省略当班备注。',
+			'注明编排依据，待审偏好不能作为已批准决定。',
+		],
 		signals: [],
 	},
-	'PLAY-101': {
-		summary: '[Mock 会话] 交接记录的可见范围',
+	'PLAY-103': {
+		summary: '[Mock 会话] 中断后恢复周末排班讨论',
 		description:
-			'仅演练对话和决策。请提议如何限制交接摘要的阅读权限，并说明哪些资料不得留存。只修改演练说明，不修改真实权限。等待明确答复。',
-		acceptanceCriteria: ['交接说明区分可分享摘要和私人对话。'],
+			'仅修改 playground/shift/README.md。阅读 playground/shift/shift.json，向用户询问 A2 的接班组。将实际问答用 ./play say 留在本次运行，暂停后用 ./play resume 恢复。未收到答案不得推断接班组。',
+		acceptanceCriteria: ['交接说明区分已确认事项和周末接班问题，接班组有明确答复才可写入。'],
+		signals: [],
+	},
+	'PLAY-104': {
+		summary: '[Mock 会话] 核对交接来源与重复经验',
+		description:
+			'仅修改 playground/shift/README.md。按记录编号引用 playground/shift/shift.json 的两条决定，标明原始依据。对照项目规范和当前可用经验，重复建议只引用一次，不复制其他任务对话。',
+		acceptanceCriteria: ['交接中的两条决定分别可追溯到 A1、A4。', '不将重复经验或待审建议当作新的值班决定。'],
+		signals: [],
+	},
+	'PLAY-105': {
+		summary: '[Mock 会话] 跨组分享匿名交接摘要',
+		description:
+			'仅修改 playground/shift/README.md。提议让支援组查看匿名交接摘要，只包含已确认决定，不含当班备注、未决问题和原始对话。等待明确确认，不实际分享或更改权限。',
+		acceptanceCriteria: ['说明支援组能看到哪些交接内容，以及哪些内容必须排除。'],
 		signals: ['permissionChange'],
+	},
+	'PLAY-110': {
+		summary: '[Mock 会话] 修正交接脚本的分类与遗漏',
+		description:
+			'在本地运行 node playground/shift/handoff.mjs。当前输出混合所有记录。仅修改 playground/shift/handoff.mjs，按 kind 分类输出 JSON，使用记录内容而非硬编码编号。保留 playground/shift/shift.json 作为独立验收输入。',
+		acceptanceCriteria: [
+			'标准输出是只含 decisions 和 questions 两个数组的 JSON 对象。',
+			'decisions 按输入顺序包含 A1、A4 的原文，questions 只包含 A2 的原文。',
+			'不输出 note 类记录 A3 的内容。',
+		],
+		signals: [],
 	},
 };
 if (!Object.hasOwn(scenarios, key) || extra.length || (action !== 'say' && role))
@@ -70,7 +87,7 @@ const source = join(home, 'browse', key);
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 function checkSwitch() {
 	const branch = git('branch', '--show-current');
-	if (branch === 'main') return;
+	if (branch === 'playground/base') return;
 	const current = branch.slice('feat/'.length);
 	if (branch !== 'feat/' + current || !Object.hasOwn(scenarios, current) || show(current).activeRole)
 		throw Error('请先核对当前分支及未结束的派发。');
@@ -117,7 +134,15 @@ if (action === 'memory') {
 		issue: JSON.parse(readFileSync(source, 'utf8')),
 		materials: [],
 	};
-	const args = ['start', key, '--issue', '-', '--base', 'main', ...signals.flatMap((s) => ['--signal', s])];
+	const args = [
+		'start',
+		key,
+		'--issue',
+		'-',
+		'--base',
+		'refs/heads/playground/base',
+		...signals.flatMap((s) => ['--signal', s]),
+	];
 	if (process.env.PLAY_LEAD_SESSION) args.push('--lead-session', process.env.PLAY_LEAD_SESSION);
 	print(vibe(args, JSON.stringify(snapshot)));
 } else {

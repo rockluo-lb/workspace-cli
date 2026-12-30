@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { learnLessons } from '../dist/src/core/memory/backend.js';
 import { resolveWorkspaceStateDir, withStateBaseDir, workspaceId } from '../dist/src/core/shared/state-paths.js';
 
-const samples = [
+const memorySamples = [
 	[
 		'PLAY-103',
 		'lead',
@@ -39,9 +39,40 @@ export async function populate(root, state, env) {
 	const vibe = (args, input) => run('./vibe', [...args, '--json'], input);
 	const scope = workspaceId(root);
 	console.log('Mock 项目', scope, root);
-	for (const [key, role, topic, value, review, finding] of samples) {
-		if (existsSync(join(resolveWorkspaceStateDir(root, state), 'tasks', key))) continue;
-		const started = run('./play', ['start', key]);
+	const start = (key) =>
+		existsSync(join(resolveWorkspaceStateDir(root, state), 'tasks', key))
+			? undefined
+			: run('./play', ['start', key]);
+	start('PLAY-101');
+	start('PLAY-102');
+	const coding = start('PLAY-110');
+	if (coding) {
+		const criteria = coding.records.find((r) => r.title === 'Build Context').value.acceptanceCriteria;
+		const summary = '按 kind 输出交接决定和问题，过滤当班备注，保留原文和顺序。';
+		vibe(
+			['plan', 'PLAY-110', '--from', '-'],
+			JSON.stringify({
+				summary,
+				spec: {
+					objective: summary,
+					verificationMethods: Object.fromEntries(criteria.map((c) => [c.id, ['integration']])),
+				},
+				steps: [
+					{
+						title: '分类交接记录',
+						description: summary,
+						expectedFiles: ['playground/shift/handoff.mjs'],
+						acceptanceIds: criteria.map((c) => c.id),
+						verifyCommands: ['node playground/shift/handoff.mjs'],
+					},
+				],
+			})
+		);
+		vibe(['review', 'PLAY-110']);
+	}
+	for (const [key, role, topic, value, review, finding] of memorySamples) {
+		const started = start(key);
+		if (!started) continue;
 		vibe([
 			'memory',
 			'propose',
@@ -77,7 +108,8 @@ export async function populate(root, state, env) {
 
 		if (key === 'PLAY-105') {
 			const id = started.records.find((r) => r.title === 'Build Context').value.acceptanceCriteria[0].id;
-			const summary = '仅在 README.md 中讨论跨组查看匿名摘要的范围，不实际开放权限。';
+			const summary =
+				'仅在 playground/shift/README.md 说明支援组可阅读已确认决定的匿名交接摘要，排除备注、未决问题和原始对话，不实际开放权限。';
 			const result = vibe(
 				['plan', key, '--from', '-'],
 				JSON.stringify({
@@ -87,7 +119,7 @@ export async function populate(root, state, env) {
 						{
 							title: '说明跨组摘要边界',
 							description: summary,
-							expectedFiles: ['README.md'],
+							expectedFiles: ['playground/shift/README.md'],
 							acceptanceIds: [id],
 							verifyCommands: ['git diff --check'],
 						},
