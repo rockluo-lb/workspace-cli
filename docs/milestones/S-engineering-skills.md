@@ -1,6 +1,6 @@
 # S 系列 · 研发能力与实施去向
 
-[返回里程碑总览](../vibe-milestones.md) · S1～S5 已整合，S6.1～S6.4 已实施，S6.5～S6.9 待执行
+[返回里程碑总览](../vibe-milestones.md) · S1～S5 已整合，S6.1～S6.5 已实施，S6.6～S6.9 待执行
 
 原提案见 `eb53bd8` 的 `docs/vibe-milestones.md`。自 `b499c5a` 起，S1～S5 的目标由 [A 系列](A-workflow-optimization.md) 和 [K 系列](K-project-knowledge.md) 承接，验收以实际落地的设计为准。旧清单中的候选实现不再单独排期。
 
@@ -73,7 +73,7 @@ node "$HOME/.dsh/skills/archify/bin/archify.mjs" code-analysis prepare "$PWD" --
 以 `0b99209` 的[架构图](../../.archify/architecture-workspace-cli-20261230-152503/workspace-cli-architecture.html)和 Archify 3.5 TypeScript 诊断为基线。277 个文件，0 错误、40 警告、76 信息。优先核对 3 条恢复风险，再按职责处理 16 条复杂度警告。其余 21 条随业务变化复核或保留。不以警告清零为目标。
 
 - [x] **S6.4 工作流状态一致性（P1）**。`bb6f9d9` 修复首次规划和重规划的中断恢复，统一 Git 提交检查，区分派发登记中和已就绪。复现及复测见下方记录。
-- [ ] **S6.5 任务恢复与人工决策（P2）**。梳理 `pendingDecision`、`resumeFromState`、`taskGuidance`、`registerDecisionCommand` 和 `waitDecision`。集中审批有效性和动作优先级，保留查询展示与当前执行资格的区别。对照 CLI 和面板检查组合审批、等待期间换版、活跃会话、切换分支和过期证据。
+- [x] **S6.5 任务恢复与人工决策（P2）**。`f21d6c3` 校验组合审批完整性，统一活跃派发期间的恢复指引，区分历史验收结果与当前复审资格。复现及复测见下方记录。
 - [ ] **S6.6 派发简报（P2）**。分离 `buildBrief` 的派发资格与材料准备、`assembleBrief` 的规则及上下文组装。复用 `roleMaterials` 和 `selectMemory`。固定输入逐角色比对来源顺序、必读项、快照、哈希输入及完整和精简简报。
 - [ ] **S6.7 验收复用与增量评审（P2）**。在 `repairEvidence`、`reviewBase`、`acceptFile`、`verifyTask` 间复用快照、提交和范围核验，分别维护评审及验收资格。覆盖失败发现关联、局部修复、共享影响、截图缺失和过期命令。提交结果时复核，证据不足回到完整评审或重新验收。
 - [ ] **S6.8 记忆召回与学习状态（P2）**。分离 `recall`、`addLessons`、`learning.ts` 的 `project` 中的资格、相关性、排序和暂停恢复判断。固定数据比对候选顺序、排除原因、预算与角色限制，验证私人和项目隔离、任务排除、无 FTS5 与记忆不可用场景。保持存储结构和权重。
@@ -103,6 +103,28 @@ Archify 3.5 复用上方基线图与 TS 规则，`prepare` 退出 0，耗时 5.1
 | `generatePlan`              |         45 |           19 | 替换资格 9、需求与验收映射 13、进度推导 9 |
 | `registerResumeCommand`     |         28 |           14 | 恢复命令 16、共享提交检查 12              |
 | `PortableWorkflow.dispatch` |         32 |           11 | Dev 派发准备 8、独占登记 17               |
+
+### S6.5 复现与复测
+
+以 `bb1fb5c` 为修复前版本，在临时 Git 仓库和独立 `VIBE_STATE_ROOT` 中对照 CLI 与面板查询、写入接口。使用隔离数据构造待审批与活跃派发并存的状态，不改真实任务。
+
+| 场景                                                     | 修复前                                                                             | `f21d6c3` 复测                                                                                                       |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| [组合审批](../../src/core/approval/decision.ts)          | 直接调用核心接口时遗漏架构摘要仍写入 1 条回执。CLI 已拒绝只同意需求的回复。        | 缺少摘要写入 0 条。聊天和面板分别确认均写入需求、架构两条回执，重放返回 `DECISION_EXPIRED`。                         |
+| [活跃派发](../../src/core/orchestrator/task-recovery.ts) | 编码 Worker 运行时，`resume` 和 `decision` 提示 `ASK_USER`，面板没有可用审批按钮。 | 两条命令均返回 `WAIT_WORKER`，`show` 和面板显示 `Developing`、`wait`，继续禁用审批。                                 |
+| [历史交付](../../src/application/queries/status.ts)      | 验收后任务分支新增提交，工作区未清理或切到其他分支时仍提示直接复审。               | 保留已通过的验收结果。任务分支干净时提示复审，有未提交修改时提示恢复，其他分支提示切回。必跑命令变化时提示重新验证。 |
+
+[只读审批等待](../../src/cli/commands/wait-decision.ts) 在计划或运行 ID 变化时均返回 `changed`，另核对超时、面板要求调整和批准结果。变更文件 ESLint、`pnpm typecheck`、`pnpm build`、`pnpm test --maxWorkers=4` 均退出 0，最终全量回归 54 个文件、263 项通过。未连接真实 Jira 或原生 Worker，未做浏览器视觉与交互式终端确认测试。
+
+Archify 3.5 沿用基线图和 TS 规则，`prepare` 耗时 5.42 秒，退出 0。分析 278 个文件，0 解析错误，0 错误、32 警告、85 信息。与 S6.4 相比消除以下 5 条警告，无新增警告。仍有 39 条未知目标依赖，未配置分层规则。快照 `bb6dccdcba36ec191dc166d694cac53e2e532a517a73ac6bb6ec7c583c10f518`。
+
+| 函数                      | 原圈复杂度 | 当前圈复杂度 | 拆分出的主要职责                               |
+| ------------------------- | ---------: | -----------: | ---------------------------------------------- |
+| `resumeFromState`         |         47 |           16 | 本地状态分流 15、编码与提交判断 13、活跃派发 5 |
+| `taskGuidance`            |         35 |           17 | 交付指引 12                                    |
+| `registerDecisionCommand` |         35 |           17 | 参数校验与模式选择 16                          |
+| `waitDecision`            |         32 |           14 | 等待结果判定 15                                |
+| `pendingDecision`         |         29 |           10 | 审批原因 13、审批请求与回执核对 8              |
 
 ## 原始参考
 
