@@ -88,7 +88,7 @@
 .track li + li:after {
 	content: '';
 	position: absolute;
-	top: 50%;
+	top: 40px;
 	background: var(--line);
 }
 .track li + li:before {
@@ -203,6 +203,10 @@
 	text-align: center;
 	padding-top: 18px;
 }
+.track:has(.node[aria-expanded='true']) + .loop button::before,
+.track:has(.node[aria-expanded='true']) + .loop button::after {
+	display: none;
+}
 .loop button::before {
 	content: '';
 	position: absolute;
@@ -263,6 +267,20 @@
 	cursor: pointer;
 	padding: 0;
 }
+.node[aria-expanded] small::after {
+	content: '';
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	margin: 0 0 3px 8px;
+	border-right: 1.5px solid;
+	border-bottom: 1.5px solid;
+	transform: rotate(45deg);
+}
+.node[aria-expanded='true'] small::after {
+	transform: translateY(3px) rotate(225deg);
+}
+.node[aria-expanded='true'],
 .node:hover {
 	border-color: currentColor;
 	box-shadow: 0 3px 10px #253b6720;

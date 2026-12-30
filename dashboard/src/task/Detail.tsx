@@ -3,13 +3,11 @@ import { Alert, Drawer, message, Spin, Tabs, Tag } from 'antd';
 import { Fragment, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import type { Overview } from '../../../src/contracts/dashboard';
-import { agentState } from '../../../src/contracts/task-activity';
 import { detail } from '../api/tasks';
 import { Disclosure } from '../shared/Disclosure';
 import { decisionTitle, eventLabel, label, statusLabels } from '../shared/taskLabels';
 import { Acceptance } from './acceptance/Acceptance';
 import { DispatchLog, HostTools, TaskTimeline } from './Activity';
-import { AgentPanel } from './AgentPanel';
 import { Decision } from './Decision';
 import s from './Detail.module.css';
 import { DetailIcon } from './DetailIcon';
@@ -138,7 +136,7 @@ export default function Detail({ data }: { data: Overview }) {
 				</div>
 			</div>
 			<WorkflowPanel
-				workerState={active ? agentState(active, observedAt) : undefined}
+				now={observedAt}
 				onTodos={(token) => setTodoRun({ run: runKey, token })}
 				onNavigate={(view) => {
 					changeView(view);
@@ -151,7 +149,6 @@ export default function Detail({ data }: { data: Overview }) {
 				task={task}
 				syncing={q.isPlaceholderData}
 			/>
-			<AgentPanel task={task} now={observedAt} />
 			<TodoList
 				syncing={q.isPlaceholderData}
 				open={todoRun?.run === runKey}

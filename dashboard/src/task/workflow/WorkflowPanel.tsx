@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Task } from '../../../../src/contracts/dashboard';
 import { devLabel } from '../../../../src/contracts/dev';
+import { agentState } from '../../../../src/contracts/task-activity';
 import { decisionTitle, label } from '../../shared/taskLabels';
 import { Repairs } from './Repairs';
+import { StageAgents } from './StageAgents';
 import s from './WorkflowPanel.module.css';
-import { returnsFor, stages, workflowProgress } from './workflowProgress';
+import { returnsFor, roles, stages, workflowProgress } from './workflowProgress';
 const stageLabels = {
 	sync: '同步中',
 	stopped: '已终止',
@@ -95,14 +97,14 @@ const actions = new Map(
 );
 
 export function WorkflowPanel({
-	workerState,
+	now,
 	onTodos,
 	task,
 	syncing,
 	onNavigate,
 }: {
 	task: Task;
-	workerState?: string;
+	now: number;
 	syncing: boolean;
 	onNavigate: (view: string) => void;
 	onTodos: (token: string) => void;
@@ -116,6 +118,10 @@ export function WorkflowPanel({
 	}
 
 	const { index, state, active } = workflowProgress(task, syncing);
+	const workerState = active && agentState(active, now);
+	const [selection, setSelection] = useState<{ dispatch?: string; stage: number | null }>();
+	const dispatch = active?.id ?? task.attempts[0]?.id;
+	const expanded = selection && selection.dispatch === dispatch ? selection.stage : active && roles.get(active.role);
 	const labels = { ...stageLabels, running: workerState ? label(workerState) : stageLabels.running };
 	const { committed, total } = task.steps;
 	const open = task.plan?.steps.filter((step) => step.status !== 'committed') ?? [];
@@ -165,6 +171,9 @@ export function WorkflowPanel({
 					<div className={s.canvas}>
 						<ol className={s.track}>
 							{stages.map((title, i) => {
+								const attempts = task.attempts.filter((a) => roles.get(a.role) === i);
+								const expandable = attempts.length > 0;
+								const shown = expandable && expanded === i;
 								const status = i === index ? state : i < index ? 'done' : 'future';
 								return (
 									<li
@@ -178,7 +187,16 @@ export function WorkflowPanel({
 										data-state={status}
 										aria-current={i === index ? 'step' : undefined}
 									>
-										<button type="button" className={s.node} onClick={() => navigate(i)}>
+										<button
+											type="button"
+											className={s.node}
+											aria-expanded={expandable ? shown : undefined}
+											onClick={() =>
+												expandable
+													? setSelection({ dispatch, stage: shown ? null : i })
+													: navigate(i)
+											}
+										>
 											<b>
 												<Icon
 													state={
@@ -198,6 +216,15 @@ export function WorkflowPanel({
 													: labels[status]}
 											</small>
 										</button>
+										{shown && (
+											<StageAgents
+												key={title}
+												attempts={attempts}
+												task={task}
+												now={now}
+												onNavigate={() => navigate(i)}
+											/>
+										)}
 									</li>
 								);
 							})}

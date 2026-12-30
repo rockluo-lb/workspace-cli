@@ -1,0 +1,94 @@
+.branch {
+	position: relative;
+	margin: 18px calc(-100% - var(--gap)) 0;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: white;
+	color: #203456;
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+.branch::before {
+	content: '';
+	position: absolute;
+	bottom: 100%;
+	left: 50%;
+	height: 18px;
+	border-left: 2px solid var(--line);
+}
+.branch button {
+	display: block;
+	margin: 0 auto;
+	padding: 8px;
+	color: var(--blue);
+	background: none;
+	border: 0;
+	cursor: pointer;
+	font-size: 12px;
+}
+.branch button:hover {
+	text-decoration: underline;
+}
+@container (max-width:940px) {
+	.branch {
+		margin-inline: 0;
+	}
+}
+.line {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.time,
+.meta,
+.record small {
+	color: #586983;
+	font-size: 12px;
+}
+.agent {
+	border-bottom: 1px solid #e5ebf5;
+}
+.agent[data-active='true'] .state {
+	font-weight: 600;
+}
+.agent summary {
+	cursor: pointer;
+	display: grid;
+	gap: 5px;
+	padding: 10px 14px;
+	list-style: none;
+}
+.agent summary::-webkit-details-marker {
+	display: none;
+}
+
+.state {
+	font-size: 12px;
+	color: #4660c0;
+}
+.state[data-verdict='pass'] {
+	color: #047452;
+}
+.state[data-verdict='fail'],
+.state[data-verdict='blocked'] {
+	color: #ad480d;
+}
+.objective,
+.record {
+	font-size: 13px;
+	line-height: 1.55;
+}
+.meta {
+	color: #3653bf;
+}
+.meta::after {
+	content: ' ▾';
+}
+.agent[open] .meta::after {
+	content: ' ▴';
+}
+.record {
+	padding: 10px 14px;
+	border-top: 1px solid #e0e6f0;
+}

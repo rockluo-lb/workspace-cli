@@ -1,7 +1,7 @@
 import type { Task } from '../../../../src/contracts/dashboard';
 
 export const stages = ['需求分析', '方案规划', '计划评审', '编码开发', '分支评审', '最终验证', '交付'] as const;
-const roles = new Map([
+export const roles = new Map([
 	['plan-review', 2],
 	['coding', 3],
 	['repair', 3],
