@@ -128,6 +128,8 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 				const omitted = { ineligible: 0, unrelated: 0, conflict: 0, budget: 0, duplicate: 0 };
 				const candidates: Candidate[] = [];
 				const files = new Set(input.files.map((file) => file.replace(/^\.\//, '')));
+				const folders = new Set([...files].flatMap((file) => file.split('/').slice(0, -1)));
+				const query = normalized(input.query);
 				const keys = [...new Set([...terms(input.query, 32), ...terms([...files].join(' '), 16)])];
 				const matches = (text: string) => {
 					const tokens = new Set(terms(text, 256));
@@ -165,9 +167,22 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 							omitted.ineligible++;
 							continue;
 						}
+						const module = row.knowledge?.module;
+						if (
+							module &&
+							!folders.has(module) &&
+							!new RegExp(
+								'(?:^|[^a-z0-9_-])' + module.replaceAll('-', '[ -]') + '(?=$|[^a-z0-9_-])',
+								'u'
+							).test(query)
+						) {
+							omitted.unrelated++;
+							continue;
+						}
 						const suggestion = evidence.find((e) => e.suggestion)?.suggestion;
 						const text = row.knowledge
 							? [
+									row.knowledge.module,
 									row.knowledge.title,
 									row.knowledge.scenario,
 									info?.text,
@@ -197,7 +212,14 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 							omitted.unrelated++;
 							continue;
 						}
-						const rank = lessonRank(input.role, row.kind);
+						const category = row.knowledge?.category;
+						const rank =
+							(category === '组件' && input.role === 'coding') ||
+							(category === '业务' && input.role === 'lead') ||
+							(category === '规范' && input.role.endsWith('-review')) ||
+							category === '验证'
+								? 4
+								: lessonRank(input.role, row.kind);
 						candidates.push({
 							id: row.id,
 							scope: row.scope,

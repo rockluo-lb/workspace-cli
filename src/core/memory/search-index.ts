@@ -15,7 +15,9 @@ export function indexLesson(db: Db, id: string, text: string, root?: string) {
 	if (raw && raw !== '{}') {
 		const meta = knowledgeMeta.parse(JSON.parse(String(raw)));
 		const rule = meta.published && root ? publishedRule(root, meta) : text;
-		text = [meta.title, meta.scenario, rule, meta.published ? meta.target : undefined].filter(Boolean).join(' ');
+		text = [meta.module, meta.title, meta.scenario, rule, meta.published ? meta.target : undefined]
+			.filter(Boolean)
+			.join(' ');
 	}
 	for (const path of text.match(/(?:[\w.-]+\/)+[\w.-]+\.\w+\b/g) ?? []) indexEntity(db, id, 'file', path);
 	const suggestions = db

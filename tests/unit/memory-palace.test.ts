@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { learnLessons, learning } from '../../src/core/memory/backend.js';
+import { learnLessons, learning, setLessonStatus } from '../../src/core/memory/backend.js';
 import { resolveIdentity } from '../../src/core/memory/identity.js';
 import { distill } from '../../src/core/memory/knowledge.js';
 import { learningView, revise } from '../../src/core/memory/learning.js';
@@ -268,4 +268,29 @@ it('matches full guidance lines, merges equivalent evidence and surfaces conflic
 	expect((await learning(root)).filter((i) => i.knowledge)).toMatchObject([
 		{ id, tasks: ['PJ-1', 'PJ-2'], knowledge: { boundary: '仅限结算' } },
 	]);
+});
+
+it('keeps module knowledge scoped to the requested business and verification methods exclusive to verify', async () => {
+	await enable();
+	const sources = [await sourceFor('PJ-1')];
+	const draft = { ...ruleDraft, sources, module: 'symbol-list', rule: 'Drawer 保存后刷新' };
+	await distill(root, [
+		draft,
+		{ ...draft, module: 'email-servers' },
+		{ ...draft, category: '验证', rule: 'Drawer 截图核对' },
+	]);
+	const candidates = (await learning(root)).filter((i) => i.knowledge);
+	expect(candidates).toHaveLength(3);
+	for (const item of candidates) await setLessonStatus(root, item.id, 'approved', item.revision);
+	const business = candidates.find((i) => i.knowledge?.category === '业务' && i.knowledge.module === 'symbol-list')!;
+	expect((await recall(root, input))?.selected).toEqual([]);
+	expect((await recall(root, { ...input, files: ['src/symbol-list-extra/index.ts'] }))?.selected).toEqual([]);
+	const scoped = { ...input, files: ['src/view/symbol-list/index.ts'] };
+	expect((await recall(root, scoped))?.selected.map((i) => i.id)).toEqual([business.id]);
+	expect((await recall(root, { ...input, query: 'Symbol List' }))?.selected.map((i) => i.id)).toEqual([business.id]);
+	expect((await recall(root, { ...scoped, role: 'verify' }))?.selected).toHaveLength(2);
+	expect((await recall(root, { ...scoped, role: 'branch-review' }))?.selected.map((i) => i.id)).toEqual([
+		business.id,
+	]);
+	expect((await recall(root, { ...scoped, task: 'PJ-1' }))?.selected).toEqual([]);
 });

@@ -8,7 +8,14 @@ import { normalized } from './terms.js';
 
 export function knowledgeId(scope: string, knowledge: NonNullable<LessonRecord['knowledge']>, rule: string) {
 	return digest(
-		JSON.stringify(['knowledge', scope, knowledge.category, normalized(knowledge.scenario), normalized(rule)])
+		JSON.stringify([
+			'knowledge',
+			scope,
+			knowledge.category,
+			...(knowledge.module ? [knowledge.module] : []),
+			normalized(knowledge.scenario),
+			normalized(rule),
+		])
 	).slice(0, 12);
 }
 

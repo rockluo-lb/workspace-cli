@@ -45,6 +45,7 @@ export function KnowledgePanel({
 			(!category || i.knowledge?.category === category) &&
 			[
 				i.text,
+				i.knowledge?.module,
 				i.knowledge?.title,
 				i.knowledge?.scenario,
 				i.knowledge?.target,
@@ -165,6 +166,7 @@ export function KnowledgePanel({
 								<div className={s.heading}>
 									<div className={s.tags}>
 										<Tag color="blue">{meta.category}</Tag>
+										{meta.module && <Tag>{meta.module}</Tag>}
 										<span>{item.tasks.join('、')}</span>
 										{meta.target && !meta.published && (
 											<Tag>

@@ -22,6 +22,12 @@ export const knowledgeMeta = z.strictObject({
 		.string()
 		.regex(/^[a-f0-9]{64}$/)
 		.optional(),
+	module: z
+		.string()
+		.min(3)
+		.max(80)
+		.regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/)
+		.optional(),
 	category: z.enum(['规范', '业务', '组件', '验证']),
 	title: line.max(48),
 	scenario: line,
@@ -63,5 +69,5 @@ export const knowledgeEdit = draftSchema.pick({
 export type KnowledgeEdit = z.infer<typeof knowledgeEdit>;
 
 export function sameKnowledgeTopic(a: KnowledgeMeta, b: KnowledgeMeta) {
-	return a.category === b.category && a.scenario === b.scenario && a.title === b.title;
+	return a.module === b.module && a.category === b.category && a.scenario === b.scenario && a.title === b.title;
 }

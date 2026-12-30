@@ -38,6 +38,7 @@ function equivalent(rows: LessonRecord[], meta: KnowledgeMeta, text: string) {
 	return rows.find(
 		(r) =>
 			r.knowledge?.category === meta.category &&
+			r.knowledge.module === meta.module &&
 			normalized(r.knowledge.scenario) === normalized(meta.scenario) &&
 			ruleLine(r.text) === ruleLine(text)
 	);
@@ -156,6 +157,7 @@ export function editAndApprove(root: string, revision: string, fields: Knowledge
 			const knowledge: KnowledgeMeta = {
 				...meta,
 				category: item.knowledge.category,
+				module: item.knowledge.module,
 				strategy: 'rewrite',
 				...(item.knowledge.target && { target: item.knowledge.target }),
 			};
