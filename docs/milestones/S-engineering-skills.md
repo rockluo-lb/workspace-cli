@@ -150,6 +150,21 @@ Archify 3.5 沿用基线图和 TS 规则，`prepare` 耗时 5.72 秒，退出 0�
 | [PortableWorkflow.buildBrief](../../src/core/portable/workflow.ts) |         31 |            7 | 接管条件 9、派发资格 10、评审材料 7                            |
 | [assembleBrief](../../src/core/portable/brief.ts)                  |         49 |           15 | 固定定义 7、项目规则 7、记忆 6、评审来源 4、角色字段 7、提示 8 |
 
+#### 演练工作树与 Dashboard 调整后复核
+
+在 `f0ffbef` 复核 `6750004` 的实现。CLI 简报和派发入口均复用 Portable 的派发资格、评审材料及来源组装逻辑。恢复上述四个隔离快照，重放六份简报及五条拒绝路径。41 个文件与 `7dfe262`、`6750004` 两版逐字节一致，未复现派发缺陷，保留现有实现。仍限单步骤本地任务，未连接 Jira 或真实 Worker。全仓 ESLint、类型检查、构建及全量回归均退出 0，54 个文件、263 项通过。
+
+直接扫描仓库根目录耗时 6.35 秒，计入 `.vibe/playground/workspace` 的 279 个文件。559 个文件产生 58 条复杂度警告，两份工作树各 29 条，合并统计还掩盖了原有的模块集中度警告。为保留正在演练的现场，按同一架构图和 TS 规则在当前提交的干净副本复测。该方法仅覆盖已提交内容，副本的 origin 需与原仓库一致以通过架构图来源校验。
+
+```sh
+OUT=$(mktemp -d)
+git clone --quiet --no-hardlinks --single-branch . "$OUT/repo"
+git -C "$OUT/repo" remote set-url origin "$(git remote get-url origin)"
+node "$HOME/.dsh/skills/archify/bin/archify.mjs" code-analysis prepare "$OUT/repo" --language ts --locale zh-CN --ir "$OUT/repo/.archify/architecture-workspace-cli-20261230-152503/candidate.json" --out "$OUT/report"
+```
+
+干净副本 `prepare` 耗时 2.61 秒，退出 0。280 个文件，0 解析错误，0 错误、30 警告、88 信息。与原 S6.6 对比，29 条函数复杂度警告和 1 条 `src/core` 集中度警告均无增减。`buildBrief`、`assembleBrief` 圈复杂度仍为 7、15。39 条未知目标依赖，未配置分层规则。快照 `96dba28b3748d2e73fee443e48efa3e31335c231b210278b690df2b837bf1cdd`。
+
 ## 原始参考
 
 - [Cursor pstack](https://github.com/cursor/plugins/tree/main/pstack) 提供目标复述、验证方法、纠错与规范精简的参考。
