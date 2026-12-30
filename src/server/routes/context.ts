@@ -5,8 +5,7 @@ export const api = '/api/v1';
 export type RouteContext = {
 	app: FastifyInstance;
 	playground?: typeof playground;
-	root: string;
 	host: string;
 	csrf: string;
-	queries: Awaited<ReturnType<typeof dashboardQueries>>;
+	project(): { root: string; queries: Awaited<ReturnType<typeof dashboardQueries>> };
 };

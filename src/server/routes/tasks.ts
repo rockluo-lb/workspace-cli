@@ -4,20 +4,26 @@ import { redact } from '../../application/queries/files.js';
 import { dashboardRoot, taskWorkspaces } from '../../application/queries/task-workspaces.js';
 import { keySchema } from '../../contracts/dashboard.js';
 import { api, type RouteContext } from './context.js';
-export function registerTasksRoutes({ app, root, queries, playground }: RouteContext) {
+export function registerTasksRoutes({ app, project, playground }: RouteContext) {
 	const sections = ['plan', 'timeline', 'attempts', 'reviews', 'acceptance'] as const;
 	app.get(api + '/overview', async () => {
-		const [overview, playgrounds] = await Promise.all([queries.overview(), playground?.playgroundTasks() ?? []]);
+		const [overview, playgrounds] = await Promise.all([
+			project().queries.overview(),
+			playground?.playgroundTasks() ?? [],
+		]);
 		return { ...overview, playgrounds };
 	});
-	app.get(api + '/tasks', async () => (await queries.overview()).tasks);
-	app.get(api + '/decisions', async () => (await queries.overview()).tasks.filter((t) => t.pendingDecision));
+	app.get(api + '/tasks', async () => (await project().queries.overview()).tasks);
+	app.get(api + '/decisions', async () =>
+		(await project().queries.overview()).tasks.filter((t) => t.pendingDecision)
+	);
 	app.get<{ Params: { key: string } }>(api + '/lookup/:key', async (req, reply) => {
 		if (!keySchema.safeParse(req.params.key).success) return reply.code(400).send();
 		return (await taskWorkspaces(req.params.key)).map(({ id, name }) => ({ id, name: redact(name) }));
 	});
 	async function readTask(key: string, query: unknown) {
 		keySchema.parse(key);
+		const { root, queries } = project();
 		const { workspace } = z
 			.object({
 				workspace: z

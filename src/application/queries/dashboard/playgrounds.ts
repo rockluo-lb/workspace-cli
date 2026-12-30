@@ -1,7 +1,6 @@
 import type { Summary } from '../../../contracts/dashboard.js';
 import { playgroundProject } from '../../../core/shared/playground.js';
 import { dashboardQueries } from '../dashboard.js';
-import { taskWorkspaces } from '../task-workspaces.js';
 
 export async function dashboardPlayground() {
 	if (process.env.VIBE_STATE_ROOT || !process.getuid) return;
@@ -21,16 +20,6 @@ export async function playgroundTasks(): Promise<Summary[]> {
 	} catch {
 		return [];
 	}
-}
-
-export async function playgroundWorkspace(key?: string, workspace?: string) {
-	if (!key?.startsWith('PLAY-')) return;
-	// Preserve normal project selection when the same key exists in a real workspace.
-	if (!workspace && (await taskWorkspaces(key)).length) return;
-	const match = (await playgroundTasks()).find(
-		(task) => task.jiraKey === key && (!workspace || workspace === task.workspace)
-	);
-	return match?.workspace;
 }
 
 export async function playgroundDetail(workspace: string, key: string) {

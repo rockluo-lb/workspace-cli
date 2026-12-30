@@ -5,12 +5,25 @@ import { Link, NavLink, Route, Routes, useLocation, useMatch } from 'react-route
 import { client } from './api/client';
 import { overview } from './api/tasks';
 import s from './shared/style.module.css';
+import { WorkspaceMatches } from './task/WorkspaceMatches';
 
 const Home = lazy(() => import('./overview/Home'));
 const Palace = lazy(() => import('./memory/Palace'));
 const Detail = lazy(() => import('./task/Detail'));
 
 export function App() {
+	const key = useMatch('/tasks/:key')?.params.key;
+	const search = useLocation().search;
+	if (key && new URLSearchParams(search).get('choose') === '1')
+		return (
+			<main>
+				<WorkspaceMatches taskKey={key} />
+			</main>
+		);
+	return <Dashboard />;
+}
+
+function Dashboard() {
 	const [connected, setConnected] = useState(false);
 	const location = useLocation();
 	const project = new URLSearchParams(location.search).get('workspace');

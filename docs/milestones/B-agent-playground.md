@@ -27,7 +27,7 @@
 
 在主工作区与演练工作树核对 `git rev-parse --path-format=absolute --git-common-dir`，两者均指向 Vibe 的同一个 Git 目录。重复生成后六份进度文件哈希不变。当时的 Dashboard 概览和详情接口读到 6 条只读演练任务，正式任务列表无重叠。恢复 PLAY-105 返回人工确认，PLAY-110 返回独立计划评审。全量回归 54 个文件、263 项通过。未代替宿主执行评审、批准或提交任务结果。
 
-当前使用 `vibe dashboard --dev` 在正式项目之外查看演练任务和项目记忆。默认面板不加载演练数据。演练工作树的 `./vibe dashboard --allow-approvals` 仍使用专属状态目录。
+当前使用 `vibe dashboard --dev` 在正式项目之外查看演练任务和项目记忆。默认面板不加载演练数据。演练工作树的 `./vibe dashboard` 仍使用专属状态目录。
 
 ## 历史样本核对
 

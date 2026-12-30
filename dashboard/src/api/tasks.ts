@@ -15,6 +15,16 @@ export async function lookup(key: string) {
 		.array(z.object({ id: z.string().regex(/^[a-f0-9]{12}$/), name: z.string() }))
 		.parse(await (await request('/lookup/' + encodeURIComponent(key))).json());
 }
+export async function selectProject(key: string, workspace: string) {
+	const { csrf } = await (await request('/csrf')).json();
+	const response = await fetch(api + '/project', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', 'X-Vibe-CSRF': csrf },
+		body: JSON.stringify({ key, workspace }),
+	});
+	if (!response.ok) throw Error('任务已变化或本次面板已选定项目，请重新启动工作台。');
+}
+
 function taskRoute(key: string, workspace?: string | null, artifact?: string) {
 	const path = '/tasks/' + encodeURIComponent(key) + (artifact ? '/artifacts/' + encodeURIComponent(artifact) : '');
 	return workspace ? path + '?workspace=' + encodeURIComponent(workspace) : path;

@@ -66,5 +66,5 @@ if (demo) {
 console.log(`演练工作区  ${root}
 独立状态目录  ${state}
 宿主在该工作区先读 ./vibe skill，${demo ? '恢复执行 ./play resume PLAY-105' : '新任务使用 ./play start PLAY-101，已有任务使用 ./play resume PLAY-101'}
-工程师另开终端执行  cd ${quote(root)} && ./vibe dashboard --allow-approvals --port 8797
+工程师另开终端执行  cd ${quote(root)} && ./vibe dashboard --port 8797
 关闭面板按 Ctrl+C。再次初始化复用当前仓库，演练数据独立保存在上述目录。`);

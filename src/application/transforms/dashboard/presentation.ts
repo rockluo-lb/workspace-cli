@@ -6,10 +6,7 @@ export function decisionDetails(task: Activity, enabled: boolean) {
 	const { p, pending, dispatched } = task;
 	const availableActions = decisionActions(task, enabled);
 	const change = p.human?.changes?.at(-1);
-	let instruction =
-		'当前项目未开启面板审批。可在原宿主对话中答复，或使用 vibe dashboard ' +
-		task.key +
-		' --allow-approvals 打开该项目。';
+	let instruction = `此项目当前只读。请在原宿主对话中答复，或运行 vibe dashboard ${task.key} 打开对应项目。`;
 	if (availableActions.includes('approve')) instruction = '确认后将写入本次任务，等待中的宿主可读取决定并继续。';
 	else if (change && !change.revisedAt) instruction = '已要求调整，等待负责人修订计划后重新评审。';
 	else if (!pending?.digest) instruction = '请先澄清问题，再更新规格和计划。';

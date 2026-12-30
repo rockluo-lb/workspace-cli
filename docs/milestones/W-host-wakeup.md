@@ -42,7 +42,7 @@ W1～W4 是同一系列，以下九个子项各自验收和提交。实验未通
 
 - [ ] 复用[单仓演练项目](../../playground/README.md)。当前 [session.mjs](../../playground/session.mjs) 只有 PLAY-101～105，先增加 PLAY-106 的本地文档场景。沿用已有 `permissionChange` 信号和静态验收，仅讨论匿名交接摘要的可见范围，不真的开放权限。禁止重置 PLAY-105。
 - [ ] 宿主先核对分支干净、无活动派发。在演练仓库执行 `./vibe skill`，首次使用 `./play start PLAY-106`，已有任务使用 `./play resume PLAY-106`。按实际验收编号提交一步 README 计划，读取 `./vibe decision PLAY-106 --json`。未出现可批准的决定时先排查场景。
-- [ ] 工程师使用演练仓库的 `./vibe dashboard PLAY-106 --allow-approvals`，端口冲突时另选空闲端口。普通概览中的演练任务只读。宿主提出当前问题并说明本次将从面板答复。
+- [ ] 工程师使用演练仓库的 `./vibe dashboard PLAY-106`，端口冲突时另选空闲端口。普通概览中的演练任务只读。宿主提出当前问题并说明本次将从面板答复。
 
 **操作步骤**
 

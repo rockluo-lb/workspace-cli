@@ -57,7 +57,7 @@ export async function taskWorkspaces(key?: string) {
 
 export async function dashboardRoot(cwd: string, key?: string, workspace?: string) {
 	if (!key) {
-		if (workspace) throw new AppError('CAPABILITY_UNAVAILABLE', '--workspace requires a task ID.');
+		if (workspace) throw new AppError('CAPABILITY_UNAVAILABLE', 'Workspace selection requires a task ID.');
 		return cwd;
 	}
 	const matches = await taskWorkspaces(key);
@@ -67,9 +67,5 @@ export async function dashboardRoot(cwd: string, key?: string, workspace?: strin
 	if (selected) return selected.root;
 	if (!matches.length)
 		throw new AppError('STATE_CORRUPTED', `找不到 ${key}。请检查任务 ID、项目目录和 VIBE_STATE_ROOT。`);
-	throw new AppError(
-		'CAPABILITY_UNAVAILABLE',
-		`请指定 ${key} 所属项目。\n` +
-			matches.map((m) => `${m.name}  vibe dashboard ${key} --workspace ${m.id}`).join('\n')
-	);
+	throw new AppError('CAPABILITY_UNAVAILABLE', `请指定 ${key} 所属项目，在面板中选择对应项目。`);
 }

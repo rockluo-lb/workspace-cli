@@ -19,10 +19,9 @@ import {
 import { WorkspaceBusy } from '../../core/state/write-lock.js';
 import { api, type RouteContext } from './context.js';
 export function registerChangesRoutes(
-	{ app, host, csrf, root }: RouteContext,
+	{ app, host, csrf, project }: RouteContext,
 	permissions: { approvals: boolean; feedback: boolean },
 	shutdown: AbortSignal,
-
 	confirm?: Confirmation
 ) {
 	app.post<{ Params: { key: string } }>(api + '/tasks/:key/todos', async (req, reply) => {
@@ -58,7 +57,8 @@ export function registerChangesRoutes(
 	app.post(api + '/tasks/:key/delete', removeTask);
 	app.delete(api + '/tasks/:key', removeTask);
 	if (confirm) {
-		const submit = dashboardCommands(root, permissions, confirm);
+		const authorize = confirm;
+		let submit: ReturnType<typeof dashboardCommands> | undefined;
 		function register(route: string, parse: (body: unknown) => DashboardRequest) {
 			app.post<{ Params: { key: string } }>(api + '/tasks/:key/' + route, async (req, reply) => {
 				if (
@@ -79,6 +79,7 @@ export function registerChangesRoutes(
 				reply.raw.once('close', cancel);
 				const signal = AbortSignal.any([shutdown, disconnected.signal, AbortSignal.timeout(90000)]);
 				try {
+					submit ??= dashboardCommands(project().root, permissions, authorize);
 					await submit(req.params.key, submission, signal);
 					return reply.code(204).send();
 				} catch (error) {

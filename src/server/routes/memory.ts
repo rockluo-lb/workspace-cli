@@ -12,8 +12,9 @@ import { propose, resolveProposal, undoPreference } from '../../core/memory/pref
 import { recall } from '../../core/memory/retrieval.js';
 import { withStateBaseDir, workspaceId } from '../../core/shared/state-paths.js';
 import { api, type RouteContext } from './context.js';
-export function registerMemoryRoutes({ app, root, csrf, host, playground }: RouteContext) {
+export function registerMemoryRoutes({ app, project: selectedProject, csrf, host, playground }: RouteContext) {
 	async function memoryTarget(query: unknown) {
+		const { root } = selectedProject();
 		const { workspace } = z.object({ workspace: z.string().optional() }).parse(query);
 		if (workspace === 'user') return { root: { privateRoot: root }, projects: [], base: undefined };
 		const projects = await taskWorkspaces();

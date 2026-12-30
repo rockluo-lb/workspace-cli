@@ -1,53 +1,38 @@
 import type { Command } from 'commander';
 import { spawn } from 'node:child_process';
-import { AppError } from '../../core/shared/errors.js';
+import { confirmDashboardDecision } from '../dashboard-confirmation.js';
 
 export function registerDashboardCommand(program: Command) {
 	program
 		.command('dashboard [jiraKey]')
-		.description('Open the local dashboard to inspect tasks, delete local records and manage user Skills')
-		.option('--workspace <id>', 'Choose a workspace ID when a Jira key occurs in multiple projects')
+		.description(
+			'Open the local dashboard with approvals enabled. Feedback and fixes require an interactive terminal.'
+		)
 		.option('--port <port>', 'Loopback port', '8787')
 		.option('--dev', 'Include local Mock Playground tasks and project memory')
-		.option('--allow-approvals', 'Authorize direct decisions in the local dashboard')
-		.option('--allow-feedback', 'Enable terminal-confirmed AC feedback and in-scope fixes')
 		.option('--no-open', 'Print the link without opening a browser')
 		.action(
 			async (
 				key: string | undefined,
 				options: {
-					workspace?: string;
 					port: string;
 					open: boolean;
 					dev?: boolean;
-					allowApprovals?: boolean;
-					allowFeedback?: boolean;
 				}
 			) => {
 				const port = Number(options.port);
 				if (!/^\d+$/.test(options.port) || port < 1 || port > 65535)
 					throw Error('Choose a --port between 1 and 65535.');
 				const { startDashboard } = await import('../../server/index.js');
-				const writes = options.allowApprovals || options.allowFeedback;
-				if (options.allowFeedback && (!process.stdin.isTTY || !process.stdout.isTTY))
-					throw new AppError(
-						'CAPABILITY_UNAVAILABLE',
-						'Feedback permissions require an interactive terminal.'
-					);
-				const confirm = writes
-					? (await import('../dashboard-confirmation.js')).confirmDashboardDecision
-					: undefined;
 				const service = await startDashboard(
 					process.cwd(),
 					port,
 					key?.toUpperCase(),
-					confirm,
+					confirmDashboardDecision,
 					{
 						dev: options.dev,
-						approvals: !!options.allowApprovals,
-						feedback: !!options.allowFeedback,
-					},
-					options.workspace
+						feedback: !!process.stdin.isTTY && !!process.stdout.isTTY,
+					}
 				);
 				process.stdout.write('Vibe Dashboard · one-time link (private)\n' + service.url + '\nCtrl+C to stop\n');
 				const stop = async () => {

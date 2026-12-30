@@ -3,19 +3,15 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Confirmation } from '../application/commands/decision.js';
-import { dashboardQueries } from '../application/queries/dashboard.js';
-import { dashboardRoot } from '../application/queries/task-workspaces.js';
 import { AppError } from '../core/shared/errors.js';
-import { taskEvents } from './events.js';
+import { bindProject } from './project.js';
 import { registerChangesRoutes } from './routes/changes.js';
-import { api } from './routes/context.js';
 import { registerMemoryRoutes } from './routes/memory.js';
 import { registerSkillsRoutes } from './routes/skills.js';
 import { registerTasksRoutes } from './routes/tasks.js';
 import { registerSession } from './session.js';
 
 interface DashboardOptions {
-	approvals: boolean;
 	feedback: boolean;
 	dev?: boolean;
 }
@@ -25,13 +21,12 @@ export async function startDashboard(
 	port: number,
 	key?: string,
 	confirm?: Confirmation,
-	options?: DashboardOptions,
-	workspace?: string
+	options?: DashboardOptions
 ) {
 	const dist = fileURLToPath(
 		new URL(import.meta.url.endsWith('.ts') ? '../../dist/dashboard/' : '../../dashboard/', import.meta.url)
 	);
-	const { app, url, close } = await createDashboardServer(cwd, port, dist, key, confirm, options, workspace);
+	const { app, url, close } = await createDashboardServer(cwd, port, dist, key, confirm, options);
 	try {
 		await app.listen({ host: '127.0.0.1', port });
 	} catch (error) {
@@ -52,16 +47,11 @@ export async function createDashboardServer(
 	dist: string,
 	key?: string,
 	confirm?: Confirmation,
-	options: DashboardOptions = { approvals: !!confirm, feedback: false },
-	workspace?: string
+	options: DashboardOptions = { feedback: false }
 ) {
-	const { dev, ...permissions } = options;
-	const playground = dev ? await import('../application/queries/dashboard/playgrounds.js') : undefined;
-	// A Mock deep link selects a read-only view, never the server's write target.
-	const mockWorkspace = await playground?.playgroundWorkspace(key, workspace);
-	const root = mockWorkspace ? cwd : await dashboardRoot(cwd, key, workspace);
+	const permissions = { approvals: !!confirm, feedback: !!confirm && options.feedback };
+	const playground = options.dev ? await import('../application/queries/dashboard/playgrounds.js') : undefined;
 	const host = '127.0.0.1:' + port;
-	const queries = await dashboardQueries(root, !!confirm && permissions.approvals, !!confirm && permissions.feedback);
 	const html = await readFile(path.join(dist, 'index.html')).catch(() => {
 		throw new AppError('CAPABILITY_UNAVAILABLE', 'Missing dashboard. Run pnpm build:dashboard.');
 	});
@@ -69,15 +59,11 @@ export async function createDashboardServer(
 	const app = Fastify({ logger: false, bodyLimit: 4096, forceCloseConnections: true });
 	const session = registerSession(app, host, port);
 	const shutdown = new AbortController();
-	const events = taskEvents(queries.tasksDir, queries.run);
+	const sessionContext = { app, host, csrf: session.csrf, playground };
+	const binding = await bindProject(sessionContext, cwd, key, permissions);
 	app.setErrorHandler((_error, _req, reply) => reply.code(503).send({ error: '暂时无法读取，请稍后重试。' }));
 	app.setNotFoundHandler((_req, reply) => reply.code(404).send());
-	app.get(api + '/events', async (_req, reply) => {
-		reply.hijack();
-		events.connect(reply.raw);
-	});
-
-	const context = { app, host, root, csrf: session.csrf, queries, playground };
+	const context = { ...sessionContext, project: binding.project };
 	registerTasksRoutes(context);
 	registerChangesRoutes(context, permissions, shutdown.signal, confirm);
 	registerSkillsRoutes(context);
@@ -94,10 +80,10 @@ export async function createDashboardServer(
 	async function close() {
 		shutdown.abort();
 		session.revoke();
-		await events.close();
+		await binding.close();
 		await app.close();
 	}
 	const target = key ? '/tasks/' + key : '/';
-	const search = mockWorkspace ? '?workspace=' + mockWorkspace : '';
+	const search = binding.search;
 	return { app, url: 'http://' + host + target + search + '#' + session.token, close };
 }

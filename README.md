@@ -64,7 +64,7 @@ This panel is for human engineers only. The host and workers use workflow CLI co
 
 From any directory, use `vibe dashboard PROJ-123` to open the task in its recorded project. With or without a key, the overview, decisions, acceptance and activity lists include all local projects. Search by partial key, title or project. Each row links to its own workspace, even for duplicate keys.
 
-Discovery uses current task records under the same local state root. The project must still exist and match the recorded workspace ID. When multiple projects have the same key, the current project takes priority. Otherwise select one of the printed IDs with `vibe dashboard PROJ-123 --workspace <id>`. To enable approvals, launch the selected project with `--allow-approvals`. Cross-project detail links keep approval and feedback permissions unchanged. The Memory Palace link carries the selected task workspace into the project view.
+Without a key, the dashboard uses the current project for decisions and acceptance actions. With a key, it checks local task records and verifies each project directory and workspace ID. A single match opens directly. For duplicate keys, select a project by name and ID in the browser, even if the current project matches. The selection lasts until the server stops. To select another project, restart with the task key. Cross-project detail links are read-only for decisions and acceptance actions. The Memory Palace link carries the selected task workspace into the project view.
 
 ```bash
 vibe dashboard
@@ -78,7 +78,7 @@ The default dashboard excludes Playground tasks and memory. Use `--dev` to add t
 
 The dashboard listens on `127.0.0.1:8787` by default. It prints a private, single-use link and opens the browser unless you pass `--no-open`. The browser exchanges the link fragment for a browser session cookie with no fixed timeout. Restarting the dashboard invalidates previous cookies. If the cookie is lost, restart the server for a new link. Ctrl+C stops the server and its file watcher. Task commands work independently.
 
-The dashboard reads workspaces under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes in the selected workspace trigger immediate refreshes. Other projects update on manual or periodic refresh. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. Approvals and feedback are disabled by default. The authenticated local session can manage Vibe user skills.
+The dashboard reads workspaces under `VIBE_STATE_ROOT` or `~/.vibe`. It shows the latest run, dispatch history, pending decisions and acceptance evidence. Changes in the selected workspace trigger immediate refreshes. Other projects update on manual or periodic refresh. A 30-second refresh also checks for changed Git snapshots. A dispatch records an assignment, with no inference about worker availability. Switch to the task branch to check its receipts. Human decisions are enabled by default. Acceptance feedback and Fix requests also require terminal confirmation. The authenticated local session can manage Vibe user skills.
 
 ### Optional Lead hooks
 
@@ -203,9 +203,9 @@ vibe memory revise --action restore --revision <digest>
 
 Use `reject` to decline a suggestion. Accepting a suggestion does not approve its underlying lesson. Counterexamples are explicit user reports with a reference, not automatically verified task receipts. Files observed in findings are provenance only. Explicit track-file references remain required. Dependency tracking compares the declared version in the directory's package.json. Learning, brief selection and `--check` persist environment failures. Fix the missing file or version mismatch before explicitly restoring the record. Rollback exports learning history alongside project records.
 
-### Optional decision requests
+### Human decisions in the dashboard
 
-Run `vibe dashboard --allow-approvals` to authorize decisions for the selected project. In **人工决策**, review the scope, select an option and submit. Approval uses the selected answer. When changes are available, a custom reply records a change request and never grants approval. Combined approval covers both requirements and architecture in one write. No terminal prompt is required for these decisions. Tasks with unresolved questions or active dispatches have no web action.
+Run `vibe dashboard` or `vibe dashboard PROJ-123`. The selected project accepts human decisions by default. In **人工决策**, review the scope, select an option and submit. Approval uses the selected answer. When changes are available, a custom reply records a change request and never grants approval. Combined approval covers both requirements and architecture in one write. No terminal prompt is required for these decisions. Tasks with unresolved questions or active dispatches have no web action.
 
 The server rechecks the session, run, plan revision, decision digest and worker state under a lock shared with the CLI. A stale request returns HTTP 409 and refreshes the task. A repeated request ID with the same payload cannot create another decision. The server records the local OS user and reason. Human confirmation leaves the existing review gates in place.
 
@@ -219,7 +219,7 @@ For UI development, run `pnpm build`, then `pnpm dev dashboard --no-open` and `p
 
 ### Acceptance feedback and repairs
 
-Use `vibe dashboard PROJ-123 --allow-feedback` in an interactive terminal. This permission is independent of `--allow-approvals`. Enable both flags to use both features.
+Run `vibe dashboard PROJ-123` with both input and output connected to an interactive terminal. After submitting in the browser, check the terminal details and type the exact phrase shown (`FEEDBACK` or `FIX`, task key and eight-character digest prefix) within 90 seconds. Press Enter with an empty answer to cancel. Without an interactive terminal these two actions are disabled. Human decisions remain available.
 
 1. Open **验收与交付** and choose **提交验收反馈** for a criterion with current branch review or verification evidence. Confirm the feedback in the terminal. Feedback records the run, criterion, source attempt, author and observation. It leaves the delivery verdict unchanged.
 2. To schedule a repair, choose **追加 Fix** on the feedback. Select explicit files from committed steps mapped to that criterion and confirm the file list in the terminal. The dashboard never accepts arbitrary file paths or verification commands. An outstanding decision, active dispatch, open step or stale snapshot prevents the write.
