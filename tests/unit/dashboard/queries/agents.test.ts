@@ -50,6 +50,10 @@ it('uses only nonempty progress from the active dispatch and never infers interr
 	const { dispatch, get, dir } = await fixture();
 	const other = await dispatch(coding(), 'other');
 	const { folder, dispatchedAt } = await dispatch(verify, 'worker', true);
+	const record = path.join(folder, 'dispatch.json');
+	await fs.rename(record, record + '.pending');
+	await expect(get()).rejects.toThrow('Dispatch changing');
+	await fs.rename(record + '.pending', record);
 	const start = Date.parse(dispatchedAt);
 	async function write(file: string, minutes: number, value = 'private-content') {
 		await fs.outputFile(file, value);

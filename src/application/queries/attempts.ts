@@ -2,8 +2,8 @@ import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { devOwner } from '../../contracts/dev.js';
-import type { TaskAttempt } from '../../contracts/task-activity.js';
-import { briefSchema } from '../../core/contracts/brief-schema.js';
+import { isActiveDispatch, type TaskAttempt } from '../../contracts/task-activity.js';
+import { briefSchema, type RoleBrief } from '../../core/contracts/brief-schema.js';
 import { roleResultSchema, type RoleResult } from '../../core/contracts/role-result-schema.js';
 import { hash } from '../../core/portable/artifacts.js';
 import { nonemptyModifiedAt } from './files.js';
@@ -38,6 +38,18 @@ function recentActivity(files: Map<string, string>, prefix: string, dispatchedAt
 	return latest;
 }
 
+async function checkSources(dir: string, files: Map<string, string>, brief: RoleBrief) {
+	for (const source of brief.contextSources) {
+		const actual = await realpath(source.snapshotPath).catch((error) => {
+			if (error.code === 'ENOENT') return null;
+			throw error;
+		});
+		// Missing sources invalidate the receipt in PortableWorkflow but do not hide its history.
+		if (!actual) continue;
+		const relative = path.relative(dir, actual).split(path.sep).join('/');
+		if (!files.has(relative)) throw Error('Source outside current task');
+	}
+}
 export async function attemptsFor(dir: string, files: Map<string, string>, key: string, runId: string | null) {
 	const attempts: TaskAttempt[] = [];
 	const reviews: ReviewReceipt[] = [];
@@ -47,7 +59,7 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 	const active = files.has('active-dispatch.json')
 		? z.string().parse((await read('active-dispatch.json')).attemptId)
 		: undefined;
-	let role: string | undefined;
+
 	for (const name of files.keys()) {
 		const id = /^attempts\/([a-f0-9-]{36})\/brief\.json$/.exec(name)?.[1];
 		if (!id) continue;
@@ -55,16 +67,7 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 		const raw = JSON.parse(content);
 		if (raw.runId !== runId || raw.jiraKey !== key) continue;
 		const brief = briefSchema.parse(raw);
-		for (const source of brief.contextSources) {
-			const actual = await realpath(source.snapshotPath).catch((error) => {
-				if (error.code === 'ENOENT') return null;
-				throw error;
-			});
-			// Missing sources invalidate the receipt in PortableWorkflow but do not hide its history.
-			if (!actual) continue;
-			const relative = path.relative(dir, actual).split(path.sep).join('/');
-			if (!files.has(relative)) throw Error('Source outside current task');
-		}
+		await checkSources(dir, files, brief);
 		if (id !== brief.attemptId) throw Error('Invalid attempt');
 		const prefix = 'attempts/' + id + '/';
 		const optional = async (file: string) => (files.has(prefix + file) ? read(prefix + file) : undefined);
@@ -82,7 +85,7 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 				result.role !== brief.role)
 		)
 			throw Error('Invalid receipt');
-		if (active === id && !receipt && !stoppedAt) role = brief.role;
+
 		if (!dispatchedAt && !receipt) continue;
 		if (receipt)
 			for (const item of receipt.result.deviations ?? [])
@@ -138,6 +141,7 @@ export async function attemptsFor(dir: string, files: Map<string, string>, key: 
 			notes,
 		});
 	}
+	const role = attempts.find(isActiveDispatch)?.role;
 	if (active && !role) throw Error('Dispatch changing');
 	return {
 		reviews,

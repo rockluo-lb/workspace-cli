@@ -51,6 +51,10 @@ export function groupAgents(attempts: TaskAttempt[]) {
 	);
 }
 
+export function isActiveDispatch(a: TaskAttempt) {
+	return !!a.active && !!a.dispatchedAt && a.acceptedAt === undefined && a.stoppedAt === undefined;
+}
+
 export function agentState(a: TaskAttempt, now: number) {
 	if (a.stoppedAt) return 'stopped';
 	if (a.verdict) return a.verdict;

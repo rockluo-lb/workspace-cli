@@ -1,4 +1,5 @@
 import type { Task } from '../../../../src/contracts/dashboard';
+import { isActiveDispatch } from '../../../../src/contracts/task-activity';
 
 export const stages = ['需求分析', '方案规划', '计划评审', '编码开发', '分支评审', '最终验证', '交付'] as const;
 export const roles = new Map([
@@ -29,9 +30,7 @@ function locate(task: Task) {
 
 export function workflowProgress(task: Task, syncing = false) {
 	const index = locate(task);
-	const active = task.attempts.find(
-		(a) => a.active && a.role === task.role && a.dispatchedAt && !a.acceptedAt && !a.stoppedAt
-	);
+	const active = task.attempts.find((a) => a.role === task.role && isActiveDispatch(a));
 	const last = task.attempts[0];
 	function status() {
 		if (syncing) return 'sync';
