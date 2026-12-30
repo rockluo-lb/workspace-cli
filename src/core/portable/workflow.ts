@@ -343,12 +343,14 @@ export class PortableWorkflow {
 		if (!files.length || !this.deps.diffGuard.validate(step, files, otherStepFiles(plan, step.id)).ok) return;
 		return { id, step, dir, files, questions: record.result?.openQuestions as string[] | undefined };
 	}
-	async buildBrief(key: string, options: BriefOptions) {
-		const context = await this.context(key);
-		const { progress, plan, current } = context;
-		await this.ensureIdle(key);
+	private async briefOptions(
+		key: string,
+		options: BriefOptions,
+		context: Awaited<ReturnType<PortableWorkflow['context']>>
+	) {
+		const { current } = context;
 		if (options.takeover !== undefined) {
-			const prior = current.clean ? undefined : await this.takeover(key, { progress, plan, current });
+			const prior = current.clean ? undefined : await this.takeover(key, context);
 			if (
 				!prior ||
 				options.role !== 'coding' ||
@@ -356,7 +358,7 @@ export class PortableWorkflow {
 				prior.step.id !== options.stepId
 			)
 				throw Error('Cannot take over changed or unrelated work. Preserve edits and inspect the diff.');
-			options = {
+			return {
 				...options,
 				notes: [
 					...(options.notes ?? []),
@@ -367,11 +369,21 @@ export class PortableWorkflow {
 						'. Preserve edits and rerun all step checks.',
 				],
 			};
-		} else if (!current.clean) throw new Error('Start each portable attempt from a clean worktree');
+		}
+		if (!current.clean) throw new Error('Start each portable attempt from a clean worktree');
+		return options;
+	}
+	private async requireBriefEligibility(
+		key: string,
+		options: BriefOptions,
+		context: Awaited<ReturnType<PortableWorkflow['context']>>,
+		readReceipts: ReturnType<PortableWorkflow['receiptReader']>
+	) {
+		const { progress, plan, current } = context;
 		validateAcceptancePlan(plan);
 		validatePlanTrace(plan);
 		if (options.role !== 'lead') requireDecisions(progress, plan);
-		const readReceipts = this.receiptReader(key);
+
 		if (!['plan-review', 'lead', 'verify'].includes(options.role))
 			await this.requirePlanPass(key, progress, plan, current, { receipts: await readReceipts() });
 		if (options.role === 'coding') {
@@ -387,19 +399,21 @@ export class PortableWorkflow {
 			throw new AppError('STEPS_NOT_COMMITTED', 'Commit all steps before branch review or verification');
 		if (options.role === 'verify')
 			await this.checkedReceipt(key, 'branch-review', undefined, true, context, await readReceipts());
-		const issue = await this.deps.taskStore.loadIssue(key);
-		if (!issue) throw new Error('Issue is missing');
-		const attemptId = randomUUID();
-		const dir = this.attemptDir(key, attemptId);
-		await fs.ensureDir(dir);
+	}
+	private async reviewMaterials(
+		key: string,
+		role: BriefOptions['role'],
+		context: Awaited<ReturnType<PortableWorkflow['context']>>,
+		readReceipts: ReturnType<PortableWorkflow['receiptReader']>
+	) {
+		const { progress, plan } = context;
 		const history = this.history(key, progress);
-		const reviewerSessionId = isReview(options.role) ? (await this.reviewer(key, progress))?.sessionId : undefined;
-		const previous =
-			options.role === 'plan-review' || options.role === 'branch-review'
-				? await this.latestReview(key, progress, options.role, undefined, await readReceipts())
-				: undefined;
+		const reviewerSessionId = isReview(role) ? (await this.reviewer(key, progress))?.sessionId : undefined;
+		const previous = isReview(role)
+			? await this.latestReview(key, progress, role, undefined, await readReceipts())
+			: undefined;
 		const projectRules =
-			options.role === 'plan-review'
+			role === 'plan-review'
 				? await loadProjectRules(
 						this.deps.rootDir,
 						plan.steps.flatMap((s) => s.expectedFiles)
@@ -411,9 +425,25 @@ export class PortableWorkflow {
 		}
 		const contextVersion = await this.contextVersion(key, plan, projectRules);
 		const reviewBaseSha =
-			options.role === 'branch-review'
+			role === 'branch-review'
 				? await this.reviewBase(key, context, previous, reviewerSessionId, contextVersion)
 				: undefined;
+		return { history, reviewerSessionId, previous, projectRules, contextVersion, reviewBaseSha };
+	}
+	async buildBrief(key: string, requested: BriefOptions) {
+		const context = await this.context(key);
+		const { progress, plan, current } = context;
+		await this.ensureIdle(key);
+		const options = await this.briefOptions(key, requested, context);
+		const readReceipts = this.receiptReader(key);
+		await this.requireBriefEligibility(key, options, context, readReceipts);
+		const issue = await this.deps.taskStore.loadIssue(key);
+		if (!issue) throw new Error('Issue is missing');
+		const attemptId = randomUUID();
+		const dir = this.attemptDir(key, attemptId);
+		await fs.ensureDir(dir);
+		const { history, reviewerSessionId, previous, projectRules, contextVersion, reviewBaseSha } =
+			await this.reviewMaterials(key, options.role, context, readReceipts);
 		const planCheck = path.join(history, 'plan-checks', current.planHash, 'latest.json');
 		const brief = await assembleBrief({
 			projectRules,

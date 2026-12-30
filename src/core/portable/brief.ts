@@ -70,7 +70,7 @@ function roleMaterials(plan: ExecutionPlan, options: BriefOptions) {
 	return { selectedStep, files, acceptanceTrace, requirementRevisions, sharedImpacts, steps, includeHandoff };
 }
 
-export async function assembleBrief(input: {
+interface BriefInput {
 	projectRules?: ProjectRules;
 	root: string;
 	taskDir: string;
@@ -86,59 +86,64 @@ export async function assembleBrief(input: {
 	reviewContext: NonNullable<RoleBrief['reviewContext']> & { history: string };
 	planPath?: string;
 	checkReportPath?: string;
-}): Promise<RoleBrief> {
-	const { root, taskDir, attemptDir, progress, plan, issue, options } = input;
-	const portable = progress.portable!;
+}
+
+// Source numbering is part of the hashed brief. Append snapshots in document order.
+function briefSources(history: string) {
 	const sources: ContextSource[] = [];
+	function append(kind: ContextSource['kind'], snapshot: Omit<ContextSource, 'id' | 'kind'>) {
+		const item = { id: `source-${sources.length + 1}`, kind, ...snapshot };
+		sources.push(item);
+		return item;
+	}
 	async function source(kind: ContextSource['kind'], reference: string, content: string) {
-		const id = `source-${sources.length + 1}`;
-		const snapshot = await sharedSource(input.reviewContext.history, reference, content);
-		sources.push({ id, kind, ...snapshot });
-		return id;
+		return append(kind, await sharedSource(history, reference, content));
 	}
 	const rules: RoleBrief['rules'] = [];
-	if (portable.definitions) {
-		const pinned: PortableDefinitions['documents'] = [
-			...portable.definitions.documents,
-			...portable.definitions.skills.filter((skill) => skill.roles.includes(options.role)),
-		];
+	return { sources, rules, source, append };
+}
+type BriefSources = ReturnType<typeof briefSources>;
+
+async function definitionSources(
+	{ append, rules, source }: BriefSources,
+	definitions: PortableDefinitions | undefined,
+	role: BriefOptions['role']
+) {
+	if (definitions) {
+		const skills = definitions.skills.filter((skill) => skill.roles.includes(role));
+		const pinned: PortableDefinitions['documents'] = [...definitions.documents, ...skills];
 		for (const { reference, snapshotPath, contentHash, requiredFor } of pinned) {
-			const required = requiredFor?.includes(options.role) ?? true;
-			const id = `source-${sources.length + 1}`;
-			sources.push({ id, kind: 'rule', reference, snapshotPath, contentHash });
+			const required = requiredFor?.includes(role) ?? true;
+			const { id } = append('rule', { reference, snapshotPath, contentHash });
 			rules.push({ sourceId: id, required });
 		}
-		for (const skill of portable.definitions?.skills ?? []) {
-			if (!skill.roles.includes(options.role)) continue;
+		for (const skill of skills) {
 			for (const attachment of skill.attachments ?? []) {
-				sources.push({ id: `source-${sources.length + 1}`, kind: 'attachment', ...attachment });
+				append('attachment', attachment);
 			}
 		}
 	} else {
 		const contract = (await resolveDefinitions()).teamContract;
 		await source('rule', 'roles.contract.md', contract.content);
 	}
-	await source('issue', issue.key, await fs.readFile(path.join(taskDir, requirementFile), 'utf8'));
-	const contextPath = sources[sources.length - 1]!.snapshotPath;
-	await source('code', 'repo-context.json', await fs.readFile(path.join(taskDir, 'repo-context.json'), 'utf8'));
-	const { selectedStep, files, acceptanceTrace, requirementRevisions, sharedImpacts, steps, includeHandoff } =
-		roleMaterials(plan, options);
-	const projectRules = input.projectRules ?? (await loadProjectRules(root, files));
-	if (options.role === 'plan-review' || options.role === 'lead') {
+}
+
+async function projectSources({ rules, source }: BriefSources, projectRules: ProjectRules, role: BriefOptions['role']) {
+	async function rule(file: string, content: string, required: boolean) {
+		const item = await source('rule', file, content);
+		rules.push({ sourceId: item.id, required });
+	}
+	if (role === 'plan-review' || role === 'lead') {
 		const index = guidanceIndex(projectRules);
-		if (index) rules.push({ sourceId: await source('rule', 'Project guidance (current)', index), required: true });
+		if (index) await rule('Project guidance (current)', index, true);
 	}
-	if (projectRules.agentsMd)
-		rules.push({
-			sourceId: await source('rule', 'AGENTS.md', projectRules.agentsMd),
-			required: true,
-		});
-	for (const rule of [...projectRules.applied, ...projectRules.onDemand]) {
-		rules.push({
-			sourceId: await source('rule', rule.file, rule.content),
-			required: projectRules.applied.includes(rule),
-		});
-	}
+	if (projectRules.agentsMd) await rule('AGENTS.md', projectRules.agentsMd, true);
+	for (const item of projectRules.applied) await rule(item.file, item.content, true);
+	for (const item of projectRules.onDemand) await rule(item.file, item.content, false);
+}
+
+async function memorySources({ source }: BriefSources, input: BriefInput, projectRules: ProjectRules) {
+	const { root, issue, progress, options, plan } = input;
 	const lessons = [];
 	const memory = await selectMemory(root, issue, progress, options, plan);
 	const suggested = memory.selection?.guidance.filter((file) =>
@@ -149,31 +154,17 @@ export async function assembleBrief(input: {
 	for (const lesson of memory.lessons) {
 		lessons.push({
 			id: lesson.id,
-			sourceId: await source('lesson', lesson.id, JSON.stringify(lesson)),
+			sourceId: (await source('lesson', lesson.id, JSON.stringify(lesson))).id,
 			text: lesson.text,
 			scope: lesson.scope,
 			...('version' in lesson && { version: lesson.version, reason: lesson.reason }),
 		});
 	}
-	const decisions = [];
-	for (const decision of plan.decisions ?? []) {
-		decisions.push({
-			...decision,
-			source: decision.source ?? ('lead' as const),
-			sourceId: await source('decision', `${issue.key} plan.decisions`, JSON.stringify(decision)),
-		});
-	}
-	const handoff = [];
-	const log = path.join(taskDir, 'logs/handoff.md');
-	for (const entry of latestHandoffByStep((await fs.pathExists(log)) ? await fs.readFile(log, 'utf8') : '')) {
-		if (!includeHandoff(entry.stepId)) continue;
-		handoff.push({
-			from: 'coding' as const,
-			sourceId: await source('handoff', `${issue.key} step ${entry.stepId}`, entry.text),
-			summary: entry.text,
-		});
-	}
-	const previousReviewSource = input.reviewContext?.previousReviewPath
+	return { lessons, suggested, selection: memory.selection };
+}
+
+async function reviewSources({ source }: BriefSources, input: BriefInput) {
+	const previousReviewSource = input.reviewContext.previousReviewPath
 		? await source(
 				'handoff',
 				'Prior review receipt',
@@ -186,6 +177,107 @@ export async function assembleBrief(input: {
 	const checkSource = input.checkReportPath
 		? await source('decision', 'Plan diagnostic checks', await fs.readFile(input.checkReportPath, 'utf8'))
 		: undefined;
+	const reviewContext = {
+		contextVersion: input.reviewContext.contextVersion,
+		issueVersion: input.reviewContext.issueVersion,
+		reviewerSessionId: input.reviewContext.reviewerSessionId,
+		previousReviewAttemptId: input.reviewContext.previousReviewAttemptId,
+		previousReviewPath: previousReviewSource?.snapshotPath,
+	};
+	return { reviewContext, planPath: planSource?.snapshotPath, checkReportPath: checkSource?.snapshotPath };
+}
+
+function roleAssignment(
+	input: BriefInput,
+	steps: ReturnType<typeof roleMaterials>['steps'],
+	review: Awaited<ReturnType<typeof reviewSources>>
+) {
+	const { options } = input;
+	switch (options.role) {
+		case 'coding':
+			return { step: steps.find((step) => step.id === options.stepId) };
+		case 'verify':
+			return { step: null, commands: input.commands };
+		case 'branch-review':
+			return { step: null, steps, reviewBaseSha: input.reviewBaseSha ?? input.progress.portable!.baseSha };
+		case 'plan-review':
+			return { step: null, steps, planPath: review.planPath, checkReportPath: review.checkReportPath };
+		case 'lead':
+			return { step: null, steps };
+	}
+}
+
+function briefNotes(
+	{ options, root }: BriefInput,
+	{ selectedStep, requirementRevisions }: ReturnType<typeof roleMaterials>,
+	{ lessons, suggested }: Awaited<ReturnType<typeof memorySources>>
+) {
+	return [
+		...(requirementRevisions.length
+			? [
+					'Apply active requirement revisions to linked steps and criteria before older descriptions, decisions or handoffs.',
+				]
+			: []),
+		...(options.role === 'verify'
+			? [
+					visualBrowserPolicy(root),
+					'Retain final visual checks via vibe screenshot KEY --from FILE --name STATE [--mock]. Cite its reference with kind visual and a Chinese observation.',
+				]
+			: []),
+		...(lessons.length ? [memoryNotice] : []),
+		...(suggested?.length
+			? ['Relevant project references, consult only when applicable: ' + suggested.join(', ')]
+			: []),
+		'Write human-readable replies, handoffs, questions, review feedback, observations and blockers directly in Simplified Chinese. Preserve raw evidence, identifiers, commands, paths and enum values.',
+		'Check applicable project rules and existing patterns first. Apply settled defaults without a TODO. Report actual conflicts, implementation deviations and missing designs in deviations with stable id, kind (implementation or design-gap), expected, observed and disposition. Use priority blocking for unresolved delivery blockers, important by default or advisory for suggestions. Include source and evidence when available. Reviewers and verifiers should name the responsible dev. Reuse IDs on follow-up and flag unresolved blockers.',
+		...(options.role === 'coding'
+			? [
+					'Comment only to explain a non-obvious critical constraint or why the implementation deviates from the expected behavior. Skip comments that restate the code.',
+					devOwner(selectedStep!).startsWith('infra')
+						? 'Infrastructure Dev: inspect existing components and callers. Prefer reuse, composition and configuration. Build shared capabilities only for demonstrated needs and hand off compatibility constraints.'
+						: 'Business Dev: use agreed shared capabilities for pages, logic, APIs, permissions and failure states. Consult Lead before changing a shared contract.',
+				]
+			: []),
+		...(options.notes ?? []),
+	];
+}
+
+export async function assembleBrief(input: BriefInput): Promise<RoleBrief> {
+	const { root, taskDir, attemptDir, progress, plan, issue, options } = input;
+	const portable = progress.portable!;
+	const collection = briefSources(input.reviewContext.history);
+	const { source, rules, sources } = collection;
+	await definitionSources(collection, portable.definitions, options.role);
+	const { snapshotPath: contextPath } = await source(
+		'issue',
+		issue.key,
+		await fs.readFile(path.join(taskDir, requirementFile), 'utf8')
+	);
+	await source('code', 'repo-context.json', await fs.readFile(path.join(taskDir, 'repo-context.json'), 'utf8'));
+	const materials = roleMaterials(plan, options);
+	const { files, acceptanceTrace, requirementRevisions, sharedImpacts, steps, includeHandoff } = materials;
+	const projectRules = input.projectRules ?? (await loadProjectRules(root, files));
+	await projectSources(collection, projectRules, options.role);
+	const memory = await memorySources(collection, input, projectRules);
+	const decisions = [];
+	for (const decision of plan.decisions ?? []) {
+		decisions.push({
+			...decision,
+			source: decision.source ?? ('lead' as const),
+			sourceId: (await source('decision', `${issue.key} plan.decisions`, JSON.stringify(decision))).id,
+		});
+	}
+	const handoff = [];
+	const log = path.join(taskDir, 'logs/handoff.md');
+	for (const entry of latestHandoffByStep((await fs.pathExists(log)) ? await fs.readFile(log, 'utf8') : '')) {
+		if (!includeHandoff(entry.stepId)) continue;
+		handoff.push({
+			from: 'coding' as const,
+			sourceId: (await source('handoff', `${issue.key} step ${entry.stepId}`, entry.text)).id,
+			summary: entry.text,
+		});
+	}
+	const review = await reviewSources(collection, input);
 	const base = {
 		contractVersion: CONTRACT_VERSION,
 		briefVersion: CONTRACT_VERSION,
@@ -207,65 +299,15 @@ export async function assembleBrief(input: {
 		repository: { root, baseSha: portable.baseSha, headSha: input.snapshot.headSha },
 		diffRange: `${options.role === 'branch-review' ? (input.reviewBaseSha ?? portable.baseSha) : portable.baseSha}..${input.snapshot.headSha}`,
 		rules,
-		lessons,
+		lessons: memory.lessons,
 		...(memory.selection && { memory: memory.selection.summary }),
 		decisions,
-		notes: [
-			...(requirementRevisions.length
-				? [
-						'Apply active requirement revisions to linked steps and criteria before older descriptions, decisions or handoffs.',
-					]
-				: []),
-			...(options.role === 'verify'
-				? [
-						visualBrowserPolicy(root),
-						'Retain final visual checks via vibe screenshot KEY --from FILE --name STATE [--mock]. Cite its reference with kind visual and a Chinese observation.',
-					]
-				: []),
-			...(lessons.length ? [memoryNotice] : []),
-			...(suggested?.length
-				? ['Relevant project references, consult only when applicable: ' + suggested.join(', ')]
-				: []),
-			'Write human-readable replies, handoffs, questions, review feedback, observations and blockers directly in Simplified Chinese. Preserve raw evidence, identifiers, commands, paths and enum values.',
-			'Check applicable project rules and existing patterns first. Apply settled defaults without a TODO. Report actual conflicts, implementation deviations and missing designs in deviations with stable id, kind (implementation or design-gap), expected, observed and disposition. Use priority blocking for unresolved delivery blockers, important by default or advisory for suggestions. Include source and evidence when available. Reviewers and verifiers should name the responsible dev. Reuse IDs on follow-up and flag unresolved blockers.',
-			...(options.role === 'coding'
-				? [
-						'Comment only to explain a non-obvious critical constraint or why the implementation deviates from the expected behavior. Skip comments that restate the code.',
-						devOwner(selectedStep!).startsWith('infra')
-							? 'Infrastructure Dev: inspect existing components and callers. Prefer reuse, composition and configuration. Build shared capabilities only for demonstrated needs and hand off compatibility constraints.'
-							: 'Business Dev: use agreed shared capabilities for pages, logic, APIs, permissions and failure states. Consult Lead before changing a shared contract.',
-					]
-				: []),
-			...(options.notes ?? []),
-		],
+		notes: briefNotes(input, materials, memory),
 		handoff,
 		contextSources: sources,
 	};
-	const reviewContext = {
-		contextVersion: input.reviewContext.contextVersion,
-		issueVersion: input.reviewContext.issueVersion,
-		reviewerSessionId: input.reviewContext.reviewerSessionId,
-		previousReviewAttemptId: input.reviewContext.previousReviewAttemptId,
-		previousReviewPath: input.reviewContext.previousReviewPath
-			? sources.find((item) => item.id === previousReviewSource)?.snapshotPath
-			: undefined,
-	};
-	const extra =
-		options.role === 'coding'
-			? { step: steps.find((step) => step.id === options.stepId) }
-			: options.role === 'verify'
-				? { step: null, commands: input.commands }
-				: options.role === 'branch-review'
-					? { step: null, steps, reviewBaseSha: input.reviewBaseSha ?? portable.baseSha }
-					: options.role === 'plan-review'
-						? {
-								step: null,
-								steps,
-								planPath: sources.find((item) => item.id === planSource)?.snapshotPath,
-								checkReportPath: sources.find((item) => item.id === checkSource)?.snapshotPath,
-							}
-						: { step: null, steps };
-	return briefSchema.parse({ ...base, reviewContext, role: options.role, ...extra });
+	const extra = roleAssignment(input, steps, review);
+	return briefSchema.parse({ ...base, reviewContext: review.reviewContext, role: options.role, ...extra });
 }
 
 // Leave decisions blank. A template must never assert a passing result or invent evidence.
