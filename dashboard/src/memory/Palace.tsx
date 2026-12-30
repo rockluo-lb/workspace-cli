@@ -27,7 +27,11 @@ export default function Palace() {
 			<h1>记忆宫殿</h1>
 			<Tabs
 				activeKey={params.get('view') === 'user' ? 'user' : 'project'}
-				onChange={(view) => setParams({ ...Object.fromEntries(params), view })}
+				onChange={(view) => {
+					const next = new URLSearchParams(params);
+					next.set('view', view);
+					setParams(next);
+				}}
 				tabBarStyle={{ marginBottom: 0 }}
 				items={[
 					{ key: 'project', label: '项目', children: <ProjectMemory /> },
@@ -186,6 +190,12 @@ function MemoryTabs({
 	sources: React.ReactNode;
 	settings: React.ReactNode;
 }) {
+	const [params] = useSearchParams();
+	const selected = workspace === 'user' ? [] : params.getAll('task');
+	const scoped = (insights ?? []).filter(
+		(item) =>
+			!selected.length || (item.tasks.length ? item.tasks : ['未关联任务']).some((key) => selected.includes(key))
+	);
 	return (
 		<Tabs
 			key={workspace}
@@ -195,14 +205,13 @@ function MemoryTabs({
 					key: 'learning',
 					label:
 						(workspace === 'user' ? '经验审核 · ' : '知识沉淀 · ') +
-						(insights?.filter(
-							(item) => (workspace === 'user' || item.knowledge) && item.status === 'pending'
-						).length ?? 0) +
+						scoped.filter((item) => (workspace === 'user' || item.knowledge) && item.status === 'pending')
+							.length +
 						(workspace === 'user' ? ' 待审' : ' 待决策'),
 					disabled: !review,
 					children:
 						workspace !== 'user' ? (
-							<KnowledgePanel workspace={workspace} items={insights ?? []} />
+							<KnowledgePanel scoped={scoped} workspace={workspace} items={insights ?? []} />
 						) : (
 							<LearningPanel workspace={workspace} items={insights ?? []} />
 						),

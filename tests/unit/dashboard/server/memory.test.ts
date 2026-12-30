@@ -191,3 +191,59 @@ it('separates correction decisions from approval and rejects stale corrections',
 	await decide({ ...correction, action: 'undo', revision: accepted.revision });
 	expect((await item()).state).toBe('pending');
 });
+
+it('edits only current pending project knowledge, preserves evidence and rejects collisions', async () => {
+	const { local, read, decide, recall } = await setup();
+	const { root, workspace } = local;
+	await ensureProjectMemory(root);
+	await learnLessons(root, 'PJ-5', [{ kind: 'review', source: 'handoff', scope: workspace, text: 'checkout note' }]);
+	const source = (await read(workspace)).insights[0]!;
+	const fields = {
+		title: '领取优惠',
+		scenario: '结算页',
+		rule: 'checkout old',
+		comparison: '避免重复提交',
+		boundary: '限站内',
+		verification: '只收到一次请求',
+	};
+	const draft = { ...fields, category: '业务', sources: [source.id] };
+	await distill(root, [draft, { ...draft, rule: 'checkout existing' }]);
+	const items = async () => (await read(workspace)).insights;
+	const before = await items();
+	const pending = before.find((i) => i.text === fields.rule)!;
+	const edit = {
+		type: 'editKnowledge',
+		workspace,
+		revision: pending.revision,
+		fields: { ...fields, rule: 'checkout updated' },
+	};
+	await decide({ ...edit, workspace: 'user' }, 400);
+	await decide({ ...edit, revision: source.revision }, 409);
+	await decide({ ...edit, fields: { ...fields, rule: 'checkout existing' } }, 409);
+	await decide({ ...edit, fields: { ...fields, rule: 'token=secret' } }, 409);
+	expect(await items()).toEqual(before);
+	await decide(edit);
+	await decide(edit, 409);
+	const approved = (await items()).filter((i) => i.status === 'approved');
+	expect(approved).toHaveLength(1);
+	expect(approved[0]).toMatchObject({
+		text: 'checkout updated',
+		tasks: ['PJ-5'],
+		sources: [source.id],
+		knowledge: { strategy: 'rewrite' },
+	});
+	expect((await recall(workspace)).join()).toContain('checkout updated');
+	expect((await items()).find((i) => i.id === pending.id)?.status).toBe('rejected');
+	const other = before.find((i) => i.text === 'checkout existing')!;
+	await decide({ ...edit, revision: other.revision, fields: { ...fields, rule: other.text, title: '调整标题' } });
+	expect((await items()).find((i) => i.id === other.id)).toMatchObject({
+		status: 'approved',
+		knowledge: { title: '调整标题' },
+	});
+
+	await distill(root, [{ ...draft, rule: 'checkout obsolete' }]);
+	const stale = (await items()).find((i) => i.text === 'checkout obsolete')!;
+	await decide({ type: 'lesson', workspace, id: source.id, revision: source.revision, status: 'rejected' });
+	await decide({ ...edit, revision: stale.revision, fields: { ...fields, rule: 'checkout invalid' } }, 409);
+	expect((await items()).find((i) => i.id === stale.id)?.paused).toBe(true);
+});

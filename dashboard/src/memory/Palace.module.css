@@ -258,3 +258,24 @@
 	background: #edf9f2;
 	color: #056648;
 }
+.rule {
+	display: grid;
+	grid-template-columns: 5em minmax(0, 1fr);
+	gap: 8px 14px;
+	margin: 14px 0;
+}
+.rule dt {
+	color: #596781;
+}
+.rule dd {
+	margin: 0;
+	max-width: 85ch;
+}
+.field {
+	display: grid;
+	gap: 4px;
+	margin: 12px 0;
+}
+.knowledge .controls {
+	flex-wrap: wrap;
+}

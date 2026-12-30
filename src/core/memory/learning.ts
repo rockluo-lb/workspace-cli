@@ -153,7 +153,21 @@ export function learningItem(
 
 export function learningView(root: string, db: Db, actor: string, rows: LessonRecord[], check = false) {
 	const index = learningIndex(db);
-	return rows.map((lesson) => learningItem(root, db, actor, lesson, index.get(lesson.id) ?? [], check));
+	const items = rows.map((lesson) => learningItem(root, db, actor, lesson, index.get(lesson.id) ?? [], check));
+	const available = new Set(
+		items
+			.filter((i) => !i.knowledge && !i.paused && i.status !== 'rejected' && i.state !== 'rejected')
+			.map((i) => i.id)
+	);
+	for (const item of items) {
+		if (!item.knowledge || item.status !== 'pending') continue;
+		if (item.sources.some((source) => /^[a-f0-9]{12}$/.test(source) && !available.has(source))) {
+			item.paused = true;
+			item.blocked.push('原始依据已不可用，请重新核对来源。');
+			item.revision = digest(JSON.stringify([item.revision, item.blocked]));
+		}
+	}
+	return items;
 }
 export function revise(
 	root: string,

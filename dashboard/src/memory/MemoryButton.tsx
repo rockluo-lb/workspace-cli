@@ -8,11 +8,13 @@ import { decideMemory } from '../api/memory';
 export function MemoryButton({
 	decision,
 	confirm,
+	onSaved,
 	...props
-}: ButtonProps & { decision: MemoryDecision; confirm?: ReactNode }) {
+}: ButtonProps & { decision: MemoryDecision; confirm?: ReactNode; onSaved?: () => void }) {
 	const action = useMutation({
 		mutationFn: decideMemory,
 		onSuccess: (result) => {
+			onSaved?.();
 			if (result?.warning) void message.warning(result.warning);
 			else
 				void message.success(

@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 import { knowledgeMeta } from '../../../src/contracts/knowledge';
 import type { LearningItem } from '../../../src/contracts/learning';
 import { overview } from '../api/tasks';
+import { KnowledgeEditor } from './KnowledgeEditor';
 import { KnowledgeWriter } from './KnowledgeWriter';
 import LearningPanel from './LearningPanel';
 import { MemoryButton } from './MemoryButton';
@@ -13,7 +14,15 @@ import s from './Palace.module.css';
 const filters = { pending: '待决策', approved: '已采纳', rejected: '已忽略', raw: '原始记录' };
 type Filter = keyof typeof filters;
 const pageSize = 8;
-export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; workspace: string }) {
+export function KnowledgePanel({
+	items,
+	scoped,
+	workspace,
+}: {
+	items: LearningItem[];
+	scoped: LearningItem[];
+	workspace: string;
+}) {
 	const [params, setParams] = useSearchParams();
 	const selected = params.getAll('task');
 	const { data } = useQuery({ queryKey: ['overview', window.location.origin], queryFn: overview, staleTime: 30000 });
@@ -25,7 +34,6 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 	const tasks = (item: LearningItem) => (item.tasks.length ? item.tasks : ['未关联任务']);
 	const counts = new Map<string, number>();
 	for (const item of items) for (const key of new Set(tasks(item))) counts.set(key, (counts.get(key) ?? 0) + 1);
-	const scoped = items.filter((item) => !selected.length || tasks(item).some((key) => selected.includes(key)));
 	const knowledge = scoped.filter((i) => i.knowledge);
 	const raw = scoped.filter((i) => !i.knowledge);
 	const [filter, setFilter] = useState<Filter>('pending');
@@ -35,7 +43,15 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 	const visible = knowledge.filter(
 		(i) =>
 			(!category || i.knowledge?.category === category) &&
-			[i.text, i.knowledge?.title, i.knowledge?.scenario, i.knowledge?.target]
+			[
+				i.text,
+				i.knowledge?.title,
+				i.knowledge?.scenario,
+				i.knowledge?.target,
+				i.knowledge?.boundary,
+				i.knowledge?.verification,
+				i.knowledge?.comparison,
+			]
 				.join(' ')
 				.toLowerCase()
 				.includes(search.trim().toLowerCase())
@@ -48,7 +64,7 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 	};
 	return (
 		<section className={s.inbox}>
-			<div className={s.controls}>
+			<div className={s.tags} style={{ marginBottom: 12 }}>
 				<strong>来源任务</strong>
 				<Select
 					mode="multiple"
@@ -132,14 +148,18 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 						const { id, status, revision } = item;
 						const meta = item.knowledge!;
 						const sources = items.filter((r) => item.sources.includes(r.id));
-						const verified = new Set(sources.flatMap((r) => r.verified)).size;
+						const verified = new Set([...item.verified, ...sources.flatMap((r) => r.verified)]).size;
+						const references = [...new Set(item.sources)].filter(
+							(source) => !sources.some((r) => r.id === source)
+						);
 						const decision = { type: 'lesson' as const, id, workspace, revision };
 						return (
 							<article key={id} className={s.knowledge}>
 								<div className={s.heading}>
 									<div className={s.tags}>
 										<Tag color="blue">{meta.category}</Tag>
-										{!meta.published && (
+										<span>{item.tasks.join('、')}</span>
+										{meta.target && !meta.published && (
 											<Tag>
 												{meta.strategy === 'replace'
 													? '精确覆盖'
@@ -150,19 +170,34 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 										)}
 										{verified > 0 && <Tag color="green">来源已验证 · {verified} 个任务</Tag>}
 										{item.paused && <Tag color="orange">需复核</Tag>}
-										<span>{sources.length} 条来源</span>
+										<span>{sources.length + references.length} 条来源</span>
 									</div>
 									<span>{meta.target ?? '本地项目记忆'}</span>
 								</div>
 								<h3>{meta.title}</h3>
-								<p>{item.text}</p>
-								<div className={s.row}>适用于 {meta.scenario}</div>
+								<dl className={s.rule}>
+									<dt>适用场景</dt>
+									<dd>{meta.scenario}</dd>
+									<dt>执行规则</dt>
+									<dd>
+										<strong>{item.text}</strong>
+									</dd>
+									<dt>适用边界</dt>
+									<dd>{meta.boundary ?? '未说明'}</dd>
+									<dt>验证方法</dt>
+									<dd>{meta.verification ?? '未说明'}</dd>
+									<dt>项目依据</dt>
+									<dd>{meta.comparison}</dd>
+								</dl>
 								<footer className={s.heading}>
 									<details className={s.trace}>
-										<summary>查看依据与对照</summary>
-										<p>{meta.comparison}</p>
+										<summary>查看原始证据</summary>
+
 										{item.blocked.map((reason) => (
 											<p key={reason}>{reason}</p>
+										))}
+										{references.map((ref) => (
+											<p key={ref}>{ref}</p>
 										))}
 										{sources.map((r) => (
 											<details key={r.id}>
@@ -185,13 +220,19 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 												忽略
 											</MemoryButton>
 										)}
+										{status === 'pending' &&
+											!meta.published &&
+											!item.paused &&
+											item.state !== 'rejected' && (
+												<KnowledgeEditor workspace={workspace} item={item} />
+											)}
 										{status !== 'approved' && (
 											<MemoryButton
 												type={meta.anchor ? 'default' : 'primary'}
 												disabled={item.paused || item.state === 'rejected'}
 												decision={{ ...decision, status: 'approved' }}
 											>
-												仅本地复用
+												批准复用
 											</MemoryButton>
 										)}
 									</div>

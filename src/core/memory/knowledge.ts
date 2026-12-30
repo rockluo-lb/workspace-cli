@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { draftSchema, type KnowledgeMeta } from '../../contracts/knowledge.js';
+import { draftSchema, type KnowledgeEdit, type KnowledgeMeta } from '../../contracts/knowledge.js';
 import { workspaceId } from '../shared/state-paths.js';
 import type { LessonRecord } from '../shared/types.js';
 import { access } from './backend.js';
@@ -10,7 +10,7 @@ import { learningView } from './learning.js';
 import { knowledgeId } from './lessons.js';
 import { withMemoryLock } from './palace.js';
 import { normalized, unsafeInput } from './policy.js';
-import { persist } from './store.js';
+import { audit, persist, review } from './store.js';
 
 function classify(root: string, meta: KnowledgeMeta, rule: string): KnowledgeMeta {
 	const { anchor, strategy, target: file, ...rest } = meta;
@@ -93,6 +93,47 @@ export function distill(root: string, input: unknown, dryRun = false) {
 					outcome: previous ? 'merged' : 'pending',
 				};
 			});
+		})
+	);
+}
+
+export function editAndApprove(root: string, revision: string, fields: KnowledgeEdit) {
+	return withMemoryLock(() =>
+		access(root, true, (rows, target) => {
+			if (!target || unsafeInput(...Object.values(fields))) throw Error('Invalid knowledge.');
+			const { lib, actor } = target;
+			const items = learningView(root, lib.db, actor, rows);
+			const item = items.find((i) => i.revision === revision);
+			if (
+				!item?.knowledge ||
+				item.status !== 'pending' ||
+				item.knowledge.published ||
+				item.paused ||
+				item.state === 'rejected'
+			)
+				throw Error('Refresh the candidate.');
+			const original = rows.find((row) => row.id === item.id)!;
+			const { rule, ...meta } = fields;
+			const knowledge: KnowledgeMeta = {
+				...meta,
+				category: item.knowledge.category,
+				strategy: 'rewrite',
+				...(item.knowledge.target && { target: item.knowledge.target }),
+			};
+			const scope = workspaceId(root);
+			const id = knowledgeId(scope, knowledge, rule);
+			if (id !== original.id) {
+				if (rows.some((row) => row.id === id)) throw Error('Duplicate knowledge.');
+				persist(lib, actor, { ...original, id, text: rule, knowledge });
+				review(lib, actor, original.id, 'rejected', scope);
+			} else {
+				const result = lib.db
+					.prepare('UPDATE revision SET text=?,applies_to=?,content_hash=? WHERE memory_id=? AND version=1')
+					.run(rule, JSON.stringify(knowledge), digest(JSON.stringify([original.kind, rule])), id);
+				if (!result.changes) throw Error('Missing candidate.');
+			}
+			audit(lib.db, actor, 'edit', id, revision, digest(JSON.stringify(fields)));
+			return review(lib, actor, id, 'approved', scope);
 		})
 	);
 }

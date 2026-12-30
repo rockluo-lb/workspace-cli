@@ -51,3 +51,13 @@ export const draftSchema = knowledgeMeta
 			.max(30),
 	});
 export type KnowledgeDraft = z.infer<typeof draftSchema>;
+
+export const knowledgeEdit = draftSchema.pick({
+	title: true,
+	scenario: true,
+	rule: true,
+	comparison: true,
+	boundary: true,
+	verification: true,
+});
+export type KnowledgeEdit = z.infer<typeof knowledgeEdit>;

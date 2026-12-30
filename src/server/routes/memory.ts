@@ -8,6 +8,7 @@ import { taskWorkspaces } from '../../application/queries/task-workspaces.js';
 import { memoryDecision } from '../../contracts/memory-decision.js';
 import { recallRequest, recallResult } from '../../contracts/recall.js';
 import { addPrivateLesson, reviseLearning, setLessonStatus } from '../../core/memory/backend.js';
+import { editAndApprove } from '../../core/memory/knowledge.js';
 import { propose, resolveProposal, undoPreference } from '../../core/memory/preferences.js';
 import { recall } from '../../core/memory/retrieval.js';
 import { withStateBaseDir, workspaceId } from '../../core/shared/state-paths.js';
@@ -49,6 +50,10 @@ export function registerMemoryRoutes({ app, root, csrf, host }: RouteContext) {
 		try {
 			return await withStateBaseDir(selected.base, async () => {
 				switch (input.type) {
+					case 'editKnowledge':
+						if (typeof root !== 'string') throw Error();
+						await editAndApprove(root, input.revision, input.fields);
+						break;
 					case 'applyKnowledge': {
 						if (typeof root !== 'string') throw Error();
 						const result = await rewriteKnowledge(root, input, 'direct');
@@ -85,6 +90,8 @@ export function registerMemoryRoutes({ app, root, csrf, host }: RouteContext) {
 				return reply.code(204).send();
 			});
 		} catch (error) {
+			if (input.type === 'editKnowledge')
+				return reply.code(409).send({ error: '保存失败，请检查候选版本、重复规则或敏感信息。' });
 			if (input.type === 'applyKnowledge')
 				return reply
 					.code(409)
