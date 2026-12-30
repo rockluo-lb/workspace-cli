@@ -10,12 +10,15 @@ import { AppError } from '../shared/errors.js';
 import type {
 	ExecutionPlan,
 	ExecutionPlanDraft,
+	JiraIssueContext,
 	PlanAmendment,
 	PlanResult,
 	PlanStep,
+	ProgressState,
 	ReviewResult,
 	TaskStatus,
 } from '../shared/types.js';
+import { recoverPlanWrite, saveGeneratedPlan } from '../state/plan-write.js';
 import { renderReviewReport } from '../templates/report-template.js';
 import { exchangeDecisions } from './group-workflow.js';
 import { archivePlanVersion } from './plan-state.js';
@@ -24,28 +27,18 @@ import { resumeTask } from './task-recovery.js';
 import type { WorkflowServices } from './workflow-services.js';
 import { requireIssue, requirePlan, requireProgress, requireRepoContext, updateTaskStatus } from './workflow-state.js';
 
-export async function generatePlan(
-	services: WorkflowServices,
-	jiraKey: string,
-	options?: { draft?: ExecutionPlanDraft }
-): Promise<PlanResult> {
-	if ((await services.deps.taskStore.loadProgress(jiraKey))?.portable) await services.portable.ensureIdle(jiraKey);
-	if ((await services.deps.taskStore.loadProgress(jiraKey))?.portable && !options?.draft)
-		throw new AppError(
-			'PLAN_INVALID',
-			'Portable tasks require an agent-authored plan: vibe plan --from <plan.json>'
-		);
-	const issue = await requireIssue(services, jiraKey);
-	const links = issue.links;
-	let repoContext = await services.deps.taskStore.loadRepoContext(jiraKey);
-	const progress = await requireProgress(services, jiraKey);
-	const previousPlan = await services.deps.taskStore.loadPlan(jiraKey);
-	const infraSession = options?.draft?.infraSession;
+function validatePlanReplacement(
+	progress: ProgressState,
+	previousPlan: ExecutionPlan | null,
+	draft?: ExecutionPlanDraft
+) {
+	const { jiraKey } = progress;
+	const infraSession = draft?.infraSession;
 	if (
 		infraSession &&
 		(!progress.portable ||
 			infraSession === progress.portable.leadSessionId ||
-			!options?.draft?.spec?.reuse?.length ||
+			!draft?.spec?.reuse?.length ||
 			(previousPlan && progress.portable.infraSession !== infraSession))
 	)
 		throw new AppError(
@@ -59,7 +52,88 @@ export async function generatePlan(
 			`Steps ${committed.map((step) => step.id).join(', ')} of ${jiraKey} are already committed; regenerating the plan would reset them. Add more work with \`vibe fix ${jiraKey}\` or amend the plan with \`vibe plan ${jiraKey} --amend --from <file>\`.`
 		);
 	}
+}
 
+function applyPlanRequirements(
+	plan: ExecutionPlan,
+	issue: JiraIssueContext,
+	previousPlan: ExecutionPlan | null,
+	portable: boolean,
+	draft?: ExecutionPlanDraft
+) {
+	plan.spec = resolveSpec(
+		draft?.spec ??
+			previousPlan?.spec ?? {
+				objective: issue.summary,
+				expectedBehavior: issue.acceptanceCriteria,
+			}
+	);
+	if (!plan.decisions?.length && previousPlan?.decisions?.length) {
+		plan.decisions = previousPlan.decisions;
+	}
+	const methods = plan.spec.verificationMethods;
+	if (methods && !portable) throw new AppError('PLAN_INVALID', 'Verification methods require an imported issue');
+	if (portable) {
+		plan.acceptanceCriteria = identifyCriteria(issue.acceptanceCriteria);
+		if (methods) {
+			validateAcceptanceIds(Object.keys(methods), plan.acceptanceCriteria, 'Verification methods');
+			for (const criterion of plan.acceptanceCriteria) {
+				const kinds = methods[criterion.id];
+				if (!kinds) throw new AppError('PLAN_INVALID', 'Specify verification methods for ' + criterion.id);
+				criterion.verificationMethods = kinds;
+			}
+		}
+		validateAcceptancePlan(plan);
+	}
+	mergePlanTrace(plan, draft ?? {}, previousPlan ?? undefined);
+}
+
+function plannedProgress(progress: ProgressState, infraSession?: string) {
+	const change = progress.human?.changes?.at(-1);
+	const rebased =
+		progress.status === 'initialized' ? { ...progress, status: 'context_ready' as TaskStatus } : progress;
+	const nextProgress = updateTaskStatus(rebased, 'planned');
+	if (infraSession && nextProgress.portable) nextProgress.portable = { ...nextProgress.portable, infraSession };
+	if (change && !change.revisedAt) {
+		nextProgress.human = {
+			...progress.human,
+			changes: [
+				...(progress.human?.changes ?? []).slice(0, -1),
+				{ ...change, revisedAt: new Date().toISOString() },
+			],
+		};
+	}
+
+	if (progress.human?.blocked?.length) {
+		nextProgress.human = {
+			...nextProgress.human,
+			blocked: undefined,
+			resolved: progress.human.blocked,
+			revision: (progress.human.revision ?? 0) + 1,
+		};
+	}
+	return nextProgress;
+}
+
+export async function generatePlan(
+	services: WorkflowServices,
+	jiraKey: string,
+	options?: { draft?: ExecutionPlanDraft }
+): Promise<PlanResult> {
+	const { taskStore } = services.deps;
+	await recoverPlanWrite(taskStore.taskDir(jiraKey));
+	const progress = await requireProgress(services, jiraKey);
+	if (progress.portable) await services.portable.ensureIdle(jiraKey);
+	if (progress.portable && !options?.draft)
+		throw new AppError(
+			'PLAN_INVALID',
+			'Portable tasks require an agent-authored plan: vibe plan --from <plan.json>'
+		);
+	const issue = await requireIssue(services, jiraKey);
+	const links = issue.links;
+	let repoContext = await services.deps.taskStore.loadRepoContext(jiraKey);
+	const previousPlan = await services.deps.taskStore.loadPlan(jiraKey);
+	validatePlanReplacement(progress, previousPlan, options?.draft);
 	if (!repoContext) {
 		repoContext = (await buildContext(services, jiraKey)).repoContext;
 	}
@@ -88,78 +162,31 @@ export async function generatePlan(
 			});
 		}
 	}
-	plan.spec = resolveSpec(
-		options?.draft?.spec ??
-			previousPlan?.spec ?? {
-				objective: issue.summary,
-				expectedBehavior: issue.acceptanceCriteria,
-			}
-	);
-	if (!plan.decisions?.length && previousPlan?.decisions?.length) {
-		plan.decisions = previousPlan.decisions;
-	}
-	const methods = plan.spec.verificationMethods;
-	if (methods && !progress.portable)
-		throw new AppError('PLAN_INVALID', 'Verification methods require an imported issue');
-	if (progress.portable) {
-		plan.acceptanceCriteria = identifyCriteria(issue.acceptanceCriteria);
-		if (methods) {
-			validateAcceptanceIds(Object.keys(methods), plan.acceptanceCriteria, 'Verification methods');
-			for (const criterion of plan.acceptanceCriteria) {
-				const kinds = methods[criterion.id];
-				if (!kinds) throw new AppError('PLAN_INVALID', 'Specify verification methods for ' + criterion.id);
-				criterion.verificationMethods = kinds;
-			}
-		}
-		validateAcceptancePlan(plan);
-	}
-	mergePlanTrace(plan, options?.draft ?? {}, previousPlan ?? undefined);
+	applyPlanRequirements(plan, issue, previousPlan, !!progress.portable, options?.draft);
 	if (options?.draft) await validatePlanCommands(services, plan.steps);
 
 	const change = progress.human?.changes?.at(-1);
 	if (change && !change.revisedAt && planVersion(plan) === change.planHash)
 		throw new AppError('PLAN_INVALID', 'Revise the plan to address the requested changes before resubmitting.');
+	const nextProgress = plannedProgress(progress, options?.draft?.infraSession);
 	const shared = progress.group ? await exchangeDecisions(services, jiraKey, progress.group, plan) : undefined;
-	await services.deps.taskStore.savePlan(jiraKey, plan);
 	const reportPath = await archivePlanVersion(services, jiraKey, progress, plan);
-	const rebased =
-		progress.status === 'initialized' ? { ...progress, status: 'context_ready' as TaskStatus } : progress;
-	const nextProgress = updateTaskStatus(rebased, 'planned');
-	if (infraSession && nextProgress.portable) nextProgress.portable = { ...nextProgress.portable, infraSession };
-	if (change && !change.revisedAt) {
-		nextProgress.human = {
-			...progress.human,
-			changes: [
-				...(progress.human?.changes ?? []).slice(0, -1),
-				{ ...change, revisedAt: new Date().toISOString() },
-			],
-		};
+	await saveGeneratedPlan(taskStore, jiraKey, plan, nextProgress);
+	const warnings =
+		shared?.conflicts.map((conflict) => "Group decision conflict, kept this repository's answer: " + conflict) ??
+		[];
+	try {
+		await taskStore.appendLog(jiraKey, 'plan.log', `Generated plan with ${plan.steps.length} steps`);
+	} catch {
+		warnings.push('计划已保存，未能追加 plan.log。');
 	}
-
-	if (progress.human?.blocked?.length) {
-		nextProgress.human = {
-			...nextProgress.human,
-			blocked: undefined,
-			resolved: progress.human.blocked,
-			revision: (progress.human.revision ?? 0) + 1,
-		};
-	}
-	await services.deps.taskStore.saveProgress(jiraKey, nextProgress);
-	await services.deps.taskStore.appendLog(jiraKey, 'plan.log', `Generated plan with ${plan.steps.length} steps`);
-
 	return {
 		jiraKey,
 		plan,
 		decision: pendingDecision(nextProgress, plan),
 		reportPath,
-		...(shared && {
-			group: { id: shared.group.id, pushed: shared.pushed, pulled: shared.pulled },
-			...(shared.conflicts.length > 0 && {
-				warnings: shared.conflicts.map(
-					(conflict) => `Group decision conflict, kept this repository's answer: ${conflict}`
-				),
-			}),
-		}),
+		...(shared && { group: { id: shared.group.id, pushed: shared.pushed, pulled: shared.pulled } }),
+		...(warnings.length && { warnings }),
 	};
 }
 

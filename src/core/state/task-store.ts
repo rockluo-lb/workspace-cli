@@ -12,6 +12,7 @@ import type {
 	TaskRequirement,
 	TaskStore,
 } from '../shared/types.js';
+import { readPublishedPlan, storedPlan, storedProgress } from './plan-write.js';
 import { saveDraft } from './pr-draft.js';
 
 export const requirementFile = 'requirement.json';
@@ -135,31 +136,34 @@ export class FileTaskStore implements TaskStore {
 		await this.writeJson(jiraKey, 'repo-context.json', repoContext);
 	}
 
+	private async planAndProgress(jiraKey: string) {
+		const [raw, progress] = await Promise.all([
+			this.readJson<StoredPlan>(jiraKey, 'plan.json'),
+			this.readJson<ProgressState>(jiraKey, 'progress.json'),
+		]);
+		const published = await readPublishedPlan(this.taskDir(jiraKey), raw, progress);
+		const plan = published ? published.plan : raw;
+		return { progress, plan: plan && hydratePlan(plan, progress) };
+	}
+
 	async loadPlan(jiraKey: string): Promise<ExecutionPlan | null> {
-		const plan = await this.readJson<StoredPlan>(jiraKey, 'plan.json');
-		if (!plan) return null;
-		const progress = await this.readJson<ProgressState>(jiraKey, 'progress.json');
-		return hydratePlan(plan, progress);
+		return (await this.planAndProgress(jiraKey)).plan;
 	}
 	async loadTask(jiraKey: string) {
-		const [progress, plan, requirement] = await Promise.all([
-			this.readJson<ProgressState>(jiraKey, 'progress.json'),
-			this.readJson<StoredPlan>(jiraKey, 'plan.json'),
+		const [{ progress, plan }, requirement] = await Promise.all([
+			this.planAndProgress(jiraKey),
 			this.loadRequirement(jiraKey),
 		]);
 		if (!requirement || !progress) throw Error('Missing task record');
 		return {
 			progress: { ...progress, requirementsHash: documentVersion(requirement) },
-			plan: plan && hydratePlan(plan, progress),
+			plan,
 			issue: requirement.issue,
 		};
 	}
 
 	async savePlan(jiraKey: string, plan: ExecutionPlan): Promise<void> {
-		const steps = plan.steps.map(({ status, ...step }) =>
-			status === 'committed' || status === 'pending' ? step : { ...step, status }
-		);
-		await this.writeJson(jiraKey, 'plan.json', { ...plan, steps });
+		await this.writeJson(jiraKey, 'plan.json', storedPlan(plan));
 	}
 
 	async loadProgress(jiraKey: string): Promise<ProgressState | null> {
@@ -173,8 +177,7 @@ export class FileTaskStore implements TaskStore {
 	}
 
 	async saveProgress(jiraKey: string, progress: ProgressState): Promise<void> {
-		const { requirementsHash: _derived, ...state } = progress;
-		await this.writeJson(jiraKey, 'progress.json', state);
+		await this.writeJson(jiraKey, 'progress.json', storedProgress(progress));
 	}
 
 	async writeReport(jiraKey: string, name: string, content: string): Promise<string> {

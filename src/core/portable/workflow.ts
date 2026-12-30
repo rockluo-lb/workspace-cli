@@ -64,6 +64,7 @@ import { matchesCommands, verificationCommands } from './verification.js';
 import { compactResult, normalizeWorkerFields, workerForm } from './worker-result.js';
 
 interface Reviewer {
+	initialAttempt?: string;
 	sessionId: string;
 	assignedAt: string;
 }
@@ -74,6 +75,7 @@ interface Envelope {
 	snapshot: Snapshot;
 }
 interface Dispatch {
+	registering?: true;
 	devAction?: 'CREATE' | 'RESUME' | 'REPLACE';
 	deltaPath?: string;
 	attemptId: string;
@@ -259,7 +261,7 @@ export class PortableWorkflow {
 		return { ...envelope, brief };
 	}
 	async activeBrief(key: string) {
-		const active = await this.active(key);
+		const active = await this.active(key, true);
 		if (!active) return;
 		const { brief, briefHash } = await this.envelope(key, active.attemptId);
 		const dir = this.attemptDir(key, active.attemptId);
@@ -283,7 +285,7 @@ export class PortableWorkflow {
 			resultDraftPath: path.join(dir, 'result-draft.json'),
 		};
 	}
-	private async active(key: string): Promise<Dispatch | null> {
+	private async active(key: string, includeRegistration = false): Promise<Dispatch | null> {
 		const file = path.join(this.taskDir(key), 'active-dispatch.json');
 		if (!(await fs.pathExists(file))) return null;
 		const content = await fs.readFile(file, 'utf8');
@@ -291,7 +293,13 @@ export class PortableWorkflow {
 			throw new Error(
 				`Empty dispatch record. Confirm all workers stopped before running vibe dispatch-cancel ${key} --stopped`
 			);
-		return JSON.parse(content) as Dispatch;
+		const dispatch = JSON.parse(content) as Dispatch;
+		if (dispatch.registering && !includeRegistration)
+			throw new AppError('DISPATCH_MISMATCH', this.registrationRecovery(key, dispatch));
+		return dispatch;
+	}
+	private registrationRecovery(key: string, dispatch: Dispatch) {
+		return `Dispatch registration incomplete for ${dispatch.sessionId}. Do not send work. Confirm the worker stopped before running vibe dispatch-cancel ${key} --stopped, then build a fresh brief.`;
 	}
 	async ensureIdle(key: string, completingCommit = false, allowFix = false) {
 		if (await this.active(key)) throw new Error('Wait for the active worker result before a lead mutation');
@@ -486,15 +494,18 @@ export class PortableWorkflow {
 			leadSessionId: progress.portable!.leadSessionId,
 			dispatchedAt: new Date().toISOString(),
 		};
-		const activePath = path.join(this.taskDir(key), 'active-dispatch.json');
+		await this.registerDispatch(key, progress, envelope, dispatch);
+		return dispatch;
+	}
+	private async prepareDevDispatch(key: string, progress: ProgressState, envelope: Envelope, dispatch: Dispatch) {
+		const { sessionId, attemptId } = dispatch;
 		if (envelope.brief.role === 'coding') {
-			if (await this.active(key)) throw Error('Wait for the active worker result before another dispatch');
 			const assignments = await this.ensureSessionAvailable(key, progress, sessionId, envelope.brief);
 			const { previous, session } = selectDev(envelope.brief.step, assignments, progress.portable?.infraSession);
 			const prior = session.sessionId;
 			dispatch.devAction = prior === sessionId ? 'RESUME' : prior ? 'REPLACE' : 'CREATE';
 			if (
-				current.clean &&
+				envelope.snapshot.clean &&
 				previous?.sessionId === sessionId &&
 				!previous.cancelled &&
 				(await fs.pathExists(path.join(this.attemptDir(key, previous.brief.attemptId), 'receipt.json')))
@@ -508,11 +519,24 @@ export class PortableWorkflow {
 				);
 			}
 		}
-		await retainBytes(Buffer.from(JSON.stringify(dispatch, null, 2) + '\n'), activePath, 'reject');
+	}
+	private async registerDispatch(key: string, progress: ProgressState, envelope: Envelope, dispatch: Dispatch) {
+		const { brief } = envelope;
+		const { attemptId, sessionId } = dispatch;
+		const { role } = brief;
+		const activePath = path.join(this.taskDir(key), 'active-dispatch.json');
+		const file = path.join(this.attemptDir(key, attemptId), 'dispatch.json');
+		if (
+			(await fs.pathExists(file)) ||
+			(await fs.pathExists(path.join(this.attemptDir(key, attemptId), 'cancelled.json')))
+		)
+			throw Error('Attempt already dispatched or cancelled. Build a fresh brief.');
+		// Reserve the slot exclusively, but do not expose a worker until its records are complete.
+		await writeOnce(activePath, { ...dispatch, registering: true });
 		try {
 			if (role === 'plan-review' || role === 'branch-review') {
 				const last = await this.latestReview(key, progress, role);
-				if (last?.result.attemptId !== envelope.brief.reviewContext.previousReviewAttemptId)
+				if (last?.result.attemptId !== brief.reviewContext.previousReviewAttemptId)
 					throw new Error('Review history changed; build a fresh brief');
 			}
 			const reviewer = await this.reviewer(key, progress);
@@ -524,24 +548,32 @@ export class PortableWorkflow {
 				);
 
 			if (
-				envelope.brief.role === 'branch-review' &&
-				envelope.brief.reviewBaseSha !== progress.portable!.baseSha &&
-				envelope.brief.reviewContext.reviewerSessionId !== sessionId
+				brief.role === 'branch-review' &&
+				brief.reviewBaseSha !== progress.portable!.baseSha &&
+				brief.reviewContext.reviewerSessionId !== sessionId
 			)
 				throw new Error('Reviewer changed. Build a full branch review brief for the replacement.');
-			if (role !== 'coding') await this.ensureSessionAvailable(key, progress, sessionId, envelope.brief);
+			if (role === 'coding') await this.prepareDevDispatch(key, progress, envelope, dispatch);
+			else await this.ensureSessionAvailable(key, progress, sessionId, brief);
 			if (isReview(role) && !reviewer) {
 				await writeOnce(path.join(this.history(key, progress), 'reviewer.json'), {
 					sessionId,
 					assignedAt: dispatch.dispatchedAt,
+					initialAttempt: attemptId,
 				} satisfies Reviewer);
 			}
-			await writeOnce(path.join(this.attemptDir(key, attemptId), 'dispatch.json'), dispatch);
+			await writeOnce(file, dispatch);
 		} catch (error) {
-			await fs.remove(activePath);
+			if (!(await fs.pathExists(file))) await this.releaseRegistration(key, progress, dispatch);
 			throw error;
 		}
-		return dispatch;
+		await writeJsonAtomic(activePath, dispatch);
+	}
+	private async releaseRegistration(key: string, progress: ProgressState, dispatch: Dispatch) {
+		const reviewer = await this.reviewer(key, progress);
+		if (reviewer?.initialAttempt === dispatch.attemptId && reviewer.sessionId === dispatch.sessionId)
+			await fs.unlink(path.join(this.history(key, progress), 'reviewer.json'));
+		await fs.unlink(path.join(this.taskDir(key), 'active-dispatch.json'));
 	}
 	private assignments(key: string, progress: ProgressState) {
 		return readAssignments(this.taskDir(key), progress.portable!.runId);
@@ -1286,8 +1318,17 @@ export class PortableWorkflow {
 				return { cancelled: null, clearedEmptyRegistration: true };
 			}
 		}
-		const active = await this.active(key);
+		const active = await this.active(key, true);
 		if (!active) throw new Error('No active dispatch');
+		if (
+			active.registering &&
+			!(await fs.pathExists(path.join(this.attemptDir(key, active.attemptId), 'dispatch.json')))
+		) {
+			const progress = await this.deps.taskStore.loadProgress(key);
+			if (!progress?.portable) throw new Error('Missing portable run');
+			await this.releaseRegistration(key, progress, active);
+			return { cancelled: active.attemptId, clearedRegistration: true };
+		}
 		await writeOnce(path.join(this.attemptDir(key, active.attemptId), 'cancelled.json'), {
 			...active,
 			snapshot: await this.context(key)
@@ -1353,6 +1394,8 @@ export class PortableWorkflow {
 		}
 		const active = await this.activeBrief(key);
 		if (active) {
+			if (active.registering)
+				return { actionKind: 'recover', nextAction: this.registrationRecovery(key, active) };
 			if (active.resultDraftAvailable)
 				return {
 					actionKind: 'recover',

@@ -3,6 +3,7 @@ import path from 'node:path';
 import lockfile from 'proper-lockfile';
 import { hash } from '../portable/artifacts.js';
 import { AppError } from '../shared/errors.js';
+import { recoverPlanWrite } from './plan-write.js';
 
 export class WorkspaceBusy extends AppError {
 	constructor() {
@@ -28,17 +29,29 @@ export async function acquireWriteLock(stateRoot: string, key?: string) {
 	const dir = path.join(path.dirname(path.dirname(stateRoot)), '.locks', path.basename(stateRoot));
 	await mkdir(dir, { recursive: true });
 	const release = await acquire(path.join(dir, 'workspace'));
-	let exclusive = false;
+	let releaseWorkspace = true;
 	try {
-		if (key) return await acquire(path.join(dir, hash(key)));
+		if (key) {
+			const unlock = await acquire(path.join(dir, hash(key)));
+			try {
+				releaseWorkspace = false;
+				await release();
+				if (path.basename(key) === key && key !== '.' && key !== '..')
+					await recoverPlanWrite(path.join(stateRoot, 'tasks', key));
+				return unlock;
+			} catch (error) {
+				await unlock();
+				throw error;
+			}
+		}
 		for (const entry of await readdir(dir)) {
 			if (!/^[a-f0-9]{64}\.lock$/.test(entry)) continue;
 			if (await lockfile.check(path.join(dir, entry.slice(0, -5)), { realpath: false }))
 				throw new WorkspaceBusy();
 		}
-		exclusive = true;
+		releaseWorkspace = false;
 		return release;
 	} finally {
-		if (!exclusive) await release();
+		if (releaseWorkspace) await release();
 	}
 }

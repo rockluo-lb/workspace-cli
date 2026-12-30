@@ -1,8 +1,9 @@
 import type { Command } from 'commander';
 import { simpleGit } from 'simple-git';
 import { memoryNotice, recallForTask } from '../../core/memory/brief-memory.js';
-import { readCommitIntent } from '../../core/portable/checked-commit.js';
+import { inspectCheckedCommit, readCommitIntent } from '../../core/portable/checked-commit.js';
 import { recoveryContext } from '../../core/portable/continuity.js';
+import { AppError } from '../../core/shared/errors.js';
 import { readUsage } from '../../core/state/host-usage.js';
 import { output, plain } from '../output.js';
 import type { QueryContext } from '../runtime.js';
@@ -10,7 +11,7 @@ import { guideLead, guideResume, printTaskFiles, printValue } from '../runtime.j
 import { guideRevision } from '../skill-text.js';
 import { requireTaskEntry } from '../task-entry.js';
 
-export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
+function registerRecoveryCommand(program: Command, getApp: () => Promise<QueryContext>) {
 	program
 		.command('recover <jiraKey>')
 		.description('Diagnose a stalled run without changing the task or Git')
@@ -40,20 +41,21 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 					active,
 				};
 				if (pending && !branchChanged) {
-					const committed = head !== pending.parent;
-					const matches = committed
-						? (await git.raw(['show', '-s', '--format=%P', head])).trim() === pending.parent &&
-							(await git.raw(['show', '-s', '--format=%B', head])).trimEnd() === pending.message.trimEnd()
-						: !(await git.raw(['diff', '--cached', '--name-only', pending.tree, '--'])).trim();
+					const inspection = await inspectCheckedCommit(process.cwd(), p.branch, pending).catch((error) => {
+						if (error instanceof AppError && error.code === 'COMMIT_TREE_CHANGED') return;
+						throw error;
+					});
+					const matches = !!inspection;
 					const nextAction = matches
 						? fix
 							? 'vibe fix ' + key + ' --finish ' + fix.id + ' --note "<Chinese verification evidence>"'
 							: 'vibe commit ' + key + ' --step ' + pending.step
-						: 'Preserve commits and staged files. Check the parent commit, commit message and file changes. Do not reset or delete branches.';
+						: 'Preserve commits and staged files. Check the parent commit, commit message, file scope and worktree. Do not reset or delete branches.';
 					printValue('Commit Recovery', {
 						...info,
 						...(fix ? { fixId: fix.id } : { step: pending.step }),
-						committed,
+						committed: head !== pending.parent,
+						commitState: inspection?.state ?? 'changed',
 						code: matches ? 'COMMIT_PENDING' : 'COMMIT_TREE_CHANGED',
 						nextAction,
 					});
@@ -71,6 +73,10 @@ export function registerResumeCommand(program: Command, getApp: () => Promise<Qu
 			printValue('Recovery', result);
 			guideResume(result);
 		});
+}
+
+export function registerResumeCommand(program: Command, getApp: () => Promise<QueryContext>): void {
+	registerRecoveryCommand(program, getApp);
 	program
 		.command('resume')
 		.argument('<jiraKey>')
