@@ -72,30 +72,9 @@ function architectureVersion(plan: ExecutionPlan) {
 	return hash(JSON.stringify([planVersion({ ...scopePlan, steps }), approvalRevisions(plan)]));
 }
 
-export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | null) {
-	if (progress.status === 'aborted') return;
-	const key = progress.jiraKey;
+function decisionReasons(progress: ProgressState, plan: ExecutionPlan) {
 	const state = progress.human;
-	if (state?.blocked?.length)
-		return {
-			action: 'clarify' as const,
-			digest: undefined,
-			second: undefined,
-			stage: 'requirement' as const,
-			reasons: state.blocked,
-			nextAction: `Resolve blockers in the spec and run vibe plan ${key} --from <plan.json>`,
-		};
 	const change = state?.changes?.at(-1);
-	if (change && !change.revisedAt)
-		return {
-			action: 'revise' as const,
-			digest: undefined,
-			second: undefined,
-			stage: change.stage,
-			reasons: [change.reason],
-			nextAction: 'Revise the plan and run vibe plan ' + key + ' --from <plan.json>',
-		};
-	if (!plan) return;
 	const signals = progress.classification?.signals ?? [];
 	const requirements = [
 		...(change?.stage === 'requirement' ? [change.reason] : []),
@@ -116,6 +95,13 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 		...(state?.escalation ?? []),
 	];
 	if (progress.classification?.profile === 'complex' && !architecture.length) architecture.push('Complex delivery');
+	return { requirements, architecture };
+}
+
+function approvalRequests(progress: ProgressState, plan: ExecutionPlan) {
+	const key = progress.jiraKey;
+	const state = progress.human;
+	const { requirements, architecture } = decisionReasons(progress, plan);
 	const inputs = [
 		key,
 		progress.portable?.runId ?? progress.statusHistory?.[0]?.at,
@@ -145,7 +131,34 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 		}
 		requests.push({ stage, reasons, digest, nextAction: `vibe decision ${key}` });
 	}
-	const [first, second] = requests;
+	return requests;
+}
+
+export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | null) {
+	if (progress.status === 'aborted') return;
+	const key = progress.jiraKey;
+	const state = progress.human;
+	if (state?.blocked?.length)
+		return {
+			action: 'clarify' as const,
+			digest: undefined,
+			second: undefined,
+			stage: 'requirement' as const,
+			reasons: state.blocked,
+			nextAction: `Resolve blockers in the spec and run vibe plan ${key} --from <plan.json>`,
+		};
+	const change = state?.changes?.at(-1);
+	if (change && !change.revisedAt)
+		return {
+			action: 'revise' as const,
+			digest: undefined,
+			second: undefined,
+			stage: change.stage,
+			reasons: [change.reason],
+			nextAction: 'Revise the plan and run vibe plan ' + key + ' --from <plan.json>',
+		};
+	if (!plan) return;
+	const [first, second] = approvalRequests(progress, plan);
 	if (!first) return;
 	const subject = second ? '需求范围及架构方案' : first.stage === 'requirement' ? '需求范围' : '架构方案';
 	const decisionDigest = second ? hash(first.digest + second.digest) : first.digest;
@@ -156,6 +169,8 @@ export function pendingDecision(progress: ProgressState, plan: ExecutionPlan | n
 	};
 	return { ...first, decisionDigest, second, subject, approvalId, question };
 }
+
+export type ApprovalDecision = Extract<ReturnType<typeof pendingDecision>, { digest: string }>;
 
 export function requireDecisions(progress: ProgressState, plan: ExecutionPlan | null) {
 	const pending = pendingDecision(progress, plan);
@@ -180,8 +195,7 @@ export async function recordDecision(
 	const pending = pendingDecision(progress, plan);
 	if (!pending?.digest || value.jiraKey !== key || value.stage !== pending.stage || value.digest !== pending.digest)
 		throw new Error('Missing or stale human decision request');
-	if (secondDigest !== undefined && pending.second?.digest !== secondDigest)
-		throw Error('Architecture decision changed');
+	if (pending.second?.digest !== secondDigest) throw Error('Architecture decision changed');
 	const planRef =
 		plan && progress.portable
 			? (await retainPlan(store.taskDir(key), progress.portable.runId, plan)).planRef

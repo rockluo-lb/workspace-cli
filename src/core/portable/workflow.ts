@@ -1371,6 +1371,26 @@ export class PortableWorkflow {
 		if (state === 'modified') return { actionKind: 'recover', nextAction: draftWarning };
 		return { actionKind: 'delivery', nextAction: '本地 PR 草稿已就绪，汇报交付结果和验收证据。未经授权不要发布。' };
 	}
+	async activeAction(key: string): Promise<NextAction | undefined> {
+		const active = await this.activeBrief(key);
+		if (active) {
+			if (active.registering)
+				return { actionKind: 'recover', nextAction: this.registrationRecovery(key, active) };
+			if (active.resultDraftAvailable)
+				return {
+					actionKind: 'recover',
+					nextAction:
+						'Inspect the saved resultDraftPath for this active attempt. If complete, import the exact worker result with vibe ' +
+						(active.role === 'coding' ? 'finish' : 'result') +
+						' ' +
+						key +
+						' --from "' +
+						active.resultDraftPath +
+						'". For an invalid draft, request a correction from the assigned worker. Do not redispatch or fabricate a result.',
+				};
+			return waitAction(key, active.sessionId, active.role);
+		}
+	}
 	async nextAction(key: string, receipts = this.receiptReader(key)): Promise<NextAction> {
 		const saved = await this.deps.taskStore.loadProgress(key);
 		if (saved?.portable) {
@@ -1392,24 +1412,8 @@ export class PortableWorkflow {
 			const intent = await readCommitIntent(this.commitIntentPath(key, saved));
 			if (intent) return { actionKind: 'commit', nextAction: `vibe commit ${key} --step ${intent.step}` };
 		}
-		const active = await this.activeBrief(key);
-		if (active) {
-			if (active.registering)
-				return { actionKind: 'recover', nextAction: this.registrationRecovery(key, active) };
-			if (active.resultDraftAvailable)
-				return {
-					actionKind: 'recover',
-					nextAction:
-						'Inspect the saved resultDraftPath for this active attempt. If complete, import the exact worker result with vibe ' +
-						(active.role === 'coding' ? 'finish' : 'result') +
-						' ' +
-						key +
-						' --from "' +
-						active.resultDraftPath +
-						'". For an invalid draft, request a correction from the assigned worker. Do not redispatch or fabricate a result.',
-				};
-			return waitAction(key, active.sessionId, active.role);
-		}
+		const active = await this.activeAction(key);
+		if (active) return active;
 		const context = await this.context(key);
 		const { progress, plan, current } = context;
 

@@ -1,5 +1,6 @@
 import type { TaskAttempt, TaskPhase } from '../../contracts/task-activity.js';
 import type { Todo } from '../../contracts/todos.js';
+import { AppError } from '../../core/shared/errors.js';
 import type { ProgressState, TaskStatus } from '../../core/shared/types.js';
 import { todoBlocker } from '../../core/state/todos.js';
 import type { acceptanceDetails } from './acceptance.js';
@@ -57,7 +58,7 @@ export async function taskStatus(
 	const { p, pending, role, attempts } = task;
 	let displayStatus = phases[p.status];
 	let blocker = p.status === 'failed' ? p.lastError || '执行失败，请检查任务日志。' : undefined;
-	if (pending) displayStatus = 'Awaiting Decision';
+	if (pending && !task.dispatched) displayStatus = 'Awaiting Decision';
 	else if (p.status === 'pr_ready') {
 		if (!(await deliveryReady(portable, task, acceptance))) {
 			displayStatus = 'Blocked';
@@ -77,6 +78,49 @@ export async function taskStatus(
 
 	return { displayStatus, blocker };
 }
+async function recordedAction(orchestrator: QueryApp['orchestrator'], task: Activity) {
+	const switchBranch = { nextAction: '切回任务分支 ' + task.p.branch + ' 后再执行交付操作。', actionKind: undefined };
+	if (!task.receipts.needsReview) return switchBranch;
+	// Historical acceptance does not establish whether the current checkout can be reviewed.
+	try {
+		const action = await orchestrator.resumeFromState(task.p, task.plan);
+		if (action.actionKind === 'branch-review')
+			return { actionKind: action.actionKind, nextAction: '上次验收版本可交付，最新提交需重新进行分支评审。' };
+		if (action.actionKind === 'recover') return { actionKind: action.actionKind, nextAction: action.nextAction };
+	} catch (error) {
+		if (error instanceof AppError && error.code === 'BASE_BRANCH_CHANGED') return switchBranch;
+	}
+	return { actionKind: 'recover', nextAction: 'vibe resume ' + task.key };
+}
+
+async function readyGuidance(
+	orchestrator: QueryApp['orchestrator'],
+	task: Activity,
+	todos: Todo[] | undefined,
+	detail: boolean
+) {
+	const { key, p } = task;
+	if (task.receipts.recordedOnly) return recordedAction(orchestrator, task);
+	const verified = task.receipts.verification;
+	if (p.portable && verified?.role === 'verify') {
+		const current = await orchestrator.portable.verificationCurrent(p, verified).catch(() => undefined);
+		if (current === undefined)
+			return { actionKind: 'recover', nextAction: '无法核对当前检查要求，请检查项目配置后再交付。' };
+		if (!current)
+			return {
+				actionKind: 'verify',
+				nextAction: '上次验收已通过，必跑命令已变化，请重新执行最终验证。',
+			};
+	}
+	const blocked = todoBlocker(todos);
+	if (blocked) return { blocker: blocked, actionKind: 'recover', nextAction: blocked };
+	if (!detail && task.files.has('reports/pr.md'))
+		return { nextAction: '查看本地 PR 草稿及验收结果。', actionKind: undefined };
+	if (detail && task.plan && verified?.role === 'verify')
+		return orchestrator.portable.draftAction(p, task.plan, verified);
+	return { actionKind: 'pr', nextAction: 'vibe pr ' + key };
+}
+
 export async function taskGuidance(
 	orchestrator: QueryApp['orchestrator'],
 	task: Activity,
@@ -87,37 +131,8 @@ export async function taskGuidance(
 	const { key, p } = task;
 	const status = await taskStatus(orchestrator.portable, task, acceptance);
 	let { displayStatus } = status;
-	if (displayStatus === 'Ready' && task.receipts.needsReview)
-		return {
-			...status,
-			nextAction: '上次验收版本可交付，最新提交需重新进行分支评审。',
-			actionKind: 'branch-review',
-		};
-	if (displayStatus === 'Ready' && task.receipts.recordedOnly)
-		return { ...status, nextAction: '切回任务分支 ' + p.branch + ' 后再执行交付操作。', actionKind: undefined };
-	const verified = task.receipts.verification;
-	if (displayStatus === 'Ready' && p.portable && verified?.role === 'verify') {
-		const current = await orchestrator.portable.verificationCurrent(p, verified).catch(() => undefined);
-		if (current === undefined)
-			return { ...status, actionKind: 'recover', nextAction: '无法核对当前检查要求，请检查项目配置后再交付。' };
-		if (!current)
-			return {
-				...status,
-				actionKind: 'verify',
-				nextAction: '上次验收已通过，必跑命令已变化，请重新执行最终验证。',
-			};
-	}
-	const blocked = todoBlocker(todos);
-	if (displayStatus === 'Ready' && blocked)
-		return { ...status, blocker: blocked, actionKind: 'recover', nextAction: blocked };
-	if (!detail && displayStatus === 'Ready' && task.files.has('reports/pr.md'))
-		return { ...status, nextAction: '查看本地 PR 草稿及验收结果。', actionKind: undefined };
-	if (detail && displayStatus === 'Ready' && task.plan && verified?.role === 'verify')
-		return { ...status, ...(await orchestrator.portable.draftAction(p, task.plan, verified)) };
-	const guidance =
-		displayStatus === 'Ready'
-			? { actionKind: 'pr', nextAction: 'vibe pr ' + key }
-			: await orchestrator.resumeFromState(p, task.plan).catch(() => undefined);
+	if (displayStatus === 'Ready') return { ...status, ...(await readyGuidance(orchestrator, task, todos, detail)) };
+	const guidance = await orchestrator.resumeFromState(p, task.plan).catch(() => undefined);
 	let nextAction = guidance?.nextAction;
 	if (!nextAction || (p.status === 'failed' && !p.portable)) nextAction = 'vibe resume ' + key;
 	if (p.status === 'pr_ready' && p.portable && task.complete && !task.pending) {
