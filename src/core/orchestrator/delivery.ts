@@ -1,7 +1,7 @@
 import { requireDecisions } from '../approval/decision.js';
 import { prepareCommands } from '../execution/test-scope.js';
 import { AppError } from '../shared/errors.js';
-import type { PRResult, VerifyResult } from '../shared/types.js';
+import type { ExecutionPlan, PRResult, ProgressState, VerifyResult } from '../shared/types.js';
 import { humanReviewItems } from '../templates/human-review.js';
 import { buildDraft } from '../templates/pr-builder.js';
 import { renderVerifyReport } from '../templates/report-template.js';
@@ -70,43 +70,45 @@ export async function verifyTask(
 	const waitsForAcceptance = progress.portable || plan.spec?.verificationMethods;
 	if (!waitsForAcceptance)
 		await services.deps.taskStore.saveProgress(jiraKey, updateTaskStatus(verifying, 'pr_ready'));
-	// Incomplete historical evidence must never block a fresh verification.
-	let reuseFallback: string | undefined;
-	const prior =
-		progress.portable && !reused
-			? await services.portable
-					.repairEvidence(jiraKey, (reason) => {
-						reuseFallback = reason;
-					})
-					.catch(() => {
-						reuseFallback = '历史证据无法核实，需重新验收。';
-						return undefined;
-					})
-			: undefined;
+	const reuse = progress.portable ? await acceptanceReuse(services, progress, plan, reused?.attemptId) : {};
 	const outcome = waitsForAcceptance ? 'command checks passed; waiting for the acceptance result' : 'passed';
 	await services.deps.taskStore.appendLog(jiraKey, 'verify.log', `Task verification ${outcome} for ${jiraKey}`);
 	return {
 		jiraKey,
-		reusedFrom: reused?.attemptId,
-		...(!prior &&
-			!reused &&
-			progress.portable &&
-			(progress.fixes?.length || plan.steps.at(-1)?.origin === 'fix') && {
-				reuseFallback: reuseFallback ?? '没有满足当前版本、检查和范围要求的历史通过证据。',
-			}),
-		...(prior && {
-			reuseCandidates: {
-				attemptId: prior.attemptId,
-				headSha: prior.headSha,
-				receiptPath: prior.receiptPath,
-				ids: prior.acceptance.map((a) => a.id),
-				recheckIds: (plan.acceptanceCriteria ?? [])
-					.map((c) => c.id)
-					.filter((id) => !prior.acceptance.some((a) => a.id === id)),
-			},
-		}),
+		...reuse,
 		reportPath,
 		results,
+	};
+}
+
+async function acceptanceReuse(
+	services: WorkflowServices,
+	progress: ProgressState,
+	plan: ExecutionPlan,
+	reusedFrom?: string
+) {
+	if (reusedFrom) return { reusedFrom };
+	if (!progress.fixes?.length && plan.steps.at(-1)?.origin !== 'fix') return {};
+	// Incomplete historical evidence must never block a fresh verification.
+	let reuseFallback = '没有满足当前版本、检查和范围要求的历史通过证据。';
+	const prior = await services.portable
+		.repairEvidence(progress.jiraKey, (reason) => {
+			reuseFallback = reason;
+		})
+		.catch(() => {
+			reuseFallback = '历史证据无法核实，需重新验收。';
+			return undefined;
+		});
+	if (!prior) return { reuseFallback };
+	const ids = prior.acceptance.map((a) => a.id);
+	return {
+		reuseCandidates: {
+			attemptId: prior.attemptId,
+			headSha: prior.headSha,
+			receiptPath: prior.receiptPath,
+			ids,
+			recheckIds: (plan.acceptanceCriteria ?? []).map((c) => c.id).filter((id) => !ids.includes(id)),
+		},
 	};
 }
 

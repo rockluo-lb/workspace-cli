@@ -56,7 +56,7 @@ import {
 	type NextAction,
 	type WorkerRole,
 } from './next-action.js';
-import { coveredRepairs, localRepairFiles, localRepairTail, unaffectedCriteria } from './repair.js';
+import { canNarrowReview, coveredRepairs, repairRange, reusableOutcomes, unaffectedCriteria } from './repair.js';
 import { assertCurrentChecks, assertFindings, readChecks } from './result-evidence.js';
 import { checkScreenshots, storeScreenshot } from './screenshots.js';
 import { assertSessionAvailable, codingDelta, isReview, readAssignments, reviewWorker, selectDev } from './sessions.js';
@@ -717,79 +717,62 @@ export class PortableWorkflow {
 		await writeOnce(path.join(dir, file), { results, snapshot: current, reusedFrom: reused?.attemptId });
 		await fs.writeJson(path.join(dir, 'latest-check.json'), { file });
 	}
+	private async priorRange(
+		key: string,
+		context: Awaited<ReturnType<PortableWorkflow['context']>>,
+		receipt: Receipt,
+		contextVersion: string
+	) {
+		const { result, snapshot: prior } = receipt;
+		if (
+			(result.role !== 'verify' && result.role !== 'branch-review') ||
+			result.jiraKey !== key ||
+			result.headSha !== prior.headSha
+		)
+			return;
+		const { brief, briefHash, snapshot: original } = await this.envelope(key, result.attemptId);
+		if (
+			brief.role !== result.role ||
+			brief.runId !== result.runId ||
+			brief.repository.headSha !== result.headSha ||
+			briefHash !== result.briefHash ||
+			!sameSnapshot(original, prior) ||
+			brief.reviewContext.contextVersion !== contextVersion
+		)
+			return;
+		this.validateTrace(brief, result);
+		return repairRange(this.deps.rootDir, context, prior, this.deps.config.verify.stepCommands);
+	}
 	// Recompute at import. A prior receipt never substitutes for checks on the new HEAD.
 	async repairEvidence(key: string, explain?: (reason: string) => undefined) {
-		const { progress, plan, current } = await this.context(key);
+		const context = await this.context(key);
+		const { progress, plan, current } = context;
 		if (!current.clean || (plan.steps.at(-1)?.origin !== 'fix' && !progress.fixes?.length)) return;
 		if (plan.sharedImpacts?.length) return explain?.('计划包含跨步骤共享影响，需重新核对验收项。');
+		const last = this.latestReceipt(await this.receipts(key), progress, 'verify');
+		if (!last || last.snapshot.headSha === current.headSha) return;
+		const prior = roleResultSchema.parse(last.result);
+		if (prior.role !== 'verify' || prior.verdict !== 'pass') return;
+		if (!(await this.verificationCurrent(progress, prior))) return explain?.('验证命令已变化，需重新验收。');
+		const range = await this.priorRange(
+			key,
+			context,
+			{ ...last, result: prior },
+			await this.contextVersion(key, plan)
+		);
+		if (!range) return explain?.('无法核实连续修复记录及实际变更范围。');
+		const { local, files, repairs } = range;
 		const sensitive = progress.classification?.signals.some((s) =>
 			['sharedComponent', 'apiContractChange', 'permissionChange'].includes(s)
 		);
-		const last = this.latestReceipt(await this.receipts(key), progress, 'verify');
-		if (!last || last.snapshot.headSha === current.headSha || !last.snapshot.clean) return;
-		const prior = roleResultSchema.parse(last.result);
-		if (
-			prior.role !== 'verify' ||
-			prior.verdict !== 'pass' ||
-			prior.headSha !== last.snapshot.headSha ||
-			prior.jiraKey !== key
-		)
-			return;
-		const count = progress.commits.findIndex((c) => c.sha === prior.headSha) + 1;
-		const local = current.planHash === last.snapshot.planHash;
-		const repairs = local
-			? localRepairTail(progress, prior.headSha, current.planHash)
-			: coveredRepairs(plan, count, last.snapshot.planHash, this.deps.config.verify.stepCommands)
-				? plan.steps.slice(count)
-				: [];
-		if (!repairs.length) return explain?.('修改超出原计划或缺少通过的局部检查。');
-		const { brief, briefHash, snapshot: original } = await this.envelope(key, prior.attemptId);
-		if (
-			brief.role !== 'verify' ||
-			briefHash !== prior.briefHash ||
-			!sameSnapshot(original, last.snapshot) ||
-			brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan))
-		)
-			return;
-		let files: string[];
-		if (local) {
-			files = await localRepairFiles(
-				this.deps.rootDir,
-				progress,
-				prior.headSha,
-				current.headSha,
-				current.planHash
-			);
-		} else {
-			const git = simpleGit(this.deps.rootDir);
-			await git.raw(['merge-base', '--is-ancestor', prior.headSha, current.headSha]);
-			const changed = await git.raw([
-				'diff',
-				'--name-only',
-				'--no-renames',
-				'-z',
-				prior.headSha,
-				current.headSha,
-			]);
-			files = changed.split('\0').filter(Boolean);
-		}
-		if (!files.length) return explain?.('无法核实连续修复记录及实际变更范围。');
 		if (sensitive && (!local || !files.every((file) => file.endsWith('.module.css'))))
 			return explain?.('涉及共享组件、接口或权限风险，当前变更无法限定为局部样式。');
 		const eligible = unaffectedCriteria(plan, repairs, files);
 		if (!eligible.length) return explain?.('没有可以隔离的验收项，或文件与验收项的映射不完整。');
 		const dir = this.attemptDir(key, prior.attemptId);
-		this.validateTrace(brief, prior);
 		assertCurrentChecks(last.snapshot, await readChecks(dir), prior.commands);
 		await checkScreenshots(dir, prior);
-		const acceptance = prior.acceptance?.filter(
-			(a) =>
-				a.status === 'passed' &&
-				a.evidence?.length &&
-				eligible.includes(a.id) &&
-				(!sensitive || a.evidence.every((e) => e.kind && ['api', 'unit'].includes(e.kind))) &&
-				!a.evidence.some((e) => files.some((file) => e.reference.includes(file)))
-		);
+		const acceptance = reusableOutcomes(prior, eligible, files, !!sensitive);
 		if (acceptance?.length)
 			return {
 				attemptId: prior.attemptId,
@@ -883,35 +866,41 @@ export class PortableWorkflow {
 		};
 		if (brief.role === 'branch-review') metadata.baseSha = brief.reviewBaseSha;
 		if (brief.role === 'branch-review' || brief.role === 'verify') metadata.headSha = brief.repository.headSha;
-		if (brief.role === 'coding' || brief.role === 'verify') {
-			const saved = await readChecks(dir);
-			if (!saved && 'verdict' in payload && payload.verdict === 'pass')
-				throw new AppError('CHECKS_OUTDATED', 'Run the assigned CLI checks before returning pass.');
-			const checks = saved?.results.map(({ command, code }) => ({ command, code })) ?? [];
-			if (brief.role === 'coding')
-				Object.assign(metadata, {
-					step: brief.step.id,
-					handoffPath: path.join(this.taskDir(key), 'logs', 'handoff.md'),
-					checks,
-					changedFiles: await this.deps.gitService.getDiffFiles(),
-				});
-			else {
-				metadata.commands = checks;
-				if ('reuseAcceptanceIds' in payload) {
-					if (
-						!saved?.results.length ||
-						saved.results.some((r) => r.code !== 0) ||
-						!sameSnapshot(saved.snapshot, (await this.context(key)).current)
-					)
-						throw new AppError(
-							'CHECKS_OUTDATED',
-							'Pass current checks before carrying acceptance evidence.'
-						);
-					await this.carryAcceptance(key, dir, payload, saved.reusedFrom);
-				}
-			}
-		}
+		if (brief.role === 'coding' || brief.role === 'verify')
+			Object.assign(metadata, await this.checkedFields(key, dir, brief, payload));
 		return this.accept(key, compactResult(payload, metadata, !!brief.acceptanceTrace), { bytes, summary });
+	}
+	private async checkedFields(
+		key: string,
+		dir: string,
+		brief: Extract<RoleBrief, { role: 'coding' | 'verify' }>,
+		payload: Record<string, unknown>
+	) {
+		const saved = await readChecks(dir);
+		if (!saved && payload.verdict === 'pass')
+			throw new AppError('CHECKS_OUTDATED', 'Run the assigned CLI checks before returning pass.');
+		const checks = saved?.results.map(({ command, code }) => ({ command, code })) ?? [];
+		if (brief.role === 'coding')
+			return {
+				step: brief.step.id,
+				handoffPath: path.join(this.taskDir(key), 'logs', 'handoff.md'),
+				checks,
+				changedFiles: await this.deps.gitService.getDiffFiles(),
+			};
+		if ('reuseAcceptanceIds' in payload) {
+			const { current, progress } = await this.context(key);
+			if (
+				!saved ||
+				!checks.length ||
+				checks.some((r) => r.code !== 0) ||
+				!sameSnapshot(saved.snapshot, current) ||
+				!matchesCommands(brief.commands, checks) ||
+				!matchesCommands(await verificationCommands(this.deps, key, progress), checks)
+			)
+				throw new AppError('CHECKS_OUTDATED', 'Pass current checks before carrying acceptance evidence.');
+			await this.carryAcceptance(key, dir, payload, saved.reusedFrom);
+		}
+		return { commands: checks };
 	}
 	private async dispatchedResult(key: string, raw: unknown) {
 		assertValidJiraKey(key, this.deps.config.jira.allowedPrefixes);
@@ -956,11 +945,27 @@ export class PortableWorkflow {
 		if (result.role !== 'coding' && (!current.clean || !sameSnapshot(current, envelope.snapshot)))
 			throw new Error('Read-only role modified the worktree');
 	}
-	private async validateReview({ result, brief, key, plan, progress }: DispatchedResult) {
+	private async validateReview(attempt: DispatchedResult) {
+		const { result, brief, key, plan, progress } = attempt;
 		if (result.role === 'plan-review' || result.role === 'branch-review') {
 			if (brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan)))
 				throw new Error('Review evidence changed during the attempt');
 			const previous = await this.latestReview(key, progress, result.role, result.attemptId);
+			if (previous?.result.attemptId !== brief.reviewContext.previousReviewAttemptId)
+				throw new Error('Review history changed; build a fresh brief');
+			if (
+				brief.role === 'branch-review' &&
+				brief.reviewBaseSha !== progress.portable!.baseSha &&
+				brief.reviewBaseSha !==
+					(await this.reviewBase(
+						key,
+						attempt,
+						previous,
+						result.sessionId,
+						brief.reviewContext.contextVersion
+					))
+			)
+				throw new Error('Incremental review evidence changed; build a fresh branch review brief');
 			const previousFindings = previous?.result.role === result.role ? previous.result.findings : [];
 			assertFindings(previousFindings, result.findings, result.resolvedFindingIds);
 		}
@@ -1267,75 +1272,25 @@ export class PortableWorkflow {
 	// A complete failed review can narrow the diff, never authorize delivery.
 	private async reviewBase(
 		key: string,
-		{ plan, current, progress }: Awaited<ReturnType<PortableWorkflow['context']>>,
+		context: Awaited<ReturnType<PortableWorkflow['context']>>,
 		previous: Receipt | undefined,
 		reviewer: string | undefined,
 		contextVersion: string
 	) {
-		const base = progress.portable!.baseSha;
+		const base = context.progress.portable!.baseSha;
+		const result = previous?.result;
 		if (
 			!previous ||
-			previous.result.role !== 'branch-review' ||
-			previous.snapshot.contextHash !== current.contextHash
-		)
-			return base;
-		const result = previous.result;
-		if (
+			result?.role !== 'branch-review' ||
 			result.sessionId !== reviewer ||
-			result.headSha === current.headSha ||
+			result.headSha === context.current.headSha ||
 			result.unreviewed?.length !== 0 ||
 			!result.checked?.length
 		)
 			return base;
-		const { brief, briefHash, snapshot } = await this.envelope(key, result.attemptId);
-		if (
-			briefHash !== result.briefHash ||
-			!sameSnapshot(snapshot, previous.snapshot) ||
-			brief.role !== 'branch-review' ||
-			(brief.reviewContext.contextVersion !== contextVersion &&
-				brief.reviewContext.contextVersion !== (await this.contextVersion(key, plan)))
-		)
-			return base;
-		if (current.planHash === previous.snapshot.planHash) {
-			if (
-				result.verdict !== 'pass' ||
-				!current.clean ||
-				!previous.snapshot.clean ||
-				result.headSha !== previous.snapshot.headSha
-			)
-				return base;
-			const files = await localRepairFiles(
-				this.deps.rootDir,
-				progress,
-				result.headSha,
-				current.headSha,
-				current.planHash
-			).catch(() => []);
-			return files.length ? result.headSha : base;
-		}
-		if (!coveredRepairs(plan, brief.steps.length, previous.snapshot.planHash, this.deps.config.verify.stepCommands))
-			return base;
-		if (result.verdict !== 'pass') {
-			const linked = new Set(
-				plan.steps
-					.slice(brief.steps.length)
-					.flatMap((s) => (s.reviewSource?.attemptId === result.attemptId ? s.reviewSource.findingIds : []))
-			);
-			if (
-				result.verdict !== 'fail' ||
-				!result.findings.length ||
-				result.findings.some((f) => !f.id || !linked.has(f.id)) ||
-				!result.acceptance?.length ||
-				result.acceptance.some((a) => a.status === 'blocked' || a.status === 'not-covered')
-			)
-				return base;
-		}
-		try {
-			await simpleGit(this.deps.rootDir).raw(['merge-base', '--is-ancestor', result.headSha, 'HEAD']);
-			return result.headSha;
-		} catch {
-			return base;
-		}
+		// Unavailable historical evidence requires a full review, never a narrower diff.
+		const range = await this.priorRange(key, context, previous, contextVersion).catch(() => undefined);
+		return range && canNarrowReview(result, range) ? result.headSha : base;
 	}
 	async cancel(key: string, stopped: boolean, reason?: string) {
 		if (!stopped) throw new Error('Stop the native worker first, then pass --stopped');
