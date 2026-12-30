@@ -235,7 +235,11 @@ it('edits only current pending project knowledge, preserves evidence and rejects
 	expect((await recall(workspace)).join()).toContain('checkout updated');
 	expect((await items()).find((i) => i.id === pending.id)?.status).toBe('rejected');
 	const other = before.find((i) => i.text === 'checkout existing')!;
-	await decide({ ...edit, revision: other.revision, fields: { ...fields, rule: other.text, title: '调整标题' } });
+	await decide({
+		...edit,
+		revision: other.revision,
+		fields: { ...fields, rule: `- ${other.text}。`, title: '调整标题' },
+	});
 	expect((await items()).find((i) => i.id === other.id)).toMatchObject({
 		status: 'approved',
 		knowledge: { title: '调整标题' },

@@ -34,13 +34,26 @@ function ruleLine(text: string) {
 		.trim();
 }
 
-function equivalent(rows: LessonRecord[], meta: KnowledgeMeta, text: string) {
-	return rows.find(
+function matchCandidate(rows: LessonRecord[], scope: string, meta: KnowledgeMeta, text: string) {
+	const exact = knowledgeId(scope, meta, text);
+	const previous = rows.find((row) => row.id === exact);
+	if (previous) return { id: exact, previous };
+	const line = ruleLine(text);
+	const equivalent = rows.find(
 		(r) =>
 			r.knowledge?.category === meta.category &&
 			r.knowledge.module === meta.module &&
 			normalized(r.knowledge.scenario) === normalized(meta.scenario) &&
-			ruleLine(r.text) === ruleLine(text)
+			ruleLine(r.text) === line
+	);
+	return { id: equivalent?.id ?? exact, previous: equivalent };
+}
+
+function conflicts(previous: LessonRecord, meta: KnowledgeMeta, rule: string) {
+	return (
+		previous.knowledge?.boundary !== meta.boundary ||
+		previous.knowledge?.verification !== meta.verification ||
+		ruleLine(previous.text) !== ruleLine(rule)
 	);
 }
 
@@ -73,17 +86,11 @@ export function distill(root: string, input: unknown, dryRun = false) {
 						.some((line) => ruleLine(line) === ruleLine(rule))
 				);
 				if (covered && knowledge.strategy !== 'replace') return { outcome: 'covered', file: covered.file };
-				const id = equivalent(rows, knowledge, rule)?.id ?? knowledgeId(workspaceId(root), knowledge, rule);
-				const previous = rows.find((row) => row.id === id);
+				const { id, previous } = matchCandidate(rows, workspaceId(root), knowledge, rule);
+
 				if (previous && (!previous.knowledge || previous.status === 'rejected'))
 					return { id, outcome: 'skipped' };
-				if (
-					previous?.knowledge &&
-					(previous.knowledge.boundary !== knowledge.boundary ||
-						previous.knowledge.verification !== knowledge.verification ||
-						ruleLine(previous.text) !== ruleLine(rule))
-				)
-					return { id, outcome: 'conflict' };
+				if (previous && conflicts(previous, knowledge, rule)) return { id, outcome: 'conflict' };
 				const related = rows
 					.filter(
 						(r) =>
@@ -162,10 +169,9 @@ export function editAndApprove(root: string, revision: string, fields: Knowledge
 				...(item.knowledge.target && { target: item.knowledge.target }),
 			};
 			const scope = workspaceId(root);
-			const id = knowledgeId(scope, knowledge, rule);
+			const { id, previous } = matchCandidate(rows, scope, knowledge, rule);
 			if (id !== original.id) {
-				if (rows.some((row) => row.id === id) || equivalent(rows, knowledge, rule))
-					throw Error('Duplicate knowledge.');
+				if (previous) throw Error('Duplicate knowledge.');
 				persist(lib, actor, { ...original, id, text: rule, knowledge });
 				review(lib, actor, original.id, 'rejected', scope);
 			} else {
