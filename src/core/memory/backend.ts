@@ -148,6 +148,8 @@ export async function setLessonStatus(
 	if (personal && !revision) throw Error('Missing revision.');
 	return withMemoryLock(() =>
 		access(root, true, (rows, target) => {
+			if (!personal && status === 'approved' && !rows.find((row) => row.id === id)?.knowledge)
+				throw Error('项目原始记录需先由宿主使用 vibe memory distill 提炼。');
 			if (revision !== undefined || (target && status === 'approved')) {
 				if (!target) throw Error('Project library inactive.');
 				const item = learningView(directory, target.lib.db, target.actor, rows).find((row) => row.id === id);

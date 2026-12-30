@@ -1,4 +1,4 @@
-import { Empty, Input, Pagination, Select, Tag } from 'antd';
+import { Empty, Input, Pagination, Select, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import type { LearningEvent, LearningItem } from '../../../src/contracts/learning';
 import { MemoryButton } from './MemoryButton';
@@ -33,7 +33,11 @@ function matches(item: LearningItem, filter: Filter) {
 }
 
 export default function LearningPanel({ items, workspace }: { items: LearningItem[]; workspace: string }) {
-	const [filter, setFilter] = useState<Filter>(items.some((i) => i.status === 'pending') ? 'pending' : 'all');
+	const project = workspace !== 'user';
+	const tabs = project ? { ...filters, pending: '未处理', approved: '历史批准', rejected: '已忽略' } : filters;
+	const [filter, setFilter] = useState<Filter>(
+		project ? 'all' : items.some((i) => i.status === 'pending') ? 'pending' : 'all'
+	);
 	const [kind, setKind] = useState('all');
 	const [search, setSearch] = useState('');
 	const [page, setPage] = useState(1);
@@ -61,7 +65,7 @@ export default function LearningPanel({ items, workspace }: { items: LearningIte
 								setPage(1);
 							}}
 						>
-							{filters[key]} <span>{visible.filter((i) => matches(i, key)).length}</span>
+							{tabs[key]} <span>{visible.filter((i) => matches(i, key)).length}</span>
 						</button>
 					))}
 				</div>
@@ -92,8 +96,9 @@ export default function LearningPanel({ items, workspace }: { items: LearningIte
 				</div>
 			</div>
 			<p className={s.hint}>
-				批准后，{workspace === 'user' ? '本机各项目的任务' : '本项目其他任务'}
-				可检索这条经验。拒绝后停止引用，可在「已拒绝」中重新批准。
+				{project
+					? '原始记录仅作依据。复制提炼请求交给宿主，生成候选知识后再审核。'
+					: '批准后，本机各项目的任务可检索这条经验。拒绝后停止引用，可在「已拒绝」中重新批准。'}
 			</p>
 			{!shown.length && (
 				<Empty
@@ -111,7 +116,7 @@ export default function LearningPanel({ items, workspace }: { items: LearningIte
 								<Tag color={item.kind === 'finding' ? 'gold' : 'geekblue'}>{kinds[item.kind]}</Tag>
 								{item.tasks.join('、')}
 								{!!item.verified.length && <Tag color="green">已验证 · {item.verified.length}</Tag>}
-								{status !== filter && <Tag>{statuses[status]}</Tag>}
+								{status !== filter && <Tag>{project ? tabs[status] : statuses[status]}</Tag>}
 								{item.paused && <Tag color="red">已暂停</Tag>}
 								{item.state !== 'observing' && <Tag>纠正建议 · {labels[item.state]}</Tag>}
 							</div>
@@ -137,7 +142,13 @@ export default function LearningPanel({ items, workspace }: { items: LearningIte
 							{item.blocked.map((reason) => (
 								<p key={reason}>请先核对关联项 · {reason}</p>
 							))}
-							{item.state === 'pending' && <small>采纳纠正建议后，仍需单独批准经验。</small>}
+							{item.state === 'pending' && (
+								<small>
+									{project
+										? '采纳纠正建议后，可交给宿主提炼。'
+										: '采纳纠正建议后，仍需单独批准经验。'}
+								</small>
+							)}
 							{item.actions.map((action) => {
 								if (
 									action !== 'accept' &&
@@ -163,10 +174,24 @@ export default function LearningPanel({ items, workspace }: { items: LearningIte
 								<MemoryButton
 									decision={{ type: 'lesson', workspace, revision, id, status: 'rejected' }}
 								>
-									拒绝
+									{project ? '忽略' : '拒绝'}
 								</MemoryButton>
 							)}
-							{status !== 'approved' && (
+							{project && status === 'pending' && canApprove && (
+								<Typography.Text
+									copyable={{
+										text:
+											'请在当前项目使用 vibe memory learning 核对来源 ' +
+											id +
+											'（' +
+											item.tasks.join('、') +
+											'），结合已有规范与已验证实现，用 vibe memory distill 提炼可复用的中文经验。跳过重复和一次性记录，不代为批准或改写项目文件。',
+									}}
+								>
+									复制提炼请求
+								</Typography.Text>
+							)}
+							{!project && status !== 'approved' && (
 								<MemoryButton
 									type="primary"
 									confirm={

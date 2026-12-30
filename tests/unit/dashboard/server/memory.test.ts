@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, it } from 'vitest';
 import type { memoryReview } from '../../../../src/application/queries/project-memory.js';
 import { learnLessons } from '../../../../src/core/memory/backend.js';
+import { distill } from '../../../../src/core/memory/knowledge.js';
 import { ensureProjectMemory } from '../../../../src/core/memory/palace.js';
 import { dashboardServer } from '../helpers/server.js';
 
@@ -63,14 +64,27 @@ it('keeps project reviews isolated while allowing approved private lessons in pr
 	const approve = { type: 'lesson', id, revision, status: 'approved' };
 	await decide({ ...approve, workspace: other.workspace }, 409);
 	await decide({ ...approve, workspace: 'user' }, 409);
-	await decide({ ...approve, workspace: local.workspace });
+	await decide({ ...approve, workspace: local.workspace }, 409);
+	expect(await recall(local.workspace)).toEqual([]);
+	await distill(local.root, [
+		{
+			category: '业务',
+			title: '结算',
+			scenario: '结算页',
+			rule: 'checkout project',
+			comparison: '遵循项目结算规则',
+			sources: [id],
+		},
+	]);
+	const candidate = (await read(local.workspace)).insights.find((i) => i.knowledge)!;
+	await decide({ ...approve, workspace: local.workspace, id: candidate.id, revision: candidate.revision });
 	expect((await read()).insights).toEqual([]);
 	await decide(lesson);
 	const item = (await read()).insights[0]!;
 	await decide({ ...approve, workspace: 'user', id: item.id, revision: item.revision });
 	expect(await recall()).toEqual([lesson.text]);
 	expect(await recall(other.workspace)).toEqual([lesson.text]);
-	expect((await recall(local.workspace)).sort()).toEqual([lesson.text, 'checkout project']);
+	expect((await recall(local.workspace)).sort()).toEqual([lesson.text, '结算 · 结算页 · checkout project']);
 	expect((await read(other.workspace)).insights).toEqual([]);
 });
 

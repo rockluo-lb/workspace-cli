@@ -1019,7 +1019,12 @@ describe('workflow integration', () => {
 		if (!decision) {
 			throw new Error('missing decision lesson');
 		}
-		await app.orchestrator.setLessonStatus(decision.id, 'approved');
+		await expect(app.orchestrator.setLessonStatus(decision.id, 'approved')).rejects.toThrow('distill');
+		const lessonsFile = path.join(stateBaseDir, 'lessons.json');
+		const lessonsData = await fs.readJson(lessonsFile);
+		expect(lessonsData.lessons.find((row: { id: string }) => row.id === decision.id).status).toBe('pending');
+		lessonsData.lessons.push({ ...decision, id: 'historical-approved', status: 'approved' });
+		await fs.writeJson(lessonsFile, lessonsData);
 		const after = await fs.readFile(
 			(await app.orchestrator.buildBrief('CRMCN-56', { role: 'coding', stepId: 1 })).reportPath,
 			'utf8'
@@ -1027,8 +1032,6 @@ describe('workflow integration', () => {
 		expect(after).toContain('Keep pagination? → Yes');
 
 		// a lesson approved in a different workspace must not leak into this brief
-		const lessonsFile = path.join(stateBaseDir, 'lessons.json');
-		const lessonsData = await fs.readJson(lessonsFile);
 		lessonsData.lessons.push({
 			id: 'other-workspace-lesson',
 			kind: 'decision',
