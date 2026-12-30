@@ -30,4 +30,4 @@ Only Lead handles lifecycle hooks and recovery. Workers execute their assigned b
 
 Use the smallest capable model within host limits. Reasoning effort never goes above High.
 
-Batch only uncollected Lead calls via `vibe usage`. Never log arguments, secrets or worker calls. For learning, follow recovery guidance for replace, append or rewrite. Never write project files during learning or block delivery on knowledge review.
+Batch only uncollected Lead calls via `vibe usage`. Never log arguments, secrets or worker calls. At delivery, Lead uses `vibe memory learning --evidence KEY` when reusable evidence exists. Follow `vibe skill --stage recovery` to distill supported rules once per behavior. Skip unavailable libraries and one-off notes. Never write project files during learning or block delivery on knowledge review.

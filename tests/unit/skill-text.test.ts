@@ -15,3 +15,10 @@ describe('vibe skill', () => {
 		expect(skill).toContain('Reasoning effort never goes above High');
 	});
 });
+
+it('directs Lead to distill existing evidence using the current knowledge fields', async () => {
+	const guide = await loadSkillText();
+	expect(guide).toContain('vibe memory learning --evidence KEY');
+	const recovery = await loadSkillText('recovery');
+	for (const field of ['boundary', 'verification', 'comparison', 'sources']) expect(recovery).toContain(field + ' (');
+});
