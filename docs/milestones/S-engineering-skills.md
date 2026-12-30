@@ -38,11 +38,11 @@ node "$HOME/.dsh/skills/archify/bin/archify.mjs" code-analysis prepare "$PWD" --
 ### 后续治理顺序
 
 - [x] **S6.1 修复分流与恢复**　`94ab1fa`、`2192c62`、`0b7fc2f`。[工作流集成测试](../../tests/integration/workflow.test.ts) 覆盖范围内样式修复、相关与无关失败项、明确失败项、重复 TODO 和评审问题、未完成修复及反馈重试。15 项通过，退出码 0。
-    - 已复现归档失败留下新计划。[编排](../../src/core/orchestrator/scope-changes.ts#L187) 先归档，进度原子写入失败则恢复之前的计划。两处分别注入异常，重读后重试仅建一步，重复反馈被拒绝。未模拟进程被强杀、断电或回滚写入同时失败。
+    - 已复现归档失败留下新计划。[编排](../../src/core/orchestrator/scope-changes.ts#L121) 先归档，进度原子写入失败则恢复之前的计划。两处分别注入异常，重读后重试仅建一步，重复反馈被拒绝。未模拟进程被强杀、断电或回滚写入同时失败。
     - 验收归属和分流留在同一模块，[CLI](../../src/cli/commands/fix.ts#L84) 和[面板反馈](../../src/application/commands/decision.ts#L122) 仍走 startFix，未增加审批。异常验证针对共用编排入口。
 - [x] **S6.2 派发简报**　`5848855`。[roleMaterials](../../src/core/portable/brief.ts#L40) 集中选取步骤、文件、验收、需求修订、共享影响和关联交接。来源写入顺序、哈希、必读规则和会话复用机制保持原样。工作流、会话及记忆回归 36 项通过，退出码 0。未用真实宿主逐份比对所有简报。
 - [x] **S6.3 流程图与派发**　`38113ff`。已复现活动标记先于派发详情写入时，角色存在但无对应子任务。[查询](../../src/application/queries/attempts.ts) 和[流程图](../../dashboard/src/task/workflow/workflowProgress.ts) 使用同一有效派发判断，中间状态走已有查询重试。保留手动折叠和新派发自动展开，静默不判停止。查询 23 项、类型检查与构建退出码 0。
-- [ ] 人工复核刷新后手动折叠、新派发自动展开和全屏交互。没有发现需要重写渲染层的证据。
+- [ ] 人工复核刷新后手动折叠、新派发自动展开和全屏交互。保留原有布局和点击行为。
 - **观察项**。[startTask](../../src/core/orchestrator/task-start.ts#L28) 57、[inspectHook](../../src/cli/commands/hooks.ts#L91) 54、[resumeFromState](../../src/core/orchestrator/task-recovery.ts#L20) 47。现有初始化回滚、Lead 身份和恢复分支有各自职责。仅在入口行为不一致或重复故障时另立最小回归，不为压低数值增设准备阶段。
 
 ### 复测记录
@@ -60,6 +60,13 @@ node "$HOME/.dsh/skills/archify/bin/archify.mjs" code-analysis prepare "$PWD" --
 | recall 内 addLessons |     46 |     44 |
 
 新拆出的 KnowledgeCard 为 27。变更文件 ESLint、pnpm typecheck、pnpm build、隔离目录 pnpm test --maxWorkers=4 全部退出码 0，54 个文件共 263 项通过。各提交可独立核对，回退时按依赖逆序处理，无数据迁移。
+
+### S6 后续职责拆分
+
+- [x] **修复编排**　`2e7b104`、`9d751a8`。[步骤准备](../../src/core/orchestrator/repair-step.ts) 集中处理排队条件、评审问题和 TODO 去重、验收归属、反馈及 Dev 归属。[addFixStep](../../src/core/orchestrator/scope-changes.ts#L121) 负责工作区检查、分流、重审和保存。计划与进度已落盘时，追加日志失败只发出警告。隔离演练验证了日志失败后只新增一步，普通修复进入编码，扩展进入评审。
+- [x] **流程图**　`e58d228`。[WorkflowPanel](../../dashboard/src/task/workflow/WorkflowPanel.tsx) 保留折叠、全屏、展开选择和导航。[WorkflowTrack](../../dashboard/src/task/workflow/WorkflowTrack.tsx) 按阶段归组派发、展示节点及返工记录。[WorkflowSummary](../../dashboard/src/task/workflow/WorkflowSummary.tsx) 展示摘要，与节点共用阶段和阻塞原因。人工交互复核仍待完成。
+
+本轮开始前 addFixStep 圈复杂度为 64，拆分后为 21，prepareRepairStep 为 19。WorkflowPanel 从 63 降至 13，WorkflowTrack 为 19，WorkflowSummary 为 21。Archify 按同一口径扫描 277 个文件，0 错误、43 警告、76 信息。全量回归 54 个文件、263 项通过。变更文件 ESLint、类型检查、CLI 和 Dashboard 构建退出码均为 0。
 
 ## 原始参考
 
