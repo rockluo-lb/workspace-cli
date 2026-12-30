@@ -1,6 +1,6 @@
 # S 系列 · 研发能力与实施去向
 
-[返回里程碑总览](../vibe-milestones.md) · S1～S5 已整合，S6.1～S6.3 已实施，人工复核见文末
+[返回里程碑总览](../vibe-milestones.md) · S1～S5 已整合，S6.1～S6.3 已实施，S6.4～S6.9 见下方计划
 
 原提案见 `eb53bd8` 的 `docs/vibe-milestones.md`。自 `b499c5a` 起，S1～S5 的目标由 [A 系列](A-workflow-optimization.md) 和 [K 系列](K-project-knowledge.md) 承接，验收以实际落地的设计为准。旧清单中的候选实现不再单独排期。
 
@@ -67,6 +67,19 @@ node "$HOME/.dsh/skills/archify/bin/archify.mjs" code-analysis prepare "$PWD" --
 - [x] **流程图**　`e58d228`。[WorkflowPanel](../../dashboard/src/task/workflow/WorkflowPanel.tsx) 保留折叠、全屏、展开选择和导航。[WorkflowTrack](../../dashboard/src/task/workflow/WorkflowTrack.tsx) 按阶段归组派发、展示节点及返工记录。[WorkflowSummary](../../dashboard/src/task/workflow/WorkflowSummary.tsx) 展示摘要，与节点共用阶段和阻塞原因。人工交互复核仍待完成。
 
 本轮开始前 addFixStep 圈复杂度为 64，拆分后为 21，prepareRepairStep 为 19。WorkflowPanel 从 63 降至 13，WorkflowTrack 为 19，WorkflowSummary 为 21。Archify 按同一口径扫描 277 个文件，0 错误、43 警告、76 信息。全量回归 54 个文件、263 项通过。变更文件 ESLint、类型检查、CLI 和 Dashboard 构建退出码均为 0。
+
+### S6.4～S6.9 优化计划
+
+以 `0b99209` 的[架构图](../../.archify/architecture-workspace-cli-20261230-152503/workspace-cli-architecture.html)和 Archify 3.5 TypeScript 诊断为基线。277 个文件，0 错误、40 警告、76 信息。优先核对 3 条恢复风险，再按职责处理 16 条复杂度警告。其余 21 条随业务变化复核或保留。不以警告清零为目标。
+
+- [ ] **S6.4 工作流状态一致性（P1）**。在独立 Git 仓库和状态目录逐项注入故障，确认后再修复。① `generatePlan` 核对首次登记基建会话、覆盖已有计划、归档及进度保存失败后的重试，非关键日志失败不得触发重做。② `recover` 和 `completeCheckedCommit` 共享只读判断，区分待提交、已完成、范围内 Hook 改写和越界，执行时重新校验。③ `dispatch` 核对首次评审登记和派发中断，保留独占、角色隔离、明确停止确认以及不可变材料。全量回归并按同口径复测。
+- [ ] **S6.5 任务恢复与人工决策（P2）**。梳理 `pendingDecision`、`resumeFromState`、`taskGuidance`、`registerDecisionCommand` 和 `waitDecision`。集中审批有效性和动作优先级，保留查询展示与当前执行资格的区别。对照 CLI 和面板检查组合审批、等待期间换版、活跃会话、切换分支和过期证据。
+- [ ] **S6.6 派发简报（P2）**。分离 `buildBrief` 的派发资格与材料准备、`assembleBrief` 的规则及上下文组装。复用 `roleMaterials` 和 `selectMemory`。固定输入逐角色比对来源顺序、必读项、快照、哈希输入及完整和精简简报。
+- [ ] **S6.7 验收复用与增量评审（P2）**。在 `repairEvidence`、`reviewBase`、`acceptFile`、`verifyTask` 间复用快照、提交和范围核验，分别维护评审及验收资格。覆盖失败发现关联、局部修复、共享影响、截图缺失和过期命令。提交结果时复核，证据不足回到完整评审或重新验收。
+- [ ] **S6.8 记忆召回与学习状态（P2）**。分离 `recall`、`addLessons`、`learning.ts` 的 `project` 中的资格、相关性、排序和暂停恢复判断。固定数据比对候选顺序、排除原因、预算与角色限制，验证私人和项目隔离、任务排除、无 FTS5 与记忆不可用场景。保持存储结构和权重。
+- [ ] **S6.9 派发查询与返工状态（P2）**。拆分 `attemptsFor` 的单次记录核验与聚合，梳理 `repairStatus` 提交前后及终止、阻塞的优先级。核对跨运行记录、派发中间状态、返工复审和验收，刷新时保留面板选择和折叠状态。
+
+每项独立提交。复用已有测试，检查变更文件、类型和相关构建，涉及界面时复核交互。复测保留相同分析范围、规则和架构图，区分静态信号与已复现问题。
 
 ## 原始参考
 

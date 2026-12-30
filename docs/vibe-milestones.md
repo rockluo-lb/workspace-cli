@@ -44,7 +44,7 @@ Q1～Q3 与 [F1～F6 · 工作流可靠性](milestones/F-workflow-reliability.md
 | [前期 R · 原宿主与人工决策](milestones/R-host-decisions.md)   | R1～R6 已交付      | 工程师在面板作决定，原宿主读取并执行。                                                |
 | [L · 宿主生命周期 Hooks](milestones/L-lifecycle-hooks.md)     | 已实现，部分待验证 | L1～L4、L6 仅 Lead 按需启用，L5 跳过。真实宿主验证余项见系列文档。                    |
 | [M · 数据架构](milestones/M-data-architecture.md)             | M1～M2 已交付      | 任务用本地 JSON，长期记忆用 SQLite。部分目标由 A4 承接，M3～M6 迁库暂缓。             |
-| [S · 研发能力](milestones/S-engineering-skills.md)            | S1～S5 已整合      | 交付见 A、K。S6.1～S6.3 已实施，待人工复核。与 Q 的变更评审分开。                     |
+| [S · 研发能力](milestones/S-engineering-skills.md)            | S1～S5 已整合      | 交付见 A、K。S6.1～S6.3 已实施，S6.4～S6.9 见专项计划。与 Q 的变更评审分开。          |
 | [H · 托管 Lead](archive/H-host-management.md)                 | 已下线             | 会话控制归宿主，历史方案归档。                                                        |
 
 每个系列在一份文档内维护。验收数量对应交付当时的版本，后续修改按[研发规范](../AGENTS.md)选择检查。
