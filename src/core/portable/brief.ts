@@ -37,6 +37,39 @@ export function visualBrowserPolicy(root: string) {
 	].join('\n');
 }
 
+function roleMaterials(plan: ExecutionPlan, options: BriefOptions) {
+	const selectedStep = plan.steps.find((step) => step.id === options.stepId);
+	const files =
+		options.role === 'coding'
+			? (selectedStep?.expectedFiles ?? [])
+			: plan.steps.flatMap((step) => step.expectedFiles);
+	const acceptanceTrace = acceptanceMapping(plan)?.filter(
+		(criterion) => options.role !== 'coding' || criterion.stepIds.includes(options.stepId!)
+	);
+	const matchesStep = (record: { stepIds: number[]; acceptanceIds: string[] }) =>
+		options.role !== 'coding' ||
+		record.stepIds.includes(options.stepId!) ||
+		acceptanceTrace?.some(({ id }) => record.acceptanceIds.includes(id));
+	const requirementRevisions = activeRequirements(plan.requirementRevisions).filter(matchesStep);
+	const sharedImpacts = plan.sharedImpacts?.filter(matchesStep);
+	const steps = plan.steps.map(({ status: _status, rationale: _rationale, origin: _origin, ...step }) => step);
+
+	function includeHandoff(stepId: number) {
+		if (!selectedStep || options.role !== 'coding') return true;
+		const prior = plan.steps.find((step) => step.id === stepId);
+		return (
+			!!prior &&
+			(prior.id === selectedStep.id ||
+				prior.expectedFiles.some((file) => files.includes(file)) ||
+				prior.acceptanceIds?.some((id) => selectedStep.acceptanceIds?.includes(id)) ||
+				plan.sharedImpacts?.some(
+					({ stepIds }) => stepIds.includes(prior.id) && stepIds.includes(selectedStep.id)
+				))
+		);
+	}
+	return { selectedStep, files, acceptanceTrace, requirementRevisions, sharedImpacts, steps, includeHandoff };
+}
+
 export async function assembleBrief(input: {
 	projectRules?: ProjectRules;
 	root: string;
@@ -88,11 +121,8 @@ export async function assembleBrief(input: {
 	await source('issue', issue.key, await fs.readFile(path.join(taskDir, requirementFile), 'utf8'));
 	const contextPath = sources[sources.length - 1]!.snapshotPath;
 	await source('code', 'repo-context.json', await fs.readFile(path.join(taskDir, 'repo-context.json'), 'utf8'));
-	const selectedStep = plan.steps.find((step) => step.id === options.stepId);
-	const files =
-		options.role === 'coding'
-			? (selectedStep?.expectedFiles ?? [])
-			: plan.steps.flatMap((step) => step.expectedFiles);
+	const { selectedStep, files, acceptanceTrace, requirementRevisions, sharedImpacts, steps, includeHandoff } =
+		roleMaterials(plan, options);
 	const projectRules = input.projectRules ?? (await loadProjectRules(root, files));
 	if (options.role === 'plan-review' || options.role === 'lead') {
 		const index = guidanceIndex(projectRules);
@@ -136,21 +166,7 @@ export async function assembleBrief(input: {
 	const handoff = [];
 	const log = path.join(taskDir, 'logs/handoff.md');
 	for (const entry of latestHandoffByStep((await fs.pathExists(log)) ? await fs.readFile(log, 'utf8') : '')) {
-		if (selectedStep && options.role === 'coding') {
-			const prior = plan.steps.find((step) => step.id === entry.stepId);
-			if (
-				!prior ||
-				!(
-					prior.id === selectedStep.id ||
-					prior.expectedFiles.some((file) => files.includes(file)) ||
-					prior.acceptanceIds?.some((id) => selectedStep.acceptanceIds?.includes(id)) ||
-					plan.sharedImpacts?.some(
-						({ stepIds }) => stepIds.includes(prior.id) && stepIds.includes(selectedStep.id)
-					)
-				)
-			)
-				continue;
-		}
+		if (!includeHandoff(entry.stepId)) continue;
 		handoff.push({
 			from: 'coding' as const,
 			sourceId: await source('handoff', `${issue.key} step ${entry.stepId}`, entry.text),
@@ -170,15 +186,6 @@ export async function assembleBrief(input: {
 	const checkSource = input.checkReportPath
 		? await source('decision', 'Plan diagnostic checks', await fs.readFile(input.checkReportPath, 'utf8'))
 		: undefined;
-	const acceptanceTrace = acceptanceMapping(plan)?.filter(
-		(criterion) => options.role !== 'coding' || criterion.stepIds.includes(options.stepId!)
-	);
-	const matchesStep = (record: { stepIds: number[]; acceptanceIds: string[] }) =>
-		options.role !== 'coding' ||
-		record.stepIds.includes(options.stepId!) ||
-		acceptanceTrace?.some(({ id }) => record.acceptanceIds.includes(id));
-	const requirementRevisions = activeRequirements(plan.requirementRevisions).filter(matchesStep);
-	const sharedImpacts = plan.sharedImpacts?.filter(matchesStep);
 	const base = {
 		contractVersion: CONTRACT_VERSION,
 		briefVersion: CONTRACT_VERSION,
@@ -243,7 +250,6 @@ export async function assembleBrief(input: {
 			? sources.find((item) => item.id === previousReviewSource)?.snapshotPath
 			: undefined,
 	};
-	const steps = plan.steps.map(({ status: _status, rationale: _rationale, origin: _origin, ...step }) => step);
 	const extra =
 		options.role === 'coding'
 			? { step: steps.find((step) => step.id === options.stepId) }
