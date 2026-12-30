@@ -1,0 +1,720 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Vibe Flow CLI 系统架构",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "output": ".archify/architecture-workspace-cli-20261230-140630/workspace-cli-architecture.html",
+    "repository": {
+      "url": "https://github.com/rockluo-lb/workspace-cli",
+      "revision": "8e3f8afbc03510ae154e3eaa6e98a26923cf6f6a"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "host",
+      "type": "external",
+      "label": "宿主 Agent",
+      "sublabel": "派发或续接工作会话",
+      "sources": [
+        {
+          "path": "src/cli/runtime.ts",
+          "line": 59,
+          "end_line": 65
+        },
+        {
+          "path": "src/cli/runtime.ts",
+          "line": 126,
+          "end_line": 133
+        }
+      ],
+      "detail": "宿主根据下一步指令创建或续接会话，遇到人工决策时向用户提问。",
+      "icon": "bot"
+    },
+    {
+      "id": "cli",
+      "type": "frontend",
+      "label": "Vibe CLI",
+      "sublabel": "命令与恢复指令",
+      "sources": [
+        {
+          "path": "src/cli/main.ts",
+          "line": 41,
+          "end_line": 87
+        },
+        {
+          "path": "src/cli/runtime.ts",
+          "line": 108,
+          "end_line": 112
+        }
+      ],
+      "detail": "命令行负责任务操作、派发、恢复和记忆管理。JSON 输出中的 lead 字段指示下一步。",
+      "icon": "terminal"
+    },
+    {
+      "id": "flow",
+      "type": "backend",
+      "label": "工作流编排",
+      "sublabel": "规划 · 执行 · 验证",
+      "sources": [
+        {
+          "path": "src/core/create-app.ts",
+          "line": 31,
+          "end_line": 56
+        },
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 96,
+          "end_line": 113
+        }
+      ],
+      "detail": "createApp 装配规划器、执行器、Shell 验证服务、Git 服务和任务存储。编排器将各阶段委托给对应的工作流函数。",
+      "icon": "sync"
+    },
+    {
+      "id": "portable",
+      "type": "backend",
+      "label": "Portable 派发",
+      "sublabel": "计划未批准则阻止编码",
+      "sources": [
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 364,
+          "end_line": 373
+        },
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 438,
+          "end_line": 447
+        }
+      ],
+      "detail": "编码还需要未提交的步骤。每次派发保存简报、结果模板、简报哈希与工作区快照。",
+      "icon": "briefcase"
+    },
+    {
+      "id": "git",
+      "type": "backend",
+      "label": "Git 步骤提交",
+      "sublabel": "越界变更阻止提交",
+      "sources": [
+        {
+          "path": "src/core/orchestrator/step-commit.ts",
+          "line": 94,
+          "end_line": 116
+        },
+        {
+          "path": "src/core/orchestrator/step-commit.ts",
+          "line": 160,
+          "end_line": 165
+        }
+      ],
+      "detail": "校验实际变更范围。Portable 步骤额外检查暂存区，提交后记录步骤、提交 SHA 和消息。",
+      "icon": "lock"
+    },
+    {
+      "id": "tools",
+      "type": "external",
+      "label": "外部工具适配",
+      "sublabel": "Jira · Figma · GitHub",
+      "sources": [
+        {
+          "path": "src/core/tools/tool-factory.ts",
+          "line": 22,
+          "end_line": 56
+        },
+        {
+          "path": "src/core/orchestrator/task-context.ts",
+          "line": 47,
+          "end_line": 70
+        }
+      ],
+      "detail": "按配置选择 MCP 或插件提供方。Jira 可配置备用提供方，导入工单时可跳过远程工单读取。",
+      "icon": "globe"
+    },
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "工程师面板",
+      "sublabel": "任务与知识审核",
+      "sources": [
+        {
+          "path": "src/server/routes/memory.ts",
+          "line": 53,
+          "end_line": 61
+        },
+        {
+          "path": "dashboard/src/api/memory.ts",
+          "line": 12,
+          "end_line": 27
+        },
+        {
+          "path": "dashboard/src/api/tasks.ts",
+          "line": 64
+        }
+      ],
+      "detail": "面板展示任务，提供知识编辑审批和应用到文档的独立操作。",
+      "icon": "frontend"
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "本地 HTTP 服务",
+      "sublabel": "127.0.0.1 · 会话校验",
+      "sources": [
+        {
+          "path": "src/server/index.ts",
+          "line": 25,
+          "end_line": 29
+        },
+        {
+          "path": "src/server/index.ts",
+          "line": 59,
+          "end_line": 73
+        }
+      ],
+      "detail": "可选服务分别注册任务、变更、技能和记忆路由。",
+      "icon": "server"
+    },
+    {
+      "id": "app",
+      "type": "backend",
+      "label": "共享应用层",
+      "sublabel": "任务查询 · 知识发布",
+      "sources": [
+        {
+          "path": "src/application/queries/activity.ts",
+          "line": 13,
+          "end_line": 26
+        },
+        {
+          "path": "src/application/commands/publish-knowledge.ts",
+          "line": 21,
+          "end_line": 36
+        }
+      ],
+      "detail": "查询通过 TaskStore 加载任务。知识发布在锁内重读版本，拒绝已暂停、被拒绝或失效的提案。",
+      "icon": "gateway"
+    },
+    {
+      "id": "state",
+      "type": "database",
+      "label": "任务文件",
+      "sublabel": "需求 · 计划 · 提交记录",
+      "sources": [
+        {
+          "path": "src/core/state/task-store.ts",
+          "line": 17
+        },
+        {
+          "path": "src/core/state/task-store.ts",
+          "line": 52,
+          "end_line": 56
+        },
+        {
+          "path": "src/core/state/task-store.ts",
+          "line": 139,
+          "end_line": 162
+        }
+      ],
+      "detail": "需求保存在 requirement.json。读取计划时依据 progress.commits 还原步骤状态，保存时去掉步骤状态。",
+      "icon": "bucket"
+    },
+    {
+      "id": "learn",
+      "type": "backend",
+      "label": "项目知识提炼",
+      "sublabel": "校验证据 · 识别冲突",
+      "sources": [
+        {
+          "path": "src/core/memory/knowledge.ts",
+          "line": 58,
+          "end_line": 69
+        },
+        {
+          "path": "src/core/memory/knowledge.ts",
+          "line": 80,
+          "end_line": 86
+        },
+        {
+          "path": "src/core/memory/knowledge.ts",
+          "line": 120,
+          "end_line": 132
+        }
+      ],
+      "detail": "distill 校验来源，合并等价证据。规则、适用边界或验证方式冲突时返回 conflict。",
+      "icon": "filter"
+    },
+    {
+      "id": "project",
+      "type": "database",
+      "label": "项目记忆库",
+      "sublabel": "按项目隔离的 SQLite",
+      "sources": [
+        {
+          "path": "src/core/memory/identity.ts",
+          "line": 75,
+          "end_line": 85
+        },
+        {
+          "path": "src/core/memory/sqlite.ts",
+          "line": 7,
+          "end_line": 11
+        },
+        {
+          "path": "src/core/memory/knowledge.ts",
+          "line": 120,
+          "end_line": 132
+        }
+      ],
+      "detail": "项目库按项目 ID 分文件保存。新知识进入待审状态，审批后才有资格参与经验召回。",
+      "icon": "database"
+    },
+    {
+      "id": "user",
+      "type": "database",
+      "label": "私人记忆库",
+      "sublabel": "用户级 SQLite",
+      "sources": [
+        {
+          "path": "src/core/memory/identity.ts",
+          "line": 79,
+          "end_line": 85
+        },
+        {
+          "path": "src/core/memory/retrieval.ts",
+          "line": 243,
+          "end_line": 252
+        }
+      ],
+      "detail": "user.db 保存用户范围的数据。私人查询跳过项目经验，任务召回可同时考虑两种范围。",
+      "icon": "database"
+    },
+    {
+      "id": "recall",
+      "type": "backend",
+      "label": "简报记忆筛选",
+      "sublabel": "模块匹配 · 角色排序",
+      "sources": [
+        {
+          "path": "src/core/memory/retrieval.ts",
+          "line": 158,
+          "end_line": 176
+        },
+        {
+          "path": "src/core/memory/retrieval.ts",
+          "line": 217,
+          "end_line": 222
+        },
+        {
+          "path": "src/core/memory/brief-memory.ts",
+          "line": 43,
+          "end_line": 54
+        }
+      ],
+      "detail": "排除待审、拒绝和暂停的经验。验证类知识只供 verify 使用。记忆读取失败时继续生成简报。",
+      "icon": "search"
+    },
+    {
+      "id": "docs",
+      "type": "database",
+      "label": "项目规范文档",
+      "sublabel": "目标文件与规则片段",
+      "sources": [
+        {
+          "path": "src/core/memory/knowledge-document.ts",
+          "line": 35,
+          "end_line": 42
+        },
+        {
+          "path": "src/core/memory/knowledge-document.ts",
+          "line": 69,
+          "end_line": 78
+        },
+        {
+          "path": "src/application/commands/publish-knowledge.ts",
+          "line": 66,
+          "end_line": 70
+        }
+      ],
+      "detail": "实际应用时检查目标内容并回读验证。文件写入后若索引同步失败，返回警告并留待下次任务同步。",
+      "icon": "doc"
+    }
+  ],
+  "connections": [
+    {
+      "id": "host-cli",
+      "from": "host",
+      "to": "cli",
+      "label": "执行命令",
+      "citations": [
+        {
+          "path": "src/cli/main.ts",
+          "line": 54,
+          "end_line": 78
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "cli-host",
+      "from": "cli",
+      "to": "host",
+      "label": "下一步指令",
+      "citations": [
+        {
+          "path": "src/cli/runtime.ts",
+          "line": 108,
+          "end_line": 112
+        }
+      ]
+    },
+    {
+      "id": "cli-flow",
+      "from": "cli",
+      "to": "flow",
+      "label": "任务命令",
+      "citations": [
+        {
+          "path": "src/cli/commands/commit.ts",
+          "line": 13
+        },
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 108,
+          "end_line": 109
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "flow-tools",
+      "from": "flow",
+      "to": "tools",
+      "label": "读取上下文",
+      "citations": [
+        {
+          "path": "src/core/orchestrator/task-start.ts",
+          "line": 53,
+          "end_line": 66
+        },
+        {
+          "path": "src/core/orchestrator/task-context.ts",
+          "line": 47,
+          "end_line": 70
+        }
+      ]
+    },
+    {
+      "id": "flow-portable",
+      "from": "flow",
+      "to": "portable",
+      "label": "生成简报",
+      "citations": [
+        {
+          "path": "src/core/orchestrator/task-memory.ts",
+          "line": 33,
+          "end_line": 39
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "flow-git",
+      "from": "flow",
+      "to": "git",
+      "label": "提交步骤",
+      "citations": [
+        {
+          "path": "src/core/orchestrator/workflow-orchestrator.ts",
+          "line": 108,
+          "end_line": 109
+        }
+      ]
+    },
+    {
+      "id": "git-state",
+      "from": "git",
+      "to": "state",
+      "label": "登记提交",
+      "citations": [
+        {
+          "path": "src/core/orchestrator/step-commit.ts",
+          "line": 160,
+          "end_line": 165
+        }
+      ]
+    },
+    {
+      "id": "portable-state",
+      "from": "portable",
+      "to": "state",
+      "label": "保存派发材料",
+      "citations": [
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 234,
+          "end_line": 236
+        },
+        {
+          "path": "src/core/portable/workflow.ts",
+          "line": 438,
+          "end_line": 447
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "cli-server",
+      "from": "cli",
+      "to": "server",
+      "label": "按需启动",
+      "citations": [
+        {
+          "path": "src/cli/commands/dashboard.ts",
+          "line": 28,
+          "end_line": 38
+        }
+      ]
+    },
+    {
+      "id": "ui-server",
+      "from": "ui",
+      "to": "server",
+      "label": "HTTP 请求",
+      "citations": [
+        {
+          "path": "src/server/index.ts",
+          "line": 70,
+          "end_line": 73
+        },
+        {
+          "path": "dashboard/src/api/memory.ts",
+          "line": 12,
+          "end_line": 27
+        },
+        {
+          "path": "dashboard/src/api/tasks.ts",
+          "line": 64
+        }
+      ]
+    },
+    {
+      "id": "server-app",
+      "from": "server",
+      "to": "app",
+      "label": "查询与发布",
+      "citations": [
+        {
+          "path": "src/server/routes/tasks.ts",
+          "line": 20,
+          "end_line": 39
+        },
+        {
+          "path": "src/server/routes/memory.ts",
+          "line": 57,
+          "end_line": 60
+        }
+      ]
+    },
+    {
+      "id": "cli-app",
+      "from": "cli",
+      "to": "app",
+      "label": "查询与发布",
+      "citations": [
+        {
+          "path": "src/cli/context/task.ts",
+          "line": 1,
+          "end_line": 4
+        },
+        {
+          "path": "src/cli/commands/memory.ts",
+          "line": 35,
+          "end_line": 45
+        }
+      ]
+    },
+    {
+      "id": "app-state",
+      "from": "app",
+      "to": "state",
+      "label": "读取任务",
+      "citations": [
+        {
+          "path": "src/application/queries/activity.ts",
+          "line": 13,
+          "end_line": 26
+        }
+      ]
+    },
+    {
+      "id": "cli-learn",
+      "from": "cli",
+      "to": "learn",
+      "label": "提炼证据",
+      "citations": [
+        {
+          "path": "src/cli/commands/memory.ts",
+          "line": 45,
+          "end_line": 48
+        }
+      ]
+    },
+    {
+      "id": "learn-project",
+      "from": "learn",
+      "to": "project",
+      "label": "新建待审项",
+      "citations": [
+        {
+          "path": "src/core/memory/knowledge.ts",
+          "line": 120,
+          "end_line": 132
+        }
+      ]
+    },
+    {
+      "id": "server-project",
+      "from": "server",
+      "to": "project",
+      "label": "编辑并批准",
+      "citations": [
+        {
+          "path": "src/server/routes/memory.ts",
+          "line": 53,
+          "end_line": 56
+        },
+        {
+          "path": "src/core/memory/knowledge.ts",
+          "line": 140,
+          "end_line": 159
+        }
+      ]
+    },
+    {
+      "id": "server-user",
+      "from": "server",
+      "to": "user",
+      "label": "添加私人经验",
+      "citations": [
+        {
+          "path": "src/server/routes/memory.ts",
+          "line": 63,
+          "end_line": 65
+        }
+      ]
+    },
+    {
+      "id": "app-project",
+      "from": "app",
+      "to": "project",
+      "label": "记录发布审批",
+      "citations": [
+        {
+          "path": "src/application/commands/publish-knowledge.ts",
+          "line": 56,
+          "end_line": 62
+        }
+      ]
+    },
+    {
+      "id": "app-docs",
+      "from": "app",
+      "to": "docs",
+      "label": "校验后写入",
+      "citations": [
+        {
+          "path": "src/application/commands/publish-knowledge.ts",
+          "line": 33,
+          "end_line": 46
+        },
+        {
+          "path": "src/application/commands/publish-knowledge.ts",
+          "line": 56,
+          "end_line": 62
+        },
+        {
+          "path": "src/core/memory/knowledge-document.ts",
+          "line": 69,
+          "end_line": 78
+        }
+      ]
+    },
+    {
+      "id": "project-recall",
+      "from": "project",
+      "to": "recall",
+      "label": "已批准且未暂停",
+      "citations": [
+        {
+          "path": "src/core/memory/retrieval.ts",
+          "line": 158,
+          "end_line": 176
+        },
+        {
+          "path": "src/core/memory/retrieval.ts",
+          "line": 243,
+          "end_line": 244
+        }
+      ]
+    },
+    {
+      "id": "user-recall",
+      "from": "user",
+      "to": "recall",
+      "label": "有效私人经验",
+      "citations": [
+        {
+          "path": "src/core/memory/retrieval.ts",
+          "line": 158,
+          "end_line": 166
+        },
+        {
+          "path": "src/core/memory/retrieval.ts",
+          "line": 243,
+          "end_line": 245
+        }
+      ]
+    },
+    {
+      "id": "recall-portable",
+      "from": "recall",
+      "to": "portable",
+      "label": "匹配的参考资料",
+      "citations": [
+        {
+          "path": "src/core/portable/brief.ts",
+          "line": 113,
+          "end_line": 119
+        },
+        {
+          "path": "src/core/memory/brief-memory.ts",
+          "line": 43,
+          "end_line": 54
+        }
+      ]
+    }
+  ],
+  "boundaries": [],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "恢复任务时，哪些步骤已完成？",
+      "items": [
+        "TaskStore 用 progress.commits 还原计划进度。派发材料留在对应的 attempts 目录，生成简报并不代表步骤已提交。"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "批准知识后会改动仓库吗？",
+      "items": [
+        "编辑并批准后，经验可参与召回。应用到项目文档需要单独触发，写入前会复核提案和目标文件。",
+        "验证类知识只进入 verify 角色的候选集。记忆不可用时，工作流仍可继续生成简报。"
+      ]
+    }
+  ]
+}

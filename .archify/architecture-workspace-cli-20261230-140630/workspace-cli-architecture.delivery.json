@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "c6ab8aeb-9109-4060-921c-8a716f77a08b",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261230-140630/candidate.json",
+  "output": "/Users/rock.luo/Desktop/project/workspace-cli/.archify/architecture-workspace-cli-20261230-140630/workspace-cli-architecture.html",
+  "specification": {
+    "sha256": "0fc03271effd856760ead71e021e048fae386c31d63358457e7029bb55148f09",
+    "bytes": 17764
+  },
+  "artifact": {
+    "sha256": "f606101ee0785e177ecdf964c1c7e678421063ed129fce3508e74cf01c558e99",
+    "bytes": 1278107
+  }
+}
