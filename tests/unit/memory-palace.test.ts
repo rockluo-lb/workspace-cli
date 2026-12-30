@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { learnLessons, learning, setLessonStatus } from '../../src/core/memory/backend.js';
+import { selectMemory } from '../../src/core/memory/brief-memory.js';
 import { resolveIdentity } from '../../src/core/memory/identity.js';
 import { distill } from '../../src/core/memory/knowledge.js';
 import { learningView, revise } from '../../src/core/memory/learning.js';
@@ -12,7 +13,7 @@ import { recall } from '../../src/core/memory/retrieval.js';
 import { openLibrary, transaction } from '../../src/core/memory/sqlite.js';
 import { persist, records, review } from '../../src/core/memory/store.js';
 import { resolveWorkspaceStateDir, workspaceId } from '../../src/core/shared/state-paths.js';
-import type { LessonRecord } from '../../src/core/shared/types.js';
+import type { ExecutionPlan, LessonRecord, ProgressState } from '../../src/core/shared/types.js';
 import { FileTaskStore } from '../../src/core/state/task-store.js';
 import { createTempDir } from '../helpers/test-env.js';
 
@@ -274,17 +275,49 @@ it('keeps module knowledge scoped to the requested business and verification met
 	await enable();
 	const sources = [await sourceFor('PJ-1')];
 	const draft = { ...ruleDraft, sources, module: 'symbol-list', rule: 'Drawer 保存后刷新' };
+	await distill(root, [draft]);
+	const only = (await learning(root)).find((i) => i.knowledge)!;
+	await setLessonStatus(root, only.id, 'approved', only.revision);
+	expect(
+		(await recall(root, { ...input, files: ['src/email-servers/index.ts'], query: '参考 Symbol List' }))?.selected
+	).toEqual([]);
 	await distill(root, [
-		draft,
 		{ ...draft, module: 'email-servers' },
 		{ ...draft, category: '验证', rule: 'Drawer 截图核对' },
 	]);
 	const candidates = (await learning(root)).filter((i) => i.knowledge);
 	expect(candidates).toHaveLength(3);
-	for (const item of candidates) await setLessonStatus(root, item.id, 'approved', item.revision);
+	for (const item of candidates.filter((i) => i.id !== only.id))
+		await setLessonStatus(root, item.id, 'approved', item.revision);
 	const business = candidates.find((i) => i.knowledge?.category === '业务' && i.knowledge.module === 'symbol-list')!;
 	expect((await recall(root, input))?.selected).toEqual([]);
 	expect((await recall(root, { ...input, files: ['src/symbol-list-extra/index.ts'] }))?.selected).toEqual([]);
+	const email = candidates.find((i) => i.knowledge?.module === 'email-servers')!;
+	const issue = {
+		key: 'PJ-2',
+		summary: 'Email Servers 编辑，参考 Symbol List 的布局',
+		labels: [],
+		acceptanceCriteria: [],
+		links: [],
+	};
+	const plan = {
+		steps: ['email-servers', 'symbol-list'].map((module, i) => ({
+			id: i + 1,
+			title: module,
+			description: '',
+			expectedFiles: ['src/' + module + '/index.ts'],
+		})),
+	} as ExecutionPlan;
+	const brief = async (role: 'coding' | 'verify') =>
+		(await selectMemory(root, issue, {} as ProgressState, { role, stepId: 1 }, plan)).lessons.map((l) => l.id);
+	expect(await brief('coding')).toEqual([email.id]);
+	expect((await brief('verify')).sort()).toEqual(candidates.map((c) => c.id).sort());
+	for (const files of [['src/shared/layout.ts'], ['src/email-servers/index.ts', 'src/symbol-list/index.ts']]) {
+		expect((await recall(root, { ...input, files, query: issue.summary }))?.selected).toHaveLength(2);
+	}
+	expect(
+		(await recall(root, { ...input, files: ['src/modules/invoices/index.ts'], query: issue.summary }))?.selected
+	).toEqual([]);
 	const scoped = { ...input, files: ['src/view/symbol-list/index.ts'] };
 	expect((await recall(root, scoped))?.selected.map((i) => i.id)).toEqual([business.id]);
 	expect((await recall(root, { ...input, query: 'Symbol List' }))?.selected.map((i) => i.id)).toEqual([business.id]);
