@@ -1,10 +1,10 @@
 # Vibe Flow CLI
 
-Jira-driven, step-based vibe coding workflow CLI. Run commands from the repository you want to change. All task state lives outside the repository, under `~/.vibe/`, managed by Vibe for the local user.
+Jira-driven, step-based vibe coding workflow CLI. Run commands from the repository you want to change. Regular tasks use `~/.vibe/` by default.
 
 ## Repository development
 
-Run `pnpm sandbox init` for an isolated [Agent Playground](playground/README.md) with local Mock conversations, decision recovery and project memory.
+Run `pnpm sandbox demo` to prepare six [Agent Playground](playground/README.md) tasks in a linked Git worktree. Exercise commits belong to this repository. Local task state and memory stay under the ignored `.vibe/playground/state/` directory.
 
 Track delivery status and next steps in [Vibe 里程碑总览](docs/vibe-milestones.md).
 

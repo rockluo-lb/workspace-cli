@@ -35,17 +35,17 @@ Q1～Q3 与 [F1～F6 · 工作流可靠性](milestones/F-workflow-reliability.md
 
 ## 主线能力与保留项
 
-| 系列                                                          | 进度               | 范围与后续                                                                            |
-| ------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------- |
-| [A · 工作流与数据访问](milestones/A-workflow-optimization.md) | A1～A4 已交付      | 降低提问和上下文开销，复用评审、知识和数据查询。                                      |
-| [B · Playground](milestones/B-agent-playground.md)            | B1～B5 已交付      | PLAY-105 验证等待中的决策与续跑。内置场景为 PLAY-101～105，PLAY-108、109 是专项演练。 |
-| [D · 开发与评审展示](milestones/D-dashboard-review.md)        | D1～D4 已交付      | 追踪问题、修复与复审。历史提交使用旧 R1～R4 编号，未单独留存视觉验收。                |
-| [K · 项目知识](milestones/K-project-knowledge.md)             | K1～K6 已交付      | 审核、召回与规则写回。持续观察实际采用和规范失效情况。                                |
-| [前期 R · 原宿主与人工决策](milestones/R-host-decisions.md)   | R1～R6 已交付      | 工程师在面板作决定，原宿主读取并执行。                                                |
-| [L · 宿主生命周期 Hooks](milestones/L-lifecycle-hooks.md)     | 已实现，部分待验证 | L1～L4、L6 仅 Lead 按需启用，L5 跳过。真实宿主验证余项见系列文档。                    |
-| [M · 数据架构](milestones/M-data-architecture.md)             | M1～M2 已交付      | 任务用本地 JSON，长期记忆用 SQLite。部分目标由 A4 承接，M3～M6 迁库暂缓。             |
-| [S · 研发能力](milestones/S-engineering-skills.md)            | S1～S5 已整合      | 交付见 A、K。S6.1～S6.6 已实施，S6.7～S6.9 待执行。与 Q 的变更评审分开。              |
-| [H · 托管 Lead](archive/H-host-management.md)                 | 已下线             | 会话控制归宿主，历史方案归档。                                                        |
+| 系列                                                          | 进度               | 范围与后续                                                                |
+| ------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------- |
+| [A · 工作流与数据访问](milestones/A-workflow-optimization.md) | A1～A4 已交付      | 降低提问和上下文开销，复用评审、知识和数据查询。                          |
+| [B · Playground](milestones/B-agent-playground.md)            | B1～B5 已交付      | 演练分支与 Vibe 同仓。内置 PLAY-101～105、110，PLAY-108、109 是专项演练。 |
+| [D · 开发与评审展示](milestones/D-dashboard-review.md)        | D1～D4 已交付      | 追踪问题、修复与复审。历史提交使用旧 R1～R4 编号，未单独留存视觉验收。    |
+| [K · 项目知识](milestones/K-project-knowledge.md)             | K1～K6 已交付      | 审核、召回与规则写回。持续观察实际采用和规范失效情况。                    |
+| [前期 R · 原宿主与人工决策](milestones/R-host-decisions.md)   | R1～R6 已交付      | 工程师在面板作决定，原宿主读取并执行。                                    |
+| [L · 宿主生命周期 Hooks](milestones/L-lifecycle-hooks.md)     | 已实现，部分待验证 | L1～L4、L6 仅 Lead 按需启用，L5 跳过。真实宿主验证余项见系列文档。        |
+| [M · 数据架构](milestones/M-data-architecture.md)             | M1～M2 已交付      | 任务用本地 JSON，长期记忆用 SQLite。部分目标由 A4 承接，M3～M6 迁库暂缓。 |
+| [S · 研发能力](milestones/S-engineering-skills.md)            | S1～S5 已整合      | 交付见 A、K。S6.1～S6.6 已实施，S6.7～S6.9 待执行。与 Q 的变更评审分开。  |
+| [H · 托管 Lead](archive/H-host-management.md)                 | 已下线             | 会话控制归宿主，历史方案归档。                                            |
 
 每个系列在一份文档内维护。验收数量对应交付当时的版本，后续修改按[研发规范](../AGENTS.md)选择检查。
 
