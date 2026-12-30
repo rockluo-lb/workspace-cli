@@ -1,14 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { Button, Empty, Input, Pagination, Select, Tag } from 'antd';
+import { Button, Empty, Input, Pagination, Select } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { knowledgeMeta, sameKnowledgeTopic } from '../../../src/contracts/knowledge';
+import { knowledgeMeta, knowledgeTopic } from '../../../src/contracts/knowledge';
 import type { LearningItem } from '../../../src/contracts/learning';
 import { overview } from '../api/tasks';
-import { KnowledgeEditor } from './KnowledgeEditor';
-import { KnowledgeWriter } from './KnowledgeWriter';
+import { KnowledgeCard } from './KnowledgeCard';
 import LearningPanel from './LearningPanel';
-import { MemoryButton } from './MemoryButton';
 import s from './Palace.module.css';
 
 const filters = { pending: '待决策', approved: '已采纳', rejected: '已忽略', raw: '原始记录' };
@@ -33,7 +31,17 @@ export function KnowledgePanel({
 	);
 	const tasks = (item: LearningItem) => (item.tasks.length ? item.tasks : ['未关联任务']);
 	const counts = new Map<string, number>();
-	for (const item of items) for (const key of new Set(tasks(item))) counts.set(key, (counts.get(key) ?? 0) + 1);
+	const byId = new Map<string, LearningItem>();
+	const topics = new Map<string, LearningItem[]>();
+	for (const item of items) {
+		byId.set(item.id, item);
+		for (const key of new Set(tasks(item))) counts.set(key, (counts.get(key) ?? 0) + 1);
+		if (!item.knowledge || item.status === 'rejected') continue;
+		const key = knowledgeTopic(item.knowledge);
+		const group = topics.get(key) ?? [];
+		group.push(item);
+		topics.set(key, group);
+	}
 	const knowledge = scoped.filter((i) => i.knowledge);
 	const raw = scoped.filter((i) => !i.knowledge);
 	const [filter, setFilter] = useState<Filter>('pending');
@@ -145,121 +153,15 @@ export function KnowledgePanel({
 							)}
 						</Empty>
 					)}
-					{list.slice((current - 1) * pageSize, current * pageSize).map((item) => {
-						const { id, status, revision } = item;
-						const meta = item.knowledge!;
-						const related = items.filter(
-							(r) =>
-								r.id !== id &&
-								r.status !== 'rejected' &&
-								r.knowledge &&
-								sameKnowledgeTopic(r.knowledge, meta)
-						);
-						const sources = items.filter((r) => item.sources.includes(r.id));
-						const verified = new Set([...item.verified, ...sources.flatMap((r) => r.verified)]).size;
-						const references = [...new Set(item.sources)].filter(
-							(source) => !sources.some((r) => r.id === source)
-						);
-						const decision = { type: 'lesson' as const, id, workspace, revision };
-						return (
-							<article key={id} className={s.knowledge}>
-								<div className={s.heading}>
-									<div className={s.tags}>
-										<Tag color="blue">{meta.category}</Tag>
-										{meta.module && <Tag>{meta.module}</Tag>}
-										<span>{item.tasks.join('、')}</span>
-										{meta.target && !meta.published && (
-											<Tag>
-												{meta.strategy === 'replace'
-													? '精确覆盖'
-													: meta.strategy === 'append'
-														? '定点追加'
-														: '宿主重写'}
-											</Tag>
-										)}
-										{verified > 0 && <Tag color="green">来源已验证 · {verified} 个任务</Tag>}
-										{item.paused && <Tag color="orange">需复核</Tag>}
-										<span>{sources.length + references.length} 条来源</span>
-									</div>
-									<span>{meta.target ?? '本地项目记忆'}</span>
-								</div>
-								<h3>{meta.title}</h3>
-								{status === 'pending' && related.length > 0 && (
-									<details className={s.trace}>
-										<summary>同一场景有 {related.length} 条不同记录，请对照后再决定</summary>
-										{related.map((r) => (
-											<p key={r.id}>
-												{r.status === 'approved' ? '已采纳' : '待决策'} · {r.text}（
-												{r.knowledge?.boundary}）
-											</p>
-										))}
-									</details>
-								)}
-								<dl className={s.rule}>
-									<dt>适用场景</dt>
-									<dd>{meta.scenario}</dd>
-									<dt>执行规则</dt>
-									<dd>
-										<strong>{item.text}</strong>
-									</dd>
-									<dt>适用边界</dt>
-									<dd>{meta.boundary ?? '未说明'}</dd>
-									<dt>验证方法</dt>
-									<dd>{meta.verification ?? '未说明'}</dd>
-									<dt>项目依据</dt>
-									<dd>{meta.comparison}</dd>
-								</dl>
-								<footer className={s.heading}>
-									<details className={s.trace}>
-										<summary>查看原始证据</summary>
-
-										{item.blocked.map((reason) => (
-											<p key={reason}>{reason}</p>
-										))}
-										{references.map((ref) => (
-											<p key={ref}>{ref}</p>
-										))}
-										{sources.map((r) => (
-											<details key={r.id}>
-												<summary>
-													{r.tasks.join('、')} · {r.text.slice(0, 38)}
-												</summary>
-												<p>{r.text}</p>
-												<p>{r.suggestion}</p>
-												<small>{r.sources.join(' · ')}</small>
-											</details>
-										))}
-									</details>
-									<div className={s.controls}>
-										{meta.published && <Tag color="green">已写入项目</Tag>}
-										{!item.paused && status !== 'rejected' && (
-											<KnowledgeWriter key={revision} workspace={workspace} item={item} />
-										)}
-										{!meta.published && status !== 'rejected' && (
-											<MemoryButton decision={{ ...decision, status: 'rejected' }}>
-												忽略
-											</MemoryButton>
-										)}
-										{status === 'pending' &&
-											!meta.published &&
-											!item.paused &&
-											item.state !== 'rejected' && (
-												<KnowledgeEditor workspace={workspace} item={item} />
-											)}
-										{status !== 'approved' && (
-											<MemoryButton
-												type={meta.anchor ? 'default' : 'primary'}
-												disabled={item.paused || item.state === 'rejected'}
-												decision={{ ...decision, status: 'approved' }}
-											>
-												批准复用
-											</MemoryButton>
-										)}
-									</div>
-								</footer>
-							</article>
-						);
-					})}
+					{list.slice((current - 1) * pageSize, current * pageSize).map((item) => (
+						<KnowledgeCard
+							key={item.id}
+							item={item}
+							workspace={workspace}
+							byId={byId}
+							topic={topics.get(knowledgeTopic(item.knowledge!)) ?? []}
+						/>
+					))}
 					<Pagination
 						current={current}
 						pageSize={pageSize}
