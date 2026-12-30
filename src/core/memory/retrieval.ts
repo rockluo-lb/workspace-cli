@@ -111,6 +111,21 @@ function lessonRank(role: BriefRole, kind: string) {
 			return kind === 'decision' ? 3 : 1;
 	}
 }
+function moduleFilter(files: Set<string>, query: string) {
+	const folders = new Set([...files].flatMap((file) => file.split('/').slice(0, -1)));
+	const scoped = [...files].some((file) =>
+		/(?:^|\/)(?:modules|features|src|pages|views?)\/(?!shared\/|common\/|components\/|utils\/|hooks\/|lib\/)[^/]+\//.test(
+			file
+		)
+	);
+	return (name?: string) => {
+		if (!name || folders.has(name)) return true;
+		return (
+			!scoped &&
+			new RegExp('(?:^|[^a-z0-9_-])' + name.replaceAll('-', '[ -]') + '(?=$|[^a-z0-9_-])', 'u').test(query)
+		);
+	};
+}
 export async function recall(target: MemoryTarget, input: RecallInput, check = false) {
 	const personal = typeof target !== 'string';
 	const root = personal ? target.privateRoot : target;
@@ -128,8 +143,7 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 				const omitted = { ineligible: 0, unrelated: 0, conflict: 0, budget: 0, duplicate: 0 };
 				const candidates: Candidate[] = [];
 				const files = new Set(input.files.map((file) => file.replace(/^\.\//, '')));
-				const folders = new Set([...files].flatMap((file) => file.split('/').slice(0, -1)));
-				const query = normalized(input.query);
+				const appliesToModule = moduleFilter(files, normalized(input.query));
 				const keys = [...new Set([...terms(input.query, 32), ...terms([...files].join(' '), 16)])];
 				const matches = (text: string) => {
 					const tokens = new Set(terms(text, 256));
@@ -167,15 +181,7 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 							omitted.ineligible++;
 							continue;
 						}
-						const module = row.knowledge?.module;
-						if (
-							module &&
-							!folders.has(module) &&
-							!new RegExp(
-								'(?:^|[^a-z0-9_-])' + module.replaceAll('-', '[ -]') + '(?=$|[^a-z0-9_-])',
-								'u'
-							).test(query)
-						) {
+						if (!appliesToModule(row.knowledge?.module)) {
 							omitted.unrelated++;
 							continue;
 						}
