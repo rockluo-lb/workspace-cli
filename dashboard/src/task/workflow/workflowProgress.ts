@@ -1,5 +1,6 @@
 import type { Task } from '../../../../src/contracts/dashboard';
-import { isActiveDispatch } from '../../../../src/contracts/task-activity';
+import { agentState, isActiveDispatch } from '../../../../src/contracts/task-activity';
+import { label } from '../../shared/taskLabels';
 
 export const stages = ['需求分析', '方案规划', '计划评审', '编码开发', '分支评审', '最终验证', '交付'] as const;
 export const roles = new Map([
@@ -28,7 +29,21 @@ function locate(task: Task) {
 	return 3;
 }
 
-export function workflowProgress(task: Task, syncing = false) {
+const stageLabels = {
+	sync: '同步中',
+	stopped: '已终止',
+	decision: '待人工确认',
+	blocked: '受阻',
+	failed: '未通过',
+	ready: '可交付',
+	running: '执行中',
+	waiting: '待推进',
+	done: '已完成',
+	future: '未开始',
+};
+
+export type WorkflowProgress = ReturnType<typeof workflowProgress>;
+export function workflowProgress(task: Task, syncing: boolean, now: number) {
 	const index = locate(task);
 	const active = task.attempts.find((a) => a.role === task.role && isActiveDispatch(a));
 	const last = task.attempts[0];
@@ -41,7 +56,24 @@ export function workflowProgress(task: Task, syncing = false) {
 		if (index === 6) return 'ready';
 		return active ? 'running' : 'waiting';
 	}
-	return { index, state: status(), active } as const;
+	const state = status();
+	const decision = state === 'decision' && task.pendingDecision;
+	const blocked = state === 'failed' || state === 'blocked';
+	const reason =
+		blocked &&
+		((index === 5 &&
+			task.matrix.find((row) => ['blocked', 'failed'].includes(row.verification?.status ?? ''))?.verification
+				?.reason) ||
+			task.blocker);
+
+	const workerState = active && agentState(active, now);
+	const labels = { ...stageLabels, running: workerState ? label(workerState) : stageLabels.running };
+
+	const open = task.plan?.steps.filter((step) => step.status !== 'committed') ?? [];
+	const step =
+		index === 3 ? (open.find((step) => step.id === (active?.step ?? task.currentStep)) ?? open[0]) : undefined;
+
+	return { index, state, active, step, decision, blocked, reason, workerState, labels } as const;
 }
 
 // Attempts are newest first. A failed result alone does not prove work resumed.
