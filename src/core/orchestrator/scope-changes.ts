@@ -322,21 +322,7 @@ export async function addFixStep(
 	reopened.codeReviewIteration = 0;
 	reopened.lastError = undefined;
 	if (options.replan) reopened.reviewIteration = 0;
-	await archivePlanVersion(services, jiraKey, progress, plan);
-	const { taskStore } = services.deps;
-	await taskStore.savePlan(jiraKey, plan);
-	try {
-		await taskStore.saveProgress(jiraKey, reopened);
-	} catch (error) {
-		// An atomic progress write failed. Restore the reviewed plan before a feedback retry.
-		await taskStore.savePlan(jiraKey, previous);
-		throw error;
-	}
-	await services.deps.taskStore.appendLog(
-		jiraKey,
-		`step-${stepId}.log`,
-		`Added ${options.replan ? 'extension' : 'follow-up'} step ${stepId}: ${commitMessage}; files=${step.expectedFiles.join(', ')}`
-	);
+	await saveRepair(services, jiraKey, previous, plan, reopened, step);
 	return {
 		jiraKey,
 		stepId,
@@ -351,4 +337,33 @@ export async function addFixStep(
 				? `vibe review ${jiraKey}`
 				: `vibe code ${jiraKey} --step ${stepId}`,
 	};
+}
+
+async function saveRepair(
+	services: WorkflowServices,
+	jiraKey: string,
+	previous: ExecutionPlan,
+	plan: ExecutionPlan,
+	progress: ProgressState,
+	step: PlanStep
+) {
+	const { taskStore } = services.deps;
+	await archivePlanVersion(services, jiraKey, progress, plan);
+	await taskStore.savePlan(jiraKey, plan);
+	try {
+		await taskStore.saveProgress(jiraKey, progress);
+	} catch (error) {
+		await taskStore.savePlan(jiraKey, previous);
+		throw error;
+	}
+
+	try {
+		await taskStore.appendLog(
+			jiraKey,
+			`step-${step.id}.log`,
+			`Added ${step.origin === 'extend' ? 'extension' : 'follow-up'} step ${step.id}: ${step.commitMessage}; files=${step.expectedFiles.join(', ')}`
+		);
+	} catch {
+		console.warn(`${jiraKey} 第 ${step.id} 步已保存，追加日志失败。请勿重复创建步骤。`);
+	}
 }
