@@ -1,7 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
 import { Button, Empty, Input, Pagination, Select, Tag } from 'antd';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { knowledgeMeta } from '../../../src/contracts/knowledge';
 import type { LearningItem } from '../../../src/contracts/learning';
+import { overview } from '../api/tasks';
 import { KnowledgeWriter } from './KnowledgeWriter';
 import LearningPanel from './LearningPanel';
 import { MemoryButton } from './MemoryButton';
@@ -11,8 +14,20 @@ const filters = { pending: '待决策', approved: '已采纳', rejected: '已忽
 type Filter = keyof typeof filters;
 const pageSize = 8;
 export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; workspace: string }) {
-	const knowledge = items.filter((i) => i.knowledge);
-	const raw = items.filter((i) => !i.knowledge);
+	const [params, setParams] = useSearchParams();
+	const selected = params.getAll('task');
+	const { data } = useQuery({ queryKey: ['overview', window.location.origin], queryFn: overview, staleTime: 30000 });
+	const titles = new Map(
+		[...(data?.tasks ?? []), ...(data?.playgrounds ?? [])]
+			.filter((t) => t.workspace === workspace)
+			.map((t) => [t.jiraKey, t.title])
+	);
+	const tasks = (item: LearningItem) => (item.tasks.length ? item.tasks : ['未关联任务']);
+	const counts = new Map<string, number>();
+	for (const item of items) for (const key of new Set(tasks(item))) counts.set(key, (counts.get(key) ?? 0) + 1);
+	const scoped = items.filter((item) => !selected.length || tasks(item).some((key) => selected.includes(key)));
+	const knowledge = scoped.filter((i) => i.knowledge);
+	const raw = scoped.filter((i) => !i.knowledge);
 	const [filter, setFilter] = useState<Filter>('pending');
 	const [category, setCategory] = useState('');
 	const [search, setSearch] = useState('');
@@ -20,7 +35,7 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 	const visible = knowledge.filter(
 		(i) =>
 			(!category || i.knowledge?.category === category) &&
-			[i.text, i.knowledge?.title, i.knowledge?.scenario, i.knowledge?.target, ...i.tasks]
+			[i.text, i.knowledge?.title, i.knowledge?.scenario, i.knowledge?.target]
 				.join(' ')
 				.toLowerCase()
 				.includes(search.trim().toLowerCase())
@@ -33,6 +48,29 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 	};
 	return (
 		<section className={s.inbox}>
+			<div className={s.controls}>
+				<strong>来源任务</strong>
+				<Select
+					mode="multiple"
+					allowClear
+					aria-label="来源任务"
+					placeholder="全部任务"
+					style={{ width: 'min(100%, 480px)' }}
+					maxTagCount="responsive"
+					value={selected}
+					options={Array.from(counts, ([key, count]) => ({
+						value: key,
+						label: [key, titles.get(key), count + ' 条'].filter(Boolean).join(' · '),
+					}))}
+					onChange={(keys: string[]) => {
+						const next = new URLSearchParams(params);
+						next.delete('task');
+						for (const key of keys) next.append('task', key);
+						setParams(next, { replace: true });
+						setPage(1);
+					}}
+				/>
+			</div>
 			<div className={s.heading}>
 				<div className={s.filters}>
 					{(Object.keys(filters) as Filter[]).map((key) => (
@@ -58,7 +96,7 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 						/>
 						<Input
 							allowClear
-							placeholder="搜索知识、模块或工单"
+							placeholder="搜索知识或模块"
 							aria-label="搜索知识"
 							value={search}
 							onChange={(e) => {
@@ -70,7 +108,7 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 				)}
 			</div>
 			{filter === 'raw' ? (
-				<LearningPanel workspace={workspace} items={raw} />
+				<LearningPanel key={selected.join(',')} workspace={workspace} items={raw} />
 			) : (
 				<>
 					<p className={s.hint}>
@@ -93,7 +131,7 @@ export function KnowledgePanel({ items, workspace }: { items: LearningItem[]; wo
 					{list.slice((current - 1) * pageSize, current * pageSize).map((item) => {
 						const { id, status, revision } = item;
 						const meta = item.knowledge!;
-						const sources = raw.filter((r) => item.sources.includes(r.id));
+						const sources = items.filter((r) => item.sources.includes(r.id));
 						const verified = new Set(sources.flatMap((r) => r.verified)).size;
 						const decision = { type: 'lesson' as const, id, workspace, revision };
 						return (

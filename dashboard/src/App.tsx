@@ -70,7 +70,16 @@ export function App() {
 							['/decisions', '人工决策'],
 							['/acceptance', '验收与交付'],
 							[
-								project ? '/memory?view=project&workspace=' + encodeURIComponent(project) : '/memory',
+								detailKey
+									? '/memory?' +
+										new URLSearchParams({
+											view: 'project',
+											workspace: project || workspace || '',
+											task: detailKey,
+										})
+									: project
+										? '/memory?view=project&workspace=' + encodeURIComponent(project)
+										: '/memory',
 								'记忆宫殿',
 							],
 						].map(([url, title]) => (

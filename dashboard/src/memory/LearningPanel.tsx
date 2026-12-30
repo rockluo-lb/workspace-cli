@@ -41,8 +41,7 @@ export default function LearningPanel({ items, workspace }: { items: LearningIte
 	const visible = items.filter(
 		(item) =>
 			(kind === 'all' || item.kind === kind) &&
-			(!query ||
-				[item.text, item.suggestion, ...item.tasks].some((value) => value?.toLowerCase().includes(query)))
+			(!query || [item.text, item.suggestion].some((value) => value?.toLowerCase().includes(query)))
 	);
 	const shown = visible
 		.filter((item) => matches(item, filter))
@@ -83,7 +82,7 @@ export default function LearningPanel({ items, workspace }: { items: LearningIte
 					<Input
 						allowClear
 						aria-label="搜索经验"
-						placeholder="搜索内容、建议或工单号"
+						placeholder="搜索内容或建议"
 						value={search}
 						onChange={(e) => {
 							setSearch(e.target.value);
