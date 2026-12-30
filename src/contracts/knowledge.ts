@@ -61,3 +61,7 @@ export const knowledgeEdit = draftSchema.pick({
 	verification: true,
 });
 export type KnowledgeEdit = z.infer<typeof knowledgeEdit>;
+
+export function sameKnowledgeTopic(a: KnowledgeMeta, b: KnowledgeMeta) {
+	return a.category === b.category && a.scenario === b.scenario && a.title === b.title;
+}

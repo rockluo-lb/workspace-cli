@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button, Empty, Input, Pagination, Select, Tag } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { knowledgeMeta } from '../../../src/contracts/knowledge';
+import { knowledgeMeta, sameKnowledgeTopic } from '../../../src/contracts/knowledge';
 import type { LearningItem } from '../../../src/contracts/learning';
 import { overview } from '../api/tasks';
 import { KnowledgeEditor } from './KnowledgeEditor';
@@ -147,6 +147,13 @@ export function KnowledgePanel({
 					{list.slice((current - 1) * pageSize, current * pageSize).map((item) => {
 						const { id, status, revision } = item;
 						const meta = item.knowledge!;
+						const related = items.filter(
+							(r) =>
+								r.id !== id &&
+								r.status !== 'rejected' &&
+								r.knowledge &&
+								sameKnowledgeTopic(r.knowledge, meta)
+						);
 						const sources = items.filter((r) => item.sources.includes(r.id));
 						const verified = new Set([...item.verified, ...sources.flatMap((r) => r.verified)]).size;
 						const references = [...new Set(item.sources)].filter(
@@ -175,6 +182,17 @@ export function KnowledgePanel({
 									<span>{meta.target ?? '本地项目记忆'}</span>
 								</div>
 								<h3>{meta.title}</h3>
+								{status === 'pending' && related.length > 0 && (
+									<details className={s.trace}>
+										<summary>同一场景有 {related.length} 条不同记录，请对照后再决定</summary>
+										{related.map((r) => (
+											<p key={r.id}>
+												{r.status === 'approved' ? '已采纳' : '待决策'} · {r.text}（
+												{r.knowledge?.boundary}）
+											</p>
+										))}
+									</details>
+								)}
 								<dl className={s.rule}>
 									<dt>适用场景</dt>
 									<dd>{meta.scenario}</dd>

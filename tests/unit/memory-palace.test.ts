@@ -1,10 +1,13 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { learnLessons, learning } from '../../src/core/memory/backend.js';
 import { resolveIdentity } from '../../src/core/memory/identity.js';
+import { distill } from '../../src/core/memory/knowledge.js';
 import { learningView, revise } from '../../src/core/memory/learning.js';
 import { managePalace, palaceStatus } from '../../src/core/memory/palace.js';
 import { preferences, propose, resolveProposal, undoPreference } from '../../src/core/memory/preferences.js';
+import { syncProjectGuidance } from '../../src/core/memory/project-guidance.js';
 import { recall } from '../../src/core/memory/retrieval.js';
 import { openLibrary, transaction } from '../../src/core/memory/sqlite.js';
 import { persist, records, review } from '../../src/core/memory/store.js';
@@ -219,4 +222,50 @@ it('rolls back conflicting writes and makes imports and repeated reviews idempot
 	} finally {
 		lib.db.close();
 	}
+});
+
+async function sourceFor(key: string) {
+	await learnLessons(root, key, [
+		{ kind: 'review', scope: workspaceId(root), text: key + ' 交接证据', source: 'handoff' },
+	]);
+	return (await learning(root)).find((i) => !i.knowledge && i.tasks.includes(key))!.id;
+}
+const ruleDraft = {
+	category: '业务',
+	title: '结算校验',
+	scenario: '结算页',
+	rule: '提交前校验金额',
+	comparison: '避免错误提交',
+	boundary: '仅限结算',
+	verification: '提交零金额应被阻止',
+};
+it('matches full guidance lines, merges equivalent evidence and surfaces conflicting advice', async () => {
+	await enable();
+	const first = await sourceFor('PJ-1'),
+		second = await sourceFor('PJ-2');
+	await syncProjectGuidance(root, { agentsMd: '- 禁止跳过校验。\n- **复用表单组件**。', applied: [], onDemand: [] });
+	const draft = { ...ruleDraft, sources: [first] };
+	expect(
+		await distill(
+			root,
+			[
+				{ ...draft, rule: '复用表单组件' },
+				{ ...draft, rule: '跳过校验' },
+			],
+			true
+		)
+	).toMatchObject([{ outcome: 'covered' }, { outcome: 'pending' }]);
+	const [created] = await distill(root, [draft]);
+	const id = created!.id;
+	expect(await distill(root, [{ ...draft, rule: '- 提交前校验金额。', sources: [second, second] }])).toMatchObject([
+		{ id, outcome: 'merged' },
+	]);
+	expect(await distill(root, [{ ...draft, boundary: '全项目', strategy: 'rewrite' }])).toMatchObject([
+		{ id, outcome: 'conflict' },
+	]);
+	const opposite = { ...draft, rule: '提交后校验金额' };
+	expect(await distill(root, [opposite], true)).toMatchObject([{ outcome: 'pending', related: [id] }]);
+	expect((await learning(root)).filter((i) => i.knowledge)).toMatchObject([
+		{ id, tasks: ['PJ-1', 'PJ-2'], knowledge: { boundary: '仅限结算' } },
+	]);
 });

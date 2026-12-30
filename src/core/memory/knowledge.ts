@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { draftSchema, type KnowledgeEdit, type KnowledgeMeta } from '../../contracts/knowledge.js';
+import { draftSchema, sameKnowledgeTopic, type KnowledgeEdit, type KnowledgeMeta } from '../../contracts/knowledge.js';
 import { workspaceId } from '../shared/state-paths.js';
 import type { LessonRecord } from '../shared/types.js';
 import { access } from './backend.js';
@@ -23,6 +23,24 @@ function classify(root: string, meta: KnowledgeMeta, rule: string): KnowledgeMet
 	} catch {
 		return fallback;
 	}
+}
+
+function ruleLine(text: string) {
+	return text
+		.trim()
+		.replace(/^[-*+]\s+/u, '')
+		.replace(/。$/u, '')
+		.replace(/^\*\*(.+)\*\*$/u, '$1')
+		.trim();
+}
+
+function equivalent(rows: LessonRecord[], meta: KnowledgeMeta, text: string) {
+	return rows.find(
+		(r) =>
+			r.knowledge?.category === meta.category &&
+			normalized(r.knowledge.scenario) === normalized(meta.scenario) &&
+			ruleLine(r.text) === ruleLine(text)
+	);
 }
 
 export function distill(root: string, input: unknown, dryRun = false) {
@@ -48,12 +66,32 @@ export function distill(root: string, input: unknown, dryRun = false) {
 						throw Error('Unavailable evidence: ' + source);
 					return item.tasks.map((jiraKey) => ({ jiraKey, source }));
 				});
-				const covered = documents.find((doc) => normalized(String(doc.content)).includes(normalized(rule)));
+				const covered = documents.find((doc) =>
+					String(doc.content)
+						.split('\n')
+						.some((line) => ruleLine(line) === ruleLine(rule))
+				);
 				if (covered && knowledge.strategy !== 'replace') return { outcome: 'covered', file: covered.file };
-				const id = knowledgeId(workspaceId(root), knowledge, rule);
+				const id = equivalent(rows, knowledge, rule)?.id ?? knowledgeId(workspaceId(root), knowledge, rule);
 				const previous = rows.find((row) => row.id === id);
 				if (previous && (!previous.knowledge || previous.status === 'rejected'))
 					return { id, outcome: 'skipped' };
+				if (
+					previous?.knowledge &&
+					(previous.knowledge.boundary !== knowledge.boundary ||
+						previous.knowledge.verification !== knowledge.verification ||
+						ruleLine(previous.text) !== ruleLine(rule))
+				)
+					return { id, outcome: 'conflict' };
+				const related = rows
+					.filter(
+						(r) =>
+							r.id !== id &&
+							r.status !== 'rejected' &&
+							r.knowledge &&
+							sameKnowledgeTopic(r.knowledge, knowledge)
+					)
+					.map((r) => r.id);
 				const refresh =
 					previous?.status === 'pending' &&
 					fields.strategy &&
@@ -91,6 +129,7 @@ export function distill(root: string, input: unknown, dryRun = false) {
 					id,
 					strategy: lesson.knowledge?.strategy ?? 'rewrite',
 					outcome: previous ? 'merged' : 'pending',
+					...(related.length ? { related } : {}),
 				};
 			});
 		})
@@ -123,7 +162,8 @@ export function editAndApprove(root: string, revision: string, fields: Knowledge
 			const scope = workspaceId(root);
 			const id = knowledgeId(scope, knowledge, rule);
 			if (id !== original.id) {
-				if (rows.some((row) => row.id === id)) throw Error('Duplicate knowledge.');
+				if (rows.some((row) => row.id === id) || equivalent(rows, knowledge, rule))
+					throw Error('Duplicate knowledge.');
 				persist(lib, actor, { ...original, id, text: rule, knowledge });
 				review(lib, actor, original.id, 'rejected', scope);
 			} else {
