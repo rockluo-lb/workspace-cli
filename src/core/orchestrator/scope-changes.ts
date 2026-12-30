@@ -6,7 +6,14 @@ import { dispatchAction } from '../portable/next-action.js';
 import { coversFile } from '../portable/repair.js';
 import { findMissingScripts } from '../repo/package-scripts.js';
 import { AppError } from '../shared/errors.js';
-import type { AddStepOptions, ExecutionPlan, FixStepResult, PlanStep, ScopeStepResult } from '../shared/types.js';
+import type {
+	AddStepOptions,
+	ExecutionPlan,
+	FixStepResult,
+	PlanStep,
+	ProgressState,
+	ScopeStepResult,
+} from '../shared/types.js';
 import { assertValidCommitMessage, commitBody } from '../shared/validation.js';
 import { queueLocalFix } from './local-fix.js';
 import { archivePlanVersion, STEP_LABELS } from './plan-state.js';
@@ -112,6 +119,56 @@ async function reviewRepair(services: WorkflowServices, key: string, plan: Execu
 	};
 }
 
+function repairAcceptance(
+	plan: ExecutionPlan,
+	progress: ProgressState,
+	stepId: number,
+	expectedFiles: string[],
+	options: AddStepOptions,
+	linked?: Awaited<ReturnType<typeof reviewRepair>>
+) {
+	const sources = plan.steps.filter(
+		(s) => s.status === 'committed' && expectedFiles.some((file) => coversFile(s, file))
+	);
+	const inferred = new Set(sources.flatMap((s) => s.acceptanceIds ?? []));
+	const acceptanceIds = linked
+		? [...new Set([...linked.acceptanceIds, ...(options.acceptanceIds ?? [])])]
+		: options.acceptanceIds?.length
+			? [...options.acceptanceIds]
+			: progress.portable && !options.replan && inferred.size === 1
+				? [...inferred]
+				: [];
+	if (options.failedAcceptance && !acceptanceIds.includes(options.failedAcceptance))
+		acceptanceIds.push(options.failedAcceptance);
+	validateAcceptanceIds(acceptanceIds, plan.acceptanceCriteria ?? [], `Step ${stepId}`);
+
+	return {
+		sources,
+		acceptanceIds,
+		affected: options.acceptanceIds?.length || linked ? acceptanceIds : [...inferred],
+	};
+}
+
+async function repairRoute(
+	services: WorkflowServices,
+	progress: ProgressState,
+	plan: ExecutionPlan,
+	step: PlanStep,
+	affected: string[],
+	options: AddStepOptions
+) {
+	const type = options.type ?? 'fix';
+	if (!progress.portable || options.replan || options.failedAcceptance || (type !== 'fix' && type !== 'style'))
+		return { local: false };
+	if (!['coding', 'failed', 'verifying', 'pr_ready', 'plan_approved'].includes(progress.status))
+		throw new AppError('PLAN_NOT_APPROVED', 'Resume the current plan before repairing it.');
+	const failed = await services.portable.failedRepairCriteria(progress.jiraKey, progress, plan);
+
+	const matching = failed.filter((id) => affected.includes(id));
+	if (!matching.length) return { local: true };
+	return { local: false, ids: [...new Set([...(step.acceptanceIds ?? []), ...matching])] };
+}
+
 export function addFixStep(
 	services: WorkflowServices,
 	key: string,
@@ -191,20 +248,14 @@ export async function addFixStep(
 		throw new AppError('PLAN_INVALID', 'Pass at least one --file or --files-from.');
 	}
 	const stepId = Math.max(0, ...plan.steps.map((item) => item.id)) + 1;
-	const sources = plan.steps.filter(
-		(s) => s.status === 'committed' && expectedFiles.some((file) => coversFile(s, file))
+	const { sources, acceptanceIds, affected } = repairAcceptance(
+		plan,
+		progress,
+		stepId,
+		expectedFiles,
+		options,
+		linked
 	);
-	const inferred = new Set(sources.flatMap((s) => s.acceptanceIds ?? []));
-	const acceptanceIds = linked
-		? [...new Set([...linked.acceptanceIds, ...(options.acceptanceIds ?? [])])]
-		: options.acceptanceIds?.length
-			? options.acceptanceIds
-			: progress.portable && !options.replan && inferred.size === 1
-				? [...inferred]
-				: [];
-	if (options.failedAcceptance && !acceptanceIds.includes(options.failedAcceptance))
-		acceptanceIds.push(options.failedAcceptance);
-	validateAcceptanceIds(acceptanceIds, plan.acceptanceCriteria ?? [], `Step ${stepId}`);
 	const repair = options.feedback;
 	if (repair) {
 		const feedback = progress.acceptanceFeedback?.find((item) => item.request.requestId === repair.id);
@@ -248,21 +299,10 @@ export async function addFixStep(
 		origin: options.replan ? 'extend' : 'fix',
 		...(acceptanceIds.length > 0 && { acceptanceIds }),
 	};
-	if (
-		local &&
-		progress.portable &&
-		!open &&
-		!options.replan &&
-		(type === 'fix' || type === 'style') &&
-		!options.failedAcceptance
-	) {
-		if (!['coding', 'failed', 'verifying', 'pr_ready', 'plan_approved'].includes(progress.status))
-			throw new AppError('PLAN_NOT_APPROVED', 'Resume the current plan before repairing it.');
-		const failed = await services.portable.failedRepairCriteria(jiraKey, progress, plan);
-		const affected = options.acceptanceIds?.length || linked ? acceptanceIds : [...inferred];
-		const matching = failed.filter((id) => affected.includes(id));
-		if (!matching.length) return queueLocalFix(services, progress, plan, step, repair?.id);
-		step.acceptanceIds = [...new Set([...acceptanceIds, ...matching])];
+	if (local && !open) {
+		const route = await repairRoute(services, progress, plan, step, affected, options);
+		if (route.local) return queueLocalFix(services, progress, plan, step, repair?.id);
+		if (route.ids) step.acceptanceIds = route.ids;
 	}
 	if (progress.fixes?.some((f) => !f.sha)) throw Error('Finish pending local repairs before starting a full step.');
 	const previous = { ...plan };
