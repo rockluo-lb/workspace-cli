@@ -457,6 +457,44 @@ describe('workflow integration', () => {
 			expect(await app.taskStore.loadPlan('PJ-1')).toEqual(reviewed);
 			await app.taskStore.saveProgress('PJ-1', beforeRepair);
 		}
+		const request = { requestId: 'feedback-1', fingerprint: 'test' };
+		const withFeedback = {
+			...beforeRepair,
+			acceptanceFeedback: [
+				{
+					request,
+					runId: beforeRepair.portable!.runId,
+					acceptanceId: id,
+					attemptId: verify.brief.attemptId,
+					author: 'reviewer',
+					reason: '调整文案',
+					at: new Date().toISOString(),
+				},
+			],
+		};
+		await app.taskStore.saveProgress('PJ-1', withFeedback);
+		const retry = () =>
+			app.orchestrator.startFix('PJ-1', 'Correct wording', repairPaths, {
+				failedAcceptance: id,
+				feedback: { id: request.requestId, request, author: 'lead' },
+			});
+		for (const stage of ['archive', 'progress']) {
+			const write =
+				stage === 'archive'
+					? vi.spyOn(app.orchestrator.portable, 'archivePlan')
+					: vi.spyOn(app.taskStore, 'saveProgress');
+			write.mockRejectedValueOnce(new Error(stage));
+			await expect(retry()).rejects.toThrow(stage);
+			write.mockRestore();
+			expect(await app.taskStore.loadPlan('PJ-1')).toEqual(reviewed);
+			expect(await app.taskStore.loadProgress('PJ-1')).toEqual(withFeedback);
+		}
+		expect(await retry()).toMatchObject({ stepId: 2 });
+		expect((await app.taskStore.loadProgress('PJ-1'))?.acceptanceFeedback?.[0]?.fix?.stepId).toBe(2);
+		await expect(retry()).rejects.toThrow(/Invalid acceptance feedback/);
+		expect((await app.taskStore.loadPlan('PJ-1'))?.steps).toHaveLength(2);
+		await app.taskStore.savePlan('PJ-1', reviewed);
+		await app.taskStore.saveProgress('PJ-1', beforeRepair);
 		failures.mockResolvedValueOnce([id]);
 		const repair = await app.orchestrator.startFix('PJ-1', 'Correct wording', repairPaths, {});
 		failures.mockRestore();

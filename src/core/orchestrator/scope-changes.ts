@@ -265,6 +265,7 @@ export async function addFixStep(
 		step.acceptanceIds = [...new Set([...acceptanceIds, ...matching])];
 	}
 	if (progress.fixes?.some((f) => !f.sha)) throw Error('Finish pending local repairs before starting a full step.');
+	const previous = { ...plan };
 	plan.steps = [...plan.steps, step];
 	const replan =
 		options.replan || (progress.portable && !(await services.portable.canReusePlan(jiraKey, progress, plan)));
@@ -281,10 +282,16 @@ export async function addFixStep(
 	reopened.codeReviewIteration = 0;
 	reopened.lastError = undefined;
 	if (options.replan) reopened.reviewIteration = 0;
-	await services.deps.taskStore.savePlan(jiraKey, plan);
 	await archivePlanVersion(services, jiraKey, progress, plan);
-
-	await services.deps.taskStore.saveProgress(jiraKey, reopened);
+	const { taskStore } = services.deps;
+	await taskStore.savePlan(jiraKey, plan);
+	try {
+		await taskStore.saveProgress(jiraKey, reopened);
+	} catch (error) {
+		// An atomic progress write failed. Restore the reviewed plan before a feedback retry.
+		await taskStore.savePlan(jiraKey, previous);
+		throw error;
+	}
 	await services.deps.taskStore.appendLog(
 		jiraKey,
 		`step-${stepId}.log`,
