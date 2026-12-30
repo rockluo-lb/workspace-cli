@@ -1,14 +1,13 @@
 import { z } from 'zod';
 import { dashboardQueries } from '../../application/queries/dashboard.js';
-import { playgroundDetail, playgroundTasks } from '../../application/queries/dashboard/playgrounds.js';
 import { redact } from '../../application/queries/files.js';
 import { dashboardRoot, taskWorkspaces } from '../../application/queries/task-workspaces.js';
 import { keySchema } from '../../contracts/dashboard.js';
 import { api, type RouteContext } from './context.js';
-export function registerTasksRoutes({ app, root, queries }: RouteContext) {
+export function registerTasksRoutes({ app, root, queries, playground }: RouteContext) {
 	const sections = ['plan', 'timeline', 'attempts', 'reviews', 'acceptance'] as const;
 	app.get(api + '/overview', async () => {
-		const [overview, playgrounds] = await Promise.all([queries.overview(), playgroundTasks()]);
+		const [overview, playgrounds] = await Promise.all([queries.overview(), playground?.playgroundTasks() ?? []]);
 		return { ...overview, playgrounds };
 	});
 	app.get(api + '/tasks', async () => (await queries.overview()).tasks);
@@ -28,8 +27,8 @@ export function registerTasksRoutes({ app, root, queries }: RouteContext) {
 			})
 			.parse(query);
 		if (!workspace) return queries.get(key);
-		const playground = await playgroundDetail(workspace, key);
-		if (playground) return playground;
+		const mock = await playground?.playgroundDetail(workspace, key);
+		if (mock) return mock;
 		const selected = await dashboardRoot(root, key, workspace);
 		// Cross-project reads never inherit write permissions or change the session's project.
 		return (await dashboardQueries(selected)).get(key);

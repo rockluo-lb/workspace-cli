@@ -8,6 +8,7 @@ export function registerDashboardCommand(program: Command) {
 		.description('Open the local dashboard to inspect tasks, delete local records and manage user Skills')
 		.option('--workspace <id>', 'Choose a workspace ID when a Jira key occurs in multiple projects')
 		.option('--port <port>', 'Loopback port', '8787')
+		.option('--dev', 'Include local Mock Playground tasks and project memory')
 		.option('--allow-approvals', 'Authorize direct decisions in the local dashboard')
 		.option('--allow-feedback', 'Enable terminal-confirmed AC feedback and in-scope fixes')
 		.option('--no-open', 'Print the link without opening a browser')
@@ -18,6 +19,7 @@ export function registerDashboardCommand(program: Command) {
 					workspace?: string;
 					port: string;
 					open: boolean;
+					dev?: boolean;
 					allowApprovals?: boolean;
 					allowFeedback?: boolean;
 				}
@@ -41,6 +43,7 @@ export function registerDashboardCommand(program: Command) {
 					key?.toUpperCase(),
 					confirm,
 					{
+						dev: options.dev,
 						approvals: !!options.allowApprovals,
 						feedback: !!options.allowFeedback,
 					},

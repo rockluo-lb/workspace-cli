@@ -13,18 +13,25 @@ import { registerMemoryRoutes } from './routes/memory.js';
 import { registerSkillsRoutes } from './routes/skills.js';
 import { registerTasksRoutes } from './routes/tasks.js';
 import { registerSession } from './session.js';
+
+interface DashboardOptions {
+	approvals: boolean;
+	feedback: boolean;
+	dev?: boolean;
+}
+
 export async function startDashboard(
 	cwd: string,
 	port: number,
 	key?: string,
 	confirm?: Confirmation,
-	permissions?: { approvals: boolean; feedback: boolean },
+	options?: DashboardOptions,
 	workspace?: string
 ) {
 	const dist = fileURLToPath(
 		new URL(import.meta.url.endsWith('.ts') ? '../../dist/dashboard/' : '../../dashboard/', import.meta.url)
 	);
-	const { app, url, close } = await createDashboardServer(cwd, port, dist, key, confirm, permissions, workspace);
+	const { app, url, close } = await createDashboardServer(cwd, port, dist, key, confirm, options, workspace);
 	try {
 		await app.listen({ host: '127.0.0.1', port });
 	} catch (error) {
@@ -45,10 +52,14 @@ export async function createDashboardServer(
 	dist: string,
 	key?: string,
 	confirm?: Confirmation,
-	permissions = { approvals: !!confirm, feedback: false },
+	options: DashboardOptions = { approvals: !!confirm, feedback: false },
 	workspace?: string
 ) {
-	const root = await dashboardRoot(cwd, key, workspace);
+	const { dev, ...permissions } = options;
+	const playground = dev ? await import('../application/queries/dashboard/playgrounds.js') : undefined;
+	// A Mock deep link selects a read-only view, never the server's write target.
+	const mockWorkspace = await playground?.playgroundWorkspace(key, workspace);
+	const root = mockWorkspace ? cwd : await dashboardRoot(cwd, key, workspace);
 	const host = '127.0.0.1:' + port;
 	const queries = await dashboardQueries(root, !!confirm && permissions.approvals, !!confirm && permissions.feedback);
 	const html = await readFile(path.join(dist, 'index.html')).catch(() => {
@@ -66,7 +77,7 @@ export async function createDashboardServer(
 		events.connect(reply.raw);
 	});
 
-	const context = { app, host, root, csrf: session.csrf, queries };
+	const context = { app, host, root, csrf: session.csrf, queries, playground };
 	registerTasksRoutes(context);
 	registerChangesRoutes(context, permissions, shutdown.signal, confirm);
 	registerSkillsRoutes(context);
@@ -86,5 +97,7 @@ export async function createDashboardServer(
 		await events.close();
 		await app.close();
 	}
-	return { app, url: 'http://' + host + (key ? '/tasks/' + key : '/') + '#' + session.token, close };
+	const target = key ? '/tasks/' + key : '/';
+	const search = mockWorkspace ? '?workspace=' + mockWorkspace : '';
+	return { app, url: 'http://' + host + target + search + '#' + session.token, close };
 }

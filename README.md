@@ -68,9 +68,13 @@ Discovery uses current task records under the same local state root. The project
 
 ```bash
 vibe dashboard
+vibe dashboard --dev
+vibe dashboard PLAY-105 --dev
 vibe dashboard PROJ-123
 vibe dashboard --port 8788 --no-open
 ```
+
+The default dashboard excludes Playground tasks and memory. Use `--dev` to add the read-only Mock task section and the Mock project memory entry. Existing `VIBE_STATE_ROOT` overrides remain isolated.
 
 The dashboard listens on `127.0.0.1:8787` by default. It prints a private, single-use link and opens the browser unless you pass `--no-open`. The browser exchanges the link fragment for a browser session cookie with no fixed timeout. Restarting the dashboard invalidates previous cookies. If the cookie is lost, restart the server for a new link. Ctrl+C stops the server and its file watcher. Task commands work independently.
 

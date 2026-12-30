@@ -25,7 +25,9 @@
 
 `ee8817c` 将[交接素材](../../playground/shift/)和任务定义纳入 Vibe Git。通过关联工作树运行 PLAY-101～105 和 PLAY-110。所有任务共享本地基线，分支提交保留在本仓库。运行数据与正式工作区隔离，旧临时任务不迁移。[当前入口和任务状态](../../playground/README.md)以新生成的六个场景为准。
 
-在主工作区与演练工作树核对 `git rev-parse --path-format=absolute --git-common-dir`，两者均指向 Vibe 的同一个 Git 目录。重复生成后六份进度文件哈希不变。普通 Dashboard 概览和详情接口读到 6 条只读演练任务，正式任务列表无重叠。恢复 PLAY-105 返回人工确认，PLAY-110 返回独立计划评审。全量回归 54 个文件、263 项通过。未代替宿主执行评审、批准或提交任务结果。
+在主工作区与演练工作树核对 `git rev-parse --path-format=absolute --git-common-dir`，两者均指向 Vibe 的同一个 Git 目录。重复生成后六份进度文件哈希不变。当时的 Dashboard 概览和详情接口读到 6 条只读演练任务，正式任务列表无重叠。恢复 PLAY-105 返回人工确认，PLAY-110 返回独立计划评审。全量回归 54 个文件、263 项通过。未代替宿主执行评审、批准或提交任务结果。
+
+当前使用 `vibe dashboard --dev` 在正式项目之外查看演练任务和项目记忆。默认面板不加载演练数据。演练工作树的 `./vibe dashboard --allow-approvals` 仍使用专属状态目录。
 
 ## 历史样本核对
 

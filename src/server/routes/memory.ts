@@ -1,7 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
 import { rewriteKnowledge } from '../../application/commands/publish-knowledge.js';
-import { dashboardPlayground } from '../../application/queries/dashboard/playgrounds.js';
 import { redact } from '../../application/queries/files.js';
 import { memoryReview, projectMemory } from '../../application/queries/project-memory.js';
 import { taskWorkspaces } from '../../application/queries/task-workspaces.js';
@@ -13,7 +12,7 @@ import { propose, resolveProposal, undoPreference } from '../../core/memory/pref
 import { recall } from '../../core/memory/retrieval.js';
 import { withStateBaseDir, workspaceId } from '../../core/shared/state-paths.js';
 import { api, type RouteContext } from './context.js';
-export function registerMemoryRoutes({ app, root, csrf, host }: RouteContext) {
+export function registerMemoryRoutes({ app, root, csrf, host, playground }: RouteContext) {
 	async function memoryTarget(query: unknown) {
 		const { workspace } = z.object({ workspace: z.string().optional() }).parse(query);
 		if (workspace === 'user') return { root: { privateRoot: root }, projects: [], base: undefined };
@@ -21,7 +20,7 @@ export function registerMemoryRoutes({ app, root, csrf, host }: RouteContext) {
 		const local = { root, id: workspaceId(root), name: path.basename(root) };
 		const fallback = projects.length === 1 ? projects[0]! : local;
 		if (!projects.some((p) => p.id === local.id)) projects.push(local);
-		const project = await dashboardPlayground();
+		const project = await playground?.dashboardPlayground();
 		const mock = project?.workspace === workspace ? project : undefined;
 		const selected = mock ?? (workspace ? projects.find((p) => p.id === workspace) : fallback);
 		if (!selected) return;
