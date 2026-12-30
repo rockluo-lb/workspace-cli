@@ -66,17 +66,25 @@ it('keeps project reviews isolated while allowing approved private lessons in pr
 	await decide({ ...approve, workspace: 'user' }, 409);
 	await decide({ ...approve, workspace: local.workspace }, 409);
 	expect(await recall(local.workspace)).toEqual([]);
-	await distill(local.root, [
-		{
-			category: '业务',
-			title: '结算',
-			scenario: '结算页',
-			rule: 'checkout project',
-			comparison: '遵循项目结算规则',
-			sources: [id],
-		},
-	]);
+	const draft = {
+		category: '业务',
+		title: '结算',
+		scenario: '结算页',
+		rule: 'checkout project',
+		comparison: '遵循项目结算规则',
+		sources: [id],
+		boundary: '仅限站内结算',
+		verification: '提交后检查订单状态',
+	};
+	expect(() => distill(local.root, [{ ...draft, boundary: undefined }])).toThrow('boundary');
+	expect(() => distill(local.root, [{ ...draft, verification: '  ' }])).toThrow('verification');
+	await expect(distill(local.root, [{ ...draft, sources: ['000000000000'] }])).rejects.toThrow(
+		'Unavailable evidence'
+	);
+	expect((await read(local.workspace)).insights).toHaveLength(1);
+	await distill(local.root, [draft]);
 	const candidate = (await read(local.workspace)).insights.find((i) => i.knowledge)!;
+	expect(candidate.knowledge).toMatchObject({ boundary: draft.boundary, verification: draft.verification });
 	await decide({ ...approve, workspace: local.workspace, id: candidate.id, revision: candidate.revision });
 	expect((await read()).insights).toEqual([]);
 	await decide(lesson);
@@ -84,7 +92,10 @@ it('keeps project reviews isolated while allowing approved private lessons in pr
 	await decide({ ...approve, workspace: 'user', id: item.id, revision: item.revision });
 	expect(await recall()).toEqual([lesson.text]);
 	expect(await recall(other.workspace)).toEqual([lesson.text]);
-	expect((await recall(local.workspace)).sort()).toEqual([lesson.text, '结算 · 结算页 · checkout project']);
+	expect((await recall(local.workspace)).sort()).toEqual([
+		lesson.text,
+		'结算 · 结算页 · checkout project · 仅限站内结算 · 提交后检查订单状态',
+	]);
 	expect((await read(other.workspace)).insights).toEqual([]);
 });
 

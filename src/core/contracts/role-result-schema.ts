@@ -34,7 +34,7 @@ const verifyAcceptance = z
 		z.strictObject({
 			...outcomeFields,
 			reusableMethod: draftSchema
-				.pick({ title: true, scenario: true, rule: true, comparison: true })
+				.pick({ title: true, scenario: true, rule: true, comparison: true, boundary: true, verification: true })
 				.optional()
 				.catch(undefined),
 			status: z.enum(['passed', 'failed', 'blocked', 'not-covered']),

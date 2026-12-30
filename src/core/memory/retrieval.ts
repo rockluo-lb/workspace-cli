@@ -171,6 +171,8 @@ export async function recall(target: MemoryTarget, input: RecallInput, check = f
 									row.knowledge.title,
 									row.knowledge.scenario,
 									info?.text,
+									row.knowledge.boundary,
+									row.knowledge.verification,
 									row.knowledge.published ? row.knowledge.target : undefined,
 								]
 									.filter(Boolean)

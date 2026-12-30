@@ -27,6 +27,8 @@ export const knowledgeMeta = z.strictObject({
 	scenario: line,
 	target: documentPath.optional(),
 	comparison: line.max(200),
+	boundary: line.optional(),
+	verification: line.max(200).optional(),
 	excerptLines: z.number().int().min(1).max(20).optional(),
 	published: z
 		.string()
@@ -34,15 +36,18 @@ export const knowledgeMeta = z.strictObject({
 		.optional(),
 });
 export type KnowledgeMeta = z.infer<typeof knowledgeMeta>;
-export const draftSchema = knowledgeMeta.omit({ documentHash: true, published: true, excerptLines: true }).extend({
-	rule: z
-		.string()
-		.max(600)
-		.regex(/^[^\r\n<>]+$/u)
-		.refine((value) => !!value.trim()),
-	sources: z
-		.array(z.string().regex(/^[a-f0-9]{12}$/))
-		.min(1)
-		.max(30),
-});
+export const draftSchema = knowledgeMeta
+	.omit({ documentHash: true, published: true, excerptLines: true })
+	.required({ boundary: true, verification: true })
+	.extend({
+		rule: z
+			.string()
+			.max(600)
+			.regex(/^[^\r\n<>]+$/u)
+			.refine((value) => !!value.trim()),
+		sources: z
+			.array(z.string().regex(/^[a-f0-9]{12}$/))
+			.min(1)
+			.max(30),
+	});
 export type KnowledgeDraft = z.infer<typeof draftSchema>;
