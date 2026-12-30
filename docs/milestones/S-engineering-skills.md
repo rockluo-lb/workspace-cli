@@ -1,6 +1,6 @@
 # S 系列 · 研发能力与实施去向
 
-[返回里程碑总览](../vibe-milestones.md) · S1～S5 已整合，S6 首次诊断完成，治理待办
+[返回里程碑总览](../vibe-milestones.md) · S1～S5 已整合，S6.1～S6.3 已实施，人工复核见文末
 
 原提案见 `eb53bd8` 的 `docs/vibe-milestones.md`。自 `b499c5a` 起，S1～S5 的目标由 [A 系列](A-workflow-optimization.md) 和 [K 系列](K-project-knowledge.md) 承接，验收以实际落地的设计为准。旧清单中的候选实现不再单独排期。
 
@@ -37,15 +37,29 @@ node "$HOME/.dsh/skills/archify/bin/archify.mjs" code-analysis prepare "$PWD" --
 
 ### 后续治理顺序
 
-- [ ] **S6.1 修复分流与恢复（P1，先测后拆）**。[addFixStep](../../src/core/orchestrator/scope-changes.ts#L130)（COMP-1835f599ca67）同时处理来源关联、范围、验收推导、分流及落盘。[CLI](../../src/cli/commands/fix.ts#L84) 与[面板反馈](../../src/application/commands/decision.ts#L122) 都经 startFix 进入，extend 另传 replan。历史 `3aefcbf`、`0fd8f68`、`68d9d5b` 分别引入分流、证据关联与恢复，继续叠加条件容易让两个入口结果分歧。
-    1. 先在现有工作流集成测试补对照组。覆盖范围内样式修复、同验收项失败、无关项失败、明确指定失败项、跨范围扩展、重复 TODO 或 finding、未完成修复以及反馈重试。断言 fixId 或 stepId、审批复用、下一步和拒绝后无额外写入。
-    2. 单独模拟 savePlan 成功后、归档或 saveProgress 前失败。重读 TaskStore 并重试，检查是否重复建步或丢失反馈关联。这里只识别到分次写入窗口，未证实损坏。若复现，独立修复并回归，沿用现有恢复路径。A4 的提交记账测试不能代替本场景。
-    3. 行为锁定后只提取验收归属和修复路线判断。Git、审批、写入和日志仍归原编排。保留 startFix、addFixStep 和 CLI 契约。两个入口同条件同结果，无重复提交，不增加人工确认。测试、缺陷修复、结构整理分别提交，可独立回退。
-- [ ] **S6.2 派发简报（P2，下一次调整角色输入时）**。[assembleBrief](../../src/core/portable/brief.ts#L40) 由 [PortableWorkflow](../../src/core/portable/workflow.ts#L410) 调用。沿用 A3 已有增量机制，分开选择角色材料与写入不可变快照。对比新建、复用、接替、规范变必读、记忆不可用时的必读集合、步骤、验收 ID 与来源哈希。任一必读材料丢失即回退，不增加子 Agent。
-- [ ] **S6.3 流程图与派发（P2，随展示需求）**。[WorkflowPanel](../../dashboard/src/task/workflow/WorkflowPanel.tsx#L99) 63，[attemptsFor](../../src/application/queries/attempts.ts#L41) 49。沿用 workflowProgress 和 agentState，先核对查询与阶段投影，再视需要分离渲染。保留手动折叠、新派发自动展开、暂无更新不等于停止。复用 Dashboard 查询测试，前端做类型检查、构建及人工交互核对。无行为问题时保留现状。
+- [x] **S6.1 修复分流与恢复**　`94ab1fa`、`2192c62`、`0b7fc2f`。[工作流集成测试](../../tests/integration/workflow.test.ts) 覆盖范围内样式修复、相关与无关失败项、明确失败项、重复 TODO 和评审问题、未完成修复及反馈重试。15 项通过，退出码 0。
+    - 已复现归档失败留下新计划。[编排](../../src/core/orchestrator/scope-changes.ts#L187) 先归档，进度原子写入失败则恢复之前的计划。两处分别注入异常，重读后重试仅建一步，重复反馈被拒绝。未模拟进程被强杀、断电或回滚写入同时失败。
+    - 验收归属和分流留在同一模块，[CLI](../../src/cli/commands/fix.ts#L84) 和[面板反馈](../../src/application/commands/decision.ts#L122) 仍走 startFix，未增加审批。异常验证针对共用编排入口。
+- [x] **S6.2 派发简报**　`5848855`。[roleMaterials](../../src/core/portable/brief.ts#L40) 集中选取步骤、文件、验收、需求修订、共享影响和关联交接。来源写入顺序、哈希、必读规则和会话复用机制保持原样。工作流、会话及记忆回归 36 项通过，退出码 0。未用真实宿主逐份比对所有简报。
+- [x] **S6.3 流程图与派发**　`38113ff`。已复现活动标记先于派发详情写入时，角色存在但无对应子任务。[查询](../../src/application/queries/attempts.ts) 和[流程图](../../dashboard/src/task/workflow/workflowProgress.ts) 使用同一有效派发判断，中间状态走已有查询重试。保留手动折叠和新派发自动展开，静默不判停止。查询 23 项、类型检查与构建退出码 0。
+- [ ] 人工复核刷新后手动折叠、新派发自动展开和全屏交互。没有发现需要重写渲染层的证据。
 - **观察项**。[startTask](../../src/core/orchestrator/task-start.ts#L28) 57、[inspectHook](../../src/cli/commands/hooks.ts#L91) 54、[resumeFromState](../../src/core/orchestrator/task-recovery.ts#L20) 47。现有初始化回滚、Lead 身份和恢复分支有各自职责。仅在入口行为不一致或重复故障时另立最小回归，不为压低数值增设准备阶段。
 
-每一项独立复查变更与测试，再按同一口径重跑诊断。涉及任务写入的演练使用临时仓库和独立 VIBE_STATE_ROOT，禁止在真实项目回放。以上治理均未实施。
+### 复测记录
+
+`refactor/architecture-review@38113ff`，快照 `69816188c25a47ea009b3e6b493c10999727ebd584651e0a4570214d429ad650`。按上方命令复扫 274 个文件，0 错误、45 警告、72 信息，无解析失败或依赖循环。警告总数未下降。圈复杂度变化如下。
+
+| 函数                 | N 分支 | 优化后 |
+| -------------------- | -----: | -----: |
+| addFixStep           |     83 |     66 |
+| assembleBrief        |     59 |     49 |
+| attemptsFor          |     49 |     42 |
+| WorkflowPanel        |     63 |     63 |
+| KnowledgePanel       |     47 |     23 |
+| distill              |     37 |     34 |
+| recall 内 addLessons |     46 |     44 |
+
+新拆出的 KnowledgeCard 为 27。变更文件 ESLint、pnpm typecheck、pnpm build、隔离目录 pnpm test --maxWorkers=4 全部退出码 0，54 个文件共 263 项通过。各提交可独立核对，回退时按依赖逆序处理，无数据迁移。
 
 ## 原始参考
 

@@ -41,15 +41,10 @@
 
 ## 后续复核
 
-[S6 诊断](S-engineering-skills.md#s6--主动架构诊断) 对比本地 main 与 N 分支。N1～N8 的验收结果保留。以下为专项复核后的增量待办。
+[S6 诊断](S-engineering-skills.md#s6--主动架构诊断) 对比本地 main 与 N 分支。N1～N8 的验收结果保留。N1～N8 已快进合入本地 main（`24358b2`），后续优化在 `refactor/architecture-review` 独立交付。
 
-- [ ] **N9 · 限制参考模块误召回（P1，建议合并前处理）**
-    - **已复现**。隔离库仅批准一条限定 `symbol-list` 的合成业务规则。coding 文件只有 `src/email-servers/index.ts`，查询“Email Servers 编辑，参考 Symbol List 的布局”仍选中该规则。只验证了 recall 的选择结果，未证明真实任务曾采用错误建议。
-    - **原因**。[brief-memory.ts](../../src/core/memory/brief-memory.ts#L15) 已筛选当前步骤，但仍将整个需求说明拼入查询。[retrieval.ts](../../src/core/memory/retrieval.ts#L170) 在路径未命中时接受文本中的模块名，无法区分工作目标和参照对象。当前 N7 用例覆盖近似路径和纯文本命中，未覆盖两者冲突。
-    - **最小实现**。先在 [memory-palace.test.ts](../../tests/unit/memory-palace.test.ts) 复现，再在记忆查询内集中判断模块适用性。coding 有明确业务模块路径时，以当前步骤目标为准，不能被说明中提及的兄弟模块扩大。多模块步骤取实际目标并集。仅共享文件或无明确模块时允许文本匹配；不硬编码具体工单或仓库名。保持未限定的项目通用经验、私人隔离、验证角色限制与同任务排除。
-    - **验收**。加测明确路径与参考文本冲突、同名前缀、纯文本、共享路径和多目标。用实际简报入口核对 coding 与 verify 的选中 ID，比较 FTS5 与可用的精确匹配路径。先保留失败用例，再独立提交修复。仅调整读取，不改已批准记录，回退不迁库。
-
-- [ ] **N10 · 收敛知识判断与审核展示（P2，按需拆分）**
-    - [distill](../../src/core/memory/knowledge.ts#L47) 和 editAndApprove 都有查重逻辑。先对比相同来源、跨模块同名、边界冲突、替换锚点变化和过期版本。只抽取等价规则及冲突判定，保留来源检查、文档写入策略和现有 SQLite 事务。预演后正式提交的判断应一致，重放不新增证据。语义冲突仍由工程师判断。
-    - [KnowledgePanel](../../dashboard/src/memory/KnowledgePanel.tsx#L17) 对每条候选反复查找来源和相关项。先核对真实列表规模；下次改审核界面时分离筛选计数和单条展示，复用现有 LearningPanel、KnowledgeEditor 与 KnowledgeWriter。多任务命中只计一次，查看证据仍显示完整来源，刷新保留编辑内容。前端类型检查、构建，人工核对筛选和编辑。与核心判断拆分独立提交，可单独回退。
-    - 不增加知识表、持久化索引副本、语义模型或自动审批。无重复缺陷或交互变更时暂缓。
+- [x] **N9 · 限制参考模块误召回**　`53cc9d4`、`1874709`。隔离库复现 coding 只改 email-servers，却因说明提及 Symbol List 而选中其规则。[召回](../../src/core/memory/retrieval.ts#L114) 优先使用实际目标目录，多目标取并集。无明确路径时保留文本匹配。路径识别依赖常见源码与共享目录约定，自定义目录仍需按实际项目复核。
+    - [简报选择回归](../../tests/unit/memory-palace.test.ts) 覆盖单一候选、同名前缀、共享目录、多目标及 coding 与 verify 选中范围。Node 24 默认 FTS5 和临时模拟 FTS5 不可用两次退出码均为 0。未改真实记忆。
+- [x] **N10 · 知识等价判断**　`786b4d8`。修复只改列表符号或句末标点时把自身误判为重复、审核返回 409 的问题。[提炼与编辑](../../src/core/memory/knowledge.ts) 共用候选匹配，保留原 ID 和证据。其他候选冲突、失效来源与过期版本仍拒绝。记忆与 Dashboard 后端 17 项通过，退出码 0。
+- [x] **N10 · 审核展示**　`d724dd1`。N8 记录了 5 条候选和 11 条来源。[审核列表](../../dashboard/src/memory/KnowledgePanel.tsx) 用全项目来源和主题建立页面内查找表，按任务筛选的列表只决定展示范围。[单条展示](../../dashboard/src/memory/KnowledgeCard.tsx) 保留编辑和写入组件，无持久化索引。类型检查与构建退出码 0。
+- [ ] 人工复核多任务筛选、完整证据展开和刷新期间保留未提交编辑。未进行 React 视觉验收。
