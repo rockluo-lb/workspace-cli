@@ -24,7 +24,7 @@ Q1～Q3 与 [F1～F6 · 工作流可靠性](milestones/F-workflow-reliability.md
 
 [N · 项目经验提炼与复用](milestones/N-knowledge.md) N9～N10 已完成召回、查重和审核展示优化。真实提炼结果保留待审。
 
-[S6 · 架构治理](milestones/S-engineering-skills.md#复测记录) 已完成修复分流与恢复、派发简报和流程图状态一致性优化。全量回归 54 个文件、263 项通过。剩余人工复核见 N、S 文档。
+[S6 · 架构治理](milestones/S-engineering-skills.md#s64-复现与复测) 已完成 S6.4 计划、提交与派发恢复，架构警告从 40 条降至 37 条。全量回归 54 个文件、263 项通过。剩余人工复核见 N、S 文档。
 
 1. **独立验证 [W1.1 · 原线程唤醒](milestones/W-host-wakeup.md)。** 观察前台轮次结束后，宿主能否在原线程执行一次只读查询并退出调度。若不能，停止 Codex 自动接入，保留现有等待和手动恢复。
 2. **可独立推进 W4。** 面板区分决定已保存、是否观察到后续动作。W2 单独验证 Claude Code，W3 仅整理验证通过的宿主行为。
@@ -44,7 +44,7 @@ Q1～Q3 与 [F1～F6 · 工作流可靠性](milestones/F-workflow-reliability.md
 | [前期 R · 原宿主与人工决策](milestones/R-host-decisions.md)   | R1～R6 已交付      | 工程师在面板作决定，原宿主读取并执行。                                                |
 | [L · 宿主生命周期 Hooks](milestones/L-lifecycle-hooks.md)     | 已实现，部分待验证 | L1～L4、L6 仅 Lead 按需启用，L5 跳过。真实宿主验证余项见系列文档。                    |
 | [M · 数据架构](milestones/M-data-architecture.md)             | M1～M2 已交付      | 任务用本地 JSON，长期记忆用 SQLite。部分目标由 A4 承接，M3～M6 迁库暂缓。             |
-| [S · 研发能力](milestones/S-engineering-skills.md)            | S1～S5 已整合      | 交付见 A、K。S6.1～S6.3 已实施，S6.4～S6.9 见专项计划。与 Q 的变更评审分开。          |
+| [S · 研发能力](milestones/S-engineering-skills.md)            | S1～S5 已整合      | 交付见 A、K。S6.1～S6.4 已实施，S6.5～S6.9 待执行。与 Q 的变更评审分开。              |
 | [H · 托管 Lead](archive/H-host-management.md)                 | 已下线             | 会话控制归宿主，历史方案归档。                                                        |
 
 每个系列在一份文档内维护。验收数量对应交付当时的版本，后续修改按[研发规范](../AGENTS.md)选择检查。
